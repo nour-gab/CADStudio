@@ -1,71 +1,99 @@
-# cadweb (working name)
+# cadweb
 
-A browser-based 2D CAD editor: lighter and faster than AutoCAD, AI-native later, and a learning tool.
-This repository is the blueprint for building the **website first** while keeping the door open for an **agent and RL/RLHF** later, without rewrites.
+**A fast 2D CAD editor in the browser, built for engineering students.**
+Mechanical, industrial, architecture, civil: anything you draw in 2D. Later, an AI agent that drafts with the same tools you use, and a research ground for improving it.
 
-## The five non-negotiables
+> **Status:** M0 done (workspace, tooling, guardrails). Now building **M1**, the core, step by step: see [progress](docs/progress.md).
 
-1. **Every change is an Operation.** Canvas tools, the YAML pane, natural language, DXF import and (later) the agent all emit the same validated, invertible op. One schema powers undo/redo, persistence, collaboration and RL logging.
-2. **The engine is headless.** No DOM, no React, no renderer inside it. The UI, tests, a CLI and the agent all drive the same API.
-3. **Event-sourced storage.** An append-only operation log is the source of truth. Snapshots only speed up loading.
-4. **Ports and adapters.** Renderer, storage, DXF, blob store and agent sit behind interfaces. Swapping Pixi for something else, or Postgres for something else, touches one package.
-5. **Schemas defined once.** Zod is the source of truth, exported as JSON Schema so the Python agent service shares the exact same contract.
+## How it fits together
 
-## Repository layout
-
-```text
-packages/            TypeScript libraries, each a "just-in-time" package (exports point at src/*.ts, no build step)
-  geometry/          pure 2D math                                    imports: nothing
-  doc-model/         Zod schemas, entity registry, canonical hash     imports: geometry
-  ops/               invertible create/patch/delete, transactions     imports: doc-model, geometry
-  engine/            commands, undo/redo, append-only log, replay     imports: ops, doc-model, geometry
-  view/              camera math, viewport store                      imports: geometry
-  editor/            Editor facade: tools, snapping, selection, index imports: engine, ops, doc-model, geometry, view
-  renderer/          scene, diff, Renderer port + adapters            imports: editor, view, doc-model, geometry
-  testing/           arbitraries, random sessions (tests only)        imports: engine and below
-apps/
-  cli/               headless REPL over the engine
-  web/               Vite + React shell (the only code that knows about the browser)
-services/agent/      Python agent and RL service (Phase 7+, placeholder)
-infra/migrations/    Postgres schema for the op log (Phase 3, placeholder)
-docs/                the step-by-step build guide; docs/adr/ holds architecture decisions
+```mermaid
+flowchart LR
+  human([Student]) --> web[Web editor]
+  agent([AI agent]) --> tools[Agent tools]
+  web & tools --> reg[Command registry]
+  reg --> engine[Headless engine]
+  engine --> log[(Op log<br/>undo · saving · training data)]
+  engine --> canvas[Canvas]
+  log --> evals{Eval tasks<br/>+ checkers}
 ```
 
-The layer rules are enforced by `pnpm arch` (dependency-cruiser, config in `.dependency-cruiser.cjs`).
-Every core package is headless: no DOM, no React, no Node built-ins.
+One engine, one set of commands, one log. Humans and the agent are just different clients.
+
+## Roadmap
+
+```mermaid
+flowchart LR
+  M0[M0<br/>Workspace ✅] --> M1[M1<br/>Core + shell] --> M2[M2<br/>Drafting MVP] --> M3[M3<br/>Annotation + PDF] --> M4[M4<br/>Discipline packs] --> M5[M5<br/>Agent] --> M6[M6<br/>Harness → RL]
+```
+
+| | Milestone | You can… |
+|---|---|---|
+| ✅ | **M0** Workspace | run `pnpm check` |
+| 🔨 | **M1** Core + editor shell | draw, select, move, undo in the browser |
+| | **M2** Drafting MVP | do drafting homework, save it, exchange DXF |
+| | **M3** Annotation + output | dimension a drawing and plot it to PDF at scale |
+| | **M4** Discipline packs | use mechanical, architecture and civil tools |
+| | **M5** Agent v0 | ask the agent to draw, then accept or undo its work |
+| | **M6** Improving the agent | measure it and train it on verifiable tasks |
+
+Details: [roadmap](docs/design/roadmap.md) · [features per discipline](docs/design/features.md)
+
+## Quick start
+
+Needs Node 22+ and pnpm 11 (`sudo pacman -S nodejs pnpm` on Arch/CachyOS).
+
+```bash
+pnpm install
+pnpm check     # lint · architecture rules · typecheck · tests
+pnpm dev       # web app on http://localhost:5173
+```
+
+Then open [docs/00-start-here.md](docs/00-start-here.md) and continue from the next unticked step in [docs/progress.md](docs/progress.md).
 
 ## Commands
 
-```bash
-pnpm install          # once (Node >= 22, pnpm 11)
-pnpm check            # everything CI runs: lint, arch, typecheck, test
-pnpm test             # all tests via Turbo (cached per package)
-pnpm test:watch       # Vitest watch mode across all workspaces
-pnpm vitest run path/to/file.test.ts   # one file
-pnpm typecheck        # tsc per package via Turbo
-pnpm lint / pnpm format                # Biome
-pnpm arch             # architecture rules
-pnpm dev              # web app on http://localhost:5173
-pnpm cli              # headless REPL
+| Command | Does |
+|---|---|
+| `pnpm check` | everything CI runs |
+| `pnpm test` / `pnpm test:watch` | all tests (cached per package) / watch mode |
+| `pnpm vitest run <path>` | one file or package |
+| `pnpm typecheck` | TypeScript, per package |
+| `pnpm lint` / `pnpm format` | Biome |
+| `pnpm arch` | layer rules |
+| `pnpm dev` / `pnpm build` | web app |
+| `pnpm cli` | command-line editor over the engine |
+
+## Repository
+
+```text
+packages/          headless TypeScript libraries (no DOM, no clock, no randomness)
+  geometry · doc-model · ops · engine · view · editor · renderer · testing
+apps/
+  web/             Vite + React: the only code that knows about the browser
+  cli/             command-line editor over the engine
+services/agent/    Python harness and training (M5+)
+infra/             database migrations, when a server is needed
+docs/              step-by-step build guide
+  design/          roadmap, features, architecture, agent and RL
+  adr/             one short record per decision
 ```
 
-## Where to start
+Which package may import which: [architecture](docs/design/architecture.md#packages-and-layers), enforced by `pnpm arch`.
 
-Follow [docs/00-start-here.md](docs/00-start-here.md). Step 1 (workspace and tooling) is already done:
-every package exists, is wired to its dependencies and is checked, so start at
-[Step 2: geometry](docs/02-geometry.md) and fill in `src/`.
+## Principles
 
-## Phase overview
+1. **Every change is an invertible operation** in an append-only log, the source of truth (snapshots only speed up loading). Undo, saving, replay, collaboration and training data all come from it.
+2. **The engine is headless and deterministic.** UI, tests, CLI and agent all drive the same API.
+3. **Ports and adapters** around rendering, storage, file formats and the agent: swapping one touches one package.
+4. **Schemas defined once** in Zod, shared with Python as JSON Schema.
+5. **The agent is just another client:** its tools come from the same command registry as the UI, and its actions land in the same log.
+6. **Eval tasks ship with features:** a test today, the agent's benchmark and reward later.
 
-| Phase | Goal                                         | Agent-ready because                         |
-| ----- | -------------------------------------------- | ------------------------------------------- |
-| 0     | Repo, tooling, CI, architecture guardrails   | Layer rules enforced from day one           |
-| 1     | Headless engine: geometry, ops, undo, replay | Engine is drivable without a UI             |
-| 2     | Renderer and editor shell                    | Tools emit ops through the command bus      |
-| 3     | Persistence and API (op log, snapshots)      | Every op stored with actor/source/tx        |
-| 4     | CAD power tools and DXF                      | Higher-level commands logged as intents     |
-| 5     | YAML projection pane                         | YAML becomes the agent's observation format |
-| 6     | Realtime collaboration                       | Server-sequenced log, ack/nack protocol     |
-| 7     | Agent v0                                     | Plugs into existing seams, no refactor      |
-| 8     | Data flywheel: SFT, DPO, reward model, RL    | Data has been accumulating since Phase 3    |
+Why each decision was made: [docs/adr/](docs/adr/).
 
+## Tooling
+
+pnpm workspaces · Turbo · TypeScript 7 (strict) · Vitest + fast-check · Biome · dependency-cruiser · Vite + React · GitHub Actions ([ADR 0001](docs/adr/0001-monorepo-and-tooling.md)).
+
+Diagrams use [Mermaid](https://mermaid.js.org): they render on GitHub, and in VS Code with the recommended extension.

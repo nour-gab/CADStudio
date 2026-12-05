@@ -29,6 +29,8 @@ Remove the smoke test from Step 1 and give the package a `package.json`. The `ex
 $ rm packages/geometry/src/smoke.test.ts
 ```
 
+> **In this repo.** `packages/geometry/package.json` already exists, with the same fields plus the `test` and `typecheck` scripts Turbo needs. Don't replace it.
+
 **`packages/geometry/package.json`**
 
 ```json

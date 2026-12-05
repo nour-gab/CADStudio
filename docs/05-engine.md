@@ -2,6 +2,8 @@
 
 **Goal:** the object that the UI, the CLI, and later the AI agent all talk to. It holds the current drawing, turns **commands** (user intents) into operations, applies them atomically, supports undo/redo, and records every transaction in an append-only log.
 
+> **Roadmap note (M2).** Build this step exactly as written. In M2 every command gets a declarative spec in a command registry, which generates the command line, toolbar, help and the agent's tools ([ADR 0005](adr/0005-command-registry.md)). The `LogSink` port you define here is where local persistence in IndexedDB plugs in ([ADR 0007](adr/0007-local-first-persistence.md)).
+
 ## The ideas
 
 **Commands are intents.** "Move these entities by (10, 5)" is an intent. A _command_ is that intent as data (`name`, `args`) plus a pure `build(doc)` function that expands it into primitive ops for the _current_ drawing. Tools, the CLI, the YAML pane and the agent will all go through commands, so there is exactly one place where intent turns into change. We log the command name and arguments too: later, "what did the user _mean_ to do?" is more valuable than "which numbers changed?".
@@ -17,6 +19,8 @@
 **Events.** `engine.subscribe(listener)` lets the renderer, the YAML pane and panels react to each commit without the engine knowing they exist (the Observer pattern).
 
 ## 5.1 Create the package
+
+> **In this repo.** `packages/engine/package.json` already exists, with the same fields plus the `test` and `typecheck` scripts Turbo needs. Don't replace it. The dependencies below are already installed too.
 
 **`packages/engine/package.json`**
 

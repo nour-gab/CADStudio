@@ -2,6 +2,8 @@
 
 **Goal:** the Line, Circle, Rectangle, Polyline, Select and Move tools: the code that turns _clicks_ into _commands_, with a live preview while you draw. Still headless, still fully tested.
 
+> **Roadmap note (M2).** From M2 on, tools collect the arguments of a command declared in the command registry instead of building engine commands themselves ([ADR 0005](adr/0005-command-registry.md)). The state-machine design here stays the same.
+
 ## The ideas
 
 **A tool is a pure function.** The **State pattern** in its purest form:

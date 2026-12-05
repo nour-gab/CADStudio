@@ -142,6 +142,8 @@ RUN  v5.1.0 ~/cadweb
 
 ## 12.2 Command aliases
 
+> **Roadmap note (M2).** These aliases become the first entries of the command registry ([ADR 0005](adr/0005-command-registry.md)), which also generates help and the agent's tool definitions.
+
 **`packages/editor/src/aliases.ts`**
 
 ```ts

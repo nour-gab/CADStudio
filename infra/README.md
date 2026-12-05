@@ -1,4 +1,5 @@
-# infra (placeholder, Phase 3)
+# infra (placeholder, when a server is needed)
 
-- `migrations/`: Postgres DDL for the append-only operation log and snapshots.
-  The engine reaches the database only through its `LogSink` port, so this lands as an adapter.
+Persistence is local-first (IndexedDB) until there is a reason for a server: opt-in log upload for training, sync across devices, sharing, then collaboration. See [ADR 0007](../docs/adr/0007-local-first-persistence.md).
+
+- `migrations/`: Postgres DDL for the append-only operation log and snapshots, implemented as another `LogSink` adapter.

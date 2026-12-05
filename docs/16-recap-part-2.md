@@ -158,13 +158,19 @@ The rule never changes: a test you have not seen fail is a test you cannot trust
 5. **Zoom-to-selection.** Compute the union of the selected entities' bounds and call `viewport.fit`. This is `fitAll` with a different list of ids.
 6. **A second renderer.** Write `CountingRenderer implements Renderer` that just counts scenes and entities, and use it in a test of the controller to check that dragging does not rebuild the entire scene more than once per event.
 
-## What Part 3 adds
+## What comes next: M2, the drafting MVP
 
-Part 2 gave you a client; Part 3 gives you memory and an agent.
+Parts 1 and 2 are milestone M1 of the [roadmap](design/roadmap.md). The priority now is a 2D editor that engineering students (mechanical, industrial, architecture, civil and the rest) can do their coursework in. The agent comes after that, and improving the agent comes last. M2 turns this core into a drafting tool you can do homework in:
 
-- **Persistence.** An adapter that writes the append-only log to a database (the schema is in `docs/04-database.md`): a `LogSink` implementation, plus snapshot-and-replay for fast loading. The engine does not change, because the sink is a port.
-- **A GPU renderer.** A `PixiRenderer implements Renderer`, using `diffScene` to touch only the display objects that changed. The scene, the controller and the editor stay exactly as they are.
-- **Layers and properties.** First the operations (create, patch, delete a layer) with inverses and property tests, then the panels.
-- **The agent.** An agent is "another client of the Editor": it sends the same `pointer`, `typed` and `setTool` calls a human does, or builds engine commands directly. Every action it takes lands in the same log with `actor: "agent"`. That log, with its inverses and the human corrections around it, is the dataset for the RLHF and later RL experiments you planned.
+- **A document model shaped like DXF**: tables, blocks and spaces, plus arcs, ellipses and polylines with arc segments ([ADR 0002](adr/0002-dxf-shaped-document-model.md)).
+- **A 2D geometry kernel** for trim, extend, offset, fillet and chamfer ([ADR 0004](adr/0004-geometry-kernel.md)).
+- **A command registry**: each command declared once, generating the command line, toolbar, help and later the agent's tools ([ADR 0005](adr/0005-command-registry.md)).
+- **Layers and properties**: first the operations with inverses and property tests, then the panels.
+- **A WebGL renderer** behind the same `Renderer` port, using `diffScene` ([ADR 0006](adr/0006-webgl-renderer.md)).
+- **Local-first persistence**: a `LogSink` in IndexedDB, so drawings survive a refresh with no server or account ([ADR 0007](adr/0007-local-first-persistence.md)).
+- **DXF import and export** ([ADR 0008](adr/0008-file-formats.md)).
+- **The first eval tasks**: each new command ships with a task and a geometric checker. They test the editor now, become the agent's benchmark in M5 and its reward in M6 ([agent-and-rl.md](design/agent-and-rl.md)).
+
+After M2: annotation and PDF output (M3), discipline packs (M4), then the agent (M5) and improving it (M6). The agent is still just another client: it calls the same registry commands, and every action lands in the same log with `actor: "agent"`.
 
 [← Step 15](15-browser-test.md) · [Back to the start](00-start-here.md)

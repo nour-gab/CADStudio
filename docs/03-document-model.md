@@ -2,6 +2,8 @@
 
 **Goal:** define _what a drawing is_: its entities (line, circle, polyline), its layers, how to validate them, and how to ask "what is this entity's bounding box / is the cursor on it?" without a giant `switch` statement.
 
+> **Roadmap note (M2).** Build this step exactly as written. In M2 the document model grows into the shape of DXF: tables (layers, linetypes, text styles, dimension styles), block definitions and model/paper spaces, plus arcs, ellipses and polylines with arc segments. The registry pattern you build here is what makes that growth cheap. See [ADR 0002](adr/0002-dxf-shaped-document-model.md) and [the roadmap](design/roadmap.md).
+
 ## The ideas
 
 **Zod schemas are the single source of truth.** A Zod schema is a runtime validator _and_ it gives you the TypeScript type (`z.infer`). We define each shape once and get both. Later the same schemas will be exported as JSON Schema so a Python agent can use the exact same contract. Invalid data (a circle with radius `-3`, a coordinate that is `NaN`) is rejected at the boundary, so the rest of the code can assume data is valid.
@@ -17,6 +19,8 @@
 **Canonical hashing.** To prove "these two drawings are identical" cheaply (and later to verify replay), we serialize with sorted keys and hash it. Insertion order must not matter.
 
 ## 3.1 Create the package
+
+> **In this repo.** `packages/doc-model/package.json` already exists, with the same fields plus the `test` and `typecheck` scripts Turbo needs. Don't replace it. The dependencies below are already installed too.
 
 **`packages/doc-model/package.json`**
 

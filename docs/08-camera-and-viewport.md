@@ -26,6 +26,8 @@ $ mkdir -p packages/view/src
 $ pnpm --filter @cadweb/view add @cadweb/geometry@workspace:*
 ```
 
+> **In this repo.** `packages/view/package.json` already exists, with the same fields plus the `test` and `typecheck` scripts Turbo needs. Don't replace it. The dependencies below are already installed too.
+
 **`packages/view/package.json`**
 
 ```json

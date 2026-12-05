@@ -29,6 +29,8 @@ $ pnpm --filter @cadweb/editor add rbush @cadweb/engine@workspace:* @cadweb/ops@
 $ pnpm --filter @cadweb/editor add -D @types/rbush @cadweb/testing@workspace:* fast-check
 ```
 
+> **In this repo.** `packages/editor/package.json` already exists, with the same fields plus the `test` and `typecheck` scripts Turbo needs. Don't replace it. The dependencies below are already installed too.
+
 **`packages/editor/package.json`**
 
 ```json
@@ -341,6 +343,8 @@ export const arbActions = fc.array(arbAction, { maxLength: 60 });
 ```ts
 export * from "./random-session";
 ```
+
+> **In this repo.** Only add the `"./testkit"` line to `exports`. Keep the existing `scripts` block, and don't paste the whole file below.
 
 Add the subpath to `packages/engine/package.json`, and change `engine.prop.test.ts` to import from `./testkit` (the old copy is deleted):
 

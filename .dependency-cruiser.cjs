@@ -8,7 +8,8 @@
  *   geometry <- view <------------------------------------'
  *
  * Adding a package: add it to LAYERS (and to HEADLESS if it must stay UI-free and deterministic).
- * Test files are exempt from the layer map: they may use @cadweb/testing and dev dependencies.
+ * Test support is exempt from the layer map: test files and `src/testkit/` folders may use
+ * @cadweb/testing and dev dependencies. Production code may never import a testkit.
  */
 
 /** package -> packages its non-test source may import. */
@@ -26,7 +27,7 @@ const LAYERS = {
 /** Layers that must never know about the browser, UI frameworks or Node-only APIs. */
 const HEADLESS = Object.keys(LAYERS).filter((p) => p !== "testing");
 
-const TEST_FILE = "\\.(test|spec|prop\\.test|fuzz\\.test)\\.tsx?$";
+const TEST_FILE = ["\\.(test|spec)\\.tsx?$", "/src/testkit/"];
 const ALL = Object.keys(LAYERS);
 const alt = (xs) => xs.map((x) => x.replace(/[-]/g, "\\-")).join("|");
 
@@ -76,14 +77,21 @@ module.exports = {
       name: "testing-only-from-tests",
       severity: "error",
       comment: "@cadweb/testing is test support: only test files may import it.",
-      from: { path: "^(packages|apps)/[^/]+/src/", pathNot: [TEST_FILE, "^packages/testing/"] },
+      from: { path: "^(packages|apps)/[^/]+/src/", pathNot: [...TEST_FILE, "^packages/testing/"] },
       to: { path: "^packages/testing/" },
+    },
+    {
+      name: "no-testkit-in-production",
+      severity: "error",
+      comment: "A testkit is test support: only tests and other testkits may import it.",
+      from: { path: "^(packages|apps)/[^/]+/src/", pathNot: TEST_FILE },
+      to: { path: "/src/testkit/" },
     },
     {
       name: "not-to-dev-dep",
       severity: "error",
       comment: "Production code must not import a devDependency (it would be missing at runtime).",
-      from: { path: "^(packages|apps)/[^/]+/src/", pathNot: [TEST_FILE, "^packages/testing/"] },
+      from: { path: "^(packages|apps)/[^/]+/src/", pathNot: [...TEST_FILE, "^packages/testing/"] },
       to: { dependencyTypes: ["npm-dev"], dependencyTypesNot: ["type-only"] },
     },
     {

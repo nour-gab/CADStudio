@@ -1,13 +1,12 @@
-# services/agent (placeholder, Phase 7+)
+# services/agent (placeholder, M5 and M6)
 
-The Python side of the project: the agent, reward models and RL/RLHF experiments.
+The Python side: the evaluation harness, then training (SFT, preference learning, RL with verifiable rewards). Plan: [docs/design/agent-and-rl.md](../../docs/design/agent-and-rl.md).
 
-It plugs into seams the TypeScript core already has, so nothing there needs to change:
+It plugs into seams the TypeScript core already has; nothing there needs to change:
 
-- **Contract:** the Zod schemas in `packages/doc-model` and `packages/ops` are exported as JSON Schema.
-  This service generates its Python types from those files, never by hand.
-- **Actions:** the agent emits the same operations and commands as a human, logged with `actor: "agent"`.
-- **Data:** the append-only op log (with inverses, actor, source and transaction ids) is the dataset
-  for SFT, DPO, reward modelling and RL.
+- **Environment:** drives the TypeScript engine through `apps/env-server` (JSON-RPC over stdio, batched). The engine stays the only implementation of CAD behaviour.
+- **Tools:** generated from the command registry's JSON Schema, never hand-written.
+- **Tasks and rewards:** the eval tasks and geometric checkers in `@cadweb/evals`, written alongside each CAD feature from M2.
+- **Data:** the append-only op log, with the fields listed in the plan above.
 
-Planned tooling when this starts: `uv` for environments, `ruff` and `pytest`, the same CI workflow.
+Planned layout: `harness/`, `training/`, `schemas/` (generated). Tooling: `uv`, `ruff`, `pytest`, the same CI workflow.

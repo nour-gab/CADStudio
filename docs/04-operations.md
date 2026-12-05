@@ -2,6 +2,8 @@
 
 **Goal:** the most important idea in the whole project. _Every change to a drawing is an operation_: a small piece of data describing exactly one change, that can be validated, applied, **inverted** (for undo), stored (for persistence), and replayed (for rebuilding state).
 
+> **Roadmap note (M2, M3).** Build this step exactly as written. Later, table and block changes become operations too (`layer.create`, `block.define`...), and associative entities such as dimensions update through *derived* ops committed in the same transaction ([ADR 0003](adr/0003-associativity-in-transactions.md)). The transaction record gains fields for learning from the log (`seq`, document hashes, `undoes`, episode and agent metadata), listed in [agent-and-rl.md](design/agent-and-rl.md#what-the-log-must-record).
+
 ## The ideas
 
 **Operations are data, not function calls.** Instead of `drawing.addLine(...)` mutating something, we create `{ t: "entity.create", entity: {...} }` and pass it to `applyOp(drawing, op)`, which returns a _new_ drawing. Data can be logged, sent over a network, stored in a database, and replayed. A method call cannot.
@@ -19,6 +21,8 @@
 **The log record.** A `TransactionRecord` is what we will store: the command name and arguments (the _intent_), who did it (`actor`), where it came from (`source`), when, and the ops with their inverses. We define its schema here; the engine produces records in Step 5.
 
 ## 4.1 Create the package
+
+> **In this repo.** `packages/ops/package.json` already exists, with the same fields plus the `test` and `typecheck` scripts Turbo needs. Don't replace it. The dependencies below are already installed too.
 
 **`packages/ops/package.json`**
 
@@ -524,6 +528,8 @@ Examples check cases you thought of. For something this central we want guarante
 The solution is **model-based testing with intents**. An _intent_ is described independently of the current drawing (`{ kind: "delete", pick: 7 }` means "delete whichever entity is number 7 mod count"). A small function, `intentToOp`, turns an intent into a concrete valid op for the current drawing, or `null` when it does not apply (e.g. deleting from an empty drawing). Feed fast-check random lists of intents and you get long, realistic, always-valid sessions.
 
 These helpers are shared by several packages' tests, so they live in their own small package, `@cadweb/testing`.
+
+> **In this repo.** `packages/testing/package.json` already exists, with the same fields plus the `test` and `typecheck` scripts Turbo needs. Don't replace it. The dependencies below are already installed too.
 
 **`packages/testing/package.json`**
 

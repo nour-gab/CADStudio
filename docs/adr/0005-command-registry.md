@@ -1,0 +1,28 @@
+# ADR 0005: One command registry
+
+**Status:** accepted · 2026-12-05 · M2
+
+## Context
+
+With dozens of commands, a hand-written command line, toolbar, help and agent tool list would drift apart.
+
+## Decision
+
+Each command is declared **once**, as data, in `@cadweb/commands`:
+
+```mermaid
+flowchart LR
+  spec["offset<br/>aliases: O<br/>args: distance · object · side<br/>options: Through · Erase<br/>→ engine command"] --> cl[Command line<br/>parser + prompts]
+  spec --> tb[Toolbar / ribbon]
+  spec --> help[Help pages]
+  spec --> tools[Agent tool schemas<br/>JSON Schema]
+  spec --> tool[Interactive tool<br/>collects the args]
+```
+
+Argument types: point, distance, angle, selection, keyword option, text, each with prompt and default.
+
+## Consequences
+
+- The agent can do exactly what a human can, never more, never behind.
+- A new command = one spec + one engine command + tests + one eval task.
+- The tutorial's aliases (Step 12) become the first entries.

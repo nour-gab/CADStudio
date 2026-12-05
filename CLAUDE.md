@@ -1,6 +1,6 @@
 # cadweb
 
-Browser 2D CAD editor built as a headless TypeScript core plus thin clients; later an agent and RL research on the op log. Built step by step following `docs/00-start-here.md`.
+Browser 2D CAD editor for engineering students (no 3D), built as a headless TypeScript core plus thin clients. Priority order: 2D editor, then an agent using the editor's own tools, then improving the agent (harness and evals, then SFT, preferences, RL). Built step by step: tutorial `docs/00-start-here.md` is milestone M1; the plan is in `docs/design/roadmap.md`, decisions in `docs/adr/`.
 
 ## Rules
 
@@ -9,7 +9,9 @@ Browser 2D CAD editor built as a headless TypeScript core plus thin clients; lat
 - Respect the layer map in `.dependency-cruiser.cjs`. A new package must be added to `LAYERS`.
 - `@cadweb/testing` is only imported from test files.
 - Zod schemas are the single source of truth for data shapes (later exported as JSON Schema for `services/agent`).
-- Follow the code in `docs/` for the step being built; don't jump ahead to later steps.
+- Follow the code in `docs/` for the step being built; don't jump ahead to later steps. Read the step's "In this repo" boxes: package.json files already exist (never replace them, only add). Tick the step in `docs/progress.md` when its checkpoint is green.
+- From M2: every command is declared in the command registry (ADR 0005) and ships with an eval task and checker.
+- Record new architecture decisions as an ADR in `docs/adr/`. In docs, prefer Mermaid diagrams over long prose (check they parse).
 - Don't reformat `docs/*.md` (Markdown is excluded from Biome on purpose).
 
 ## Commands

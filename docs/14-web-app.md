@@ -2,6 +2,8 @@
 
 **Goal:** a working CAD editor in the browser. Toolbar, drawing canvas, command bar, status bar, wheel zoom around the cursor, middle-button pan, keyboard shortcuts. You will write very little new logic, because the hard parts already exist and are tested. This step is mostly _wiring_, and the design goal is to keep the wiring so thin that it needs almost no testing.
 
+> **Roadmap note (M2).** After this step the drawing still lives only in memory. M2 adds local-first saving in IndexedDB (no server or account needed), DXF import and export, and layer and properties panels ([roadmap](design/roadmap.md#m2-drafting-mvp)).
+
 ## The ideas
 
 **A thin UI, a thick core.** The React component does three things: forward DOM events to a plain object, ask that object for the current `Scene`, and display it. No geometry, no tool logic, no undo logic. If the UI is thin, bugs have nowhere to hide in it.
@@ -297,6 +299,8 @@ $ pnpm --filter @cadweb/web add react react-dom @cadweb/doc-model@workspace:* @c
 $ pnpm --filter @cadweb/web add -D vite @vitejs/plugin-react @types/react @types/react-dom
 ```
 
+> **In this repo.** `apps/web` already exists: `package.json` (plus `test` and `typecheck` scripts), `vite.config.ts`, `index.html`, `src/main.tsx`, `tsconfig.json` (it extends `tsconfig.base.json`) and a placeholder `App.tsx` and `style.css`. Compare them with the files below and replace only `App.tsx` and `style.css`.
+
 **`apps/web/package.json`** (the result)
 
 **`apps/web/package.json`**
@@ -374,6 +378,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 createRoot(root).render(<App />);
 ```
+
+> **In this repo.** Skip the two root-level changes below: Turbo already typechecks `apps/web` with its own `tsconfig.json`, `pnpm dev` already starts the app, and the root `vitest.config.ts` already includes every workspace.
 
 Two root-level changes keep everything checked together. In the root `package.json`, make `typecheck` also check the app (it has its own `tsconfig.json` with the DOM and JSX settings the headless packages deliberately lack):
 

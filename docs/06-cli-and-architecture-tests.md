@@ -2,6 +2,8 @@
 
 **Goal:** (1) drive the engine by hand from a terminal, which proves it is truly headless and gives you a debugging tool you will use for months; (2) add **architecture tests** that fail the build when someone breaks the layering rules.
 
+> **Roadmap note.** This repository already enforces the package layering with dependency-cruiser (`pnpm arch`, see [ADR 0001](adr/0001-monorepo-and-tooling.md)). Still write the architecture tests below: they also check determinism (no clock, randomness or DOM), which dependency-cruiser cannot see. The text-in, text-out `Session` is the seed of the agent environment (`@cadweb/env`, M5).
+
 ## The ideas
 
 **A text-in, text-out session.** `Session.run("line 0 0 10 0")` returns a string. It knows nothing about the terminal. That makes the whole CLI testable with plain strings (no mocking stdin/stdout), and later the _same_ idea becomes the sandbox in which an AI agent proposes changes and sees results.
@@ -11,6 +13,8 @@
 **Architecture tests.** Layering rules ("geometry imports nothing", "the engine never touches the DOM or the clock") normally live in a wiki and erode one "quick import" at a time. A test that scans the source files makes the rules _executable_. Break a rule and CI goes red with a message that tells you exactly which file and which rule.
 
 ## 6.1 The CLI package
+
+> **In this repo.** `apps/cli/package.json` already exists, with the same fields plus the `test` and `typecheck` scripts Turbo needs. Don't replace it. The dependencies below are already installed too.
 
 **`apps/cli/package.json`**
 

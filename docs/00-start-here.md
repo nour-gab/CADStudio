@@ -6,6 +6,29 @@ In **Part 2** you put a face on that core: camera, spatial index, selection, sna
 
 Why start without a UI? Because everything you build later (the canvas, the YAML pane, the agent, the database) is just another _client_ of this core. If the core is correct and well tested, those clients are easy. If it is not, no amount of UI polish saves you.
 
+## Where this fits
+
+```mermaid
+flowchart LR
+  M0[M0 workspace ✅] --> M1["<b>M1 this tutorial</b><br/>core + editor shell"]:::here --> M2[M2 drafting MVP] --> M3[M3 annotation + PDF] --> M4[M4 discipline packs] --> M5[M5 agent] --> M6[M6 harness → RL]
+  classDef here fill:#ffe9a8,stroke:#c99a00,stroke-width:2px
+```
+
+Plan: [roadmap](design/roadmap.md) · [features](design/features.md) · [architecture](design/architecture.md) · [agent and RL](design/agent-and-rl.md) · [decisions](adr/) · **[progress](progress.md)**
+
+Follow the steps as written. **Roadmap note** boxes show what a later milestone extends; **In this repo** boxes show where this repository differs from the text.
+
+### In this repo
+
+| The tutorial says | Here |
+|---|---|
+| Step 1: create the workspace | Done. Start at Step 2. |
+| "Create `packages/x/package.json`" | It already exists, with the `test` and `typecheck` scripts Turbo needs. **Don't replace it**; only add what is new (for example Step 9's `./testkit` export). |
+| `pnpm --filter … add …` | Already done. Safe to re-run. |
+| `pnpm test` output | Runs through Turbo, so it looks different. `pnpm vitest run` prints exactly what the docs show. |
+| Step 14: edit root `package.json` and `vitest.config.ts` | Already covered. Skip. |
+| — | `pnpm check` runs everything CI runs: lint, architecture rules, typecheck, tests. |
+
 ## How to use this tutorial
 
 Every step follows the same loop:
