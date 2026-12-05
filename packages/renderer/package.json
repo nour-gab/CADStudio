@@ -1,0 +1,25 @@
+{
+  "name": "@cadweb/renderer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Scene as plain data, frame diffs, the Renderer port and its adapters.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cadweb/doc-model": "workspace:*",
+    "@cadweb/editor": "workspace:*",
+    "@cadweb/geometry": "workspace:*",
+    "@cadweb/view": "workspace:*"
+  },
+  "devDependencies": {
+    "@cadweb/engine": "workspace:*",
+    "@cadweb/testing": "workspace:*",
+    "fast-check": "^4.10.2"
+  }
+}

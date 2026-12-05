@@ -1,0 +1,20 @@
+{
+  "name": "@cadweb/testing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared test support: fast-check arbitraries, random sessions, architecture tests.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cadweb/doc-model": "workspace:*",
+    "@cadweb/geometry": "workspace:*",
+    "@cadweb/ops": "workspace:*",
+    "fast-check": "^4.10.2"
+  }
+}

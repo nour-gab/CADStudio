@@ -1,0 +1,20 @@
+{
+  "name": "@cadweb/ops",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Invertible create/patch/delete operations and transactions.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cadweb/doc-model": "workspace:*",
+    "@cadweb/geometry": "workspace:*",
+    "immer": "^11.2.14",
+    "zod": "^4.6.7"
+  }
+}

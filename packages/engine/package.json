@@ -1,0 +1,24 @@
+{
+  "name": "@cadweb/engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless core: commands, undo/redo, append-only log, replay.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cadweb/doc-model": "workspace:*",
+    "@cadweb/geometry": "workspace:*",
+    "@cadweb/ops": "workspace:*",
+    "uuidv7": "^1.2.1"
+  },
+  "devDependencies": {
+    "@cadweb/testing": "workspace:*",
+    "fast-check": "^4.10.2"
+  }
+}

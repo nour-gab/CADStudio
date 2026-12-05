@@ -1,0 +1,18 @@
+{
+  "name": "@cadweb/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless REPL that drives the engine by hand.",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cadweb/doc-model": "workspace:*",
+    "@cadweb/engine": "workspace:*",
+    "@cadweb/geometry": "workspace:*",
+    "@cadweb/ops": "workspace:*"
+  }
+}

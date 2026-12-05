@@ -1,0 +1,14 @@
+{
+  "name": "@cadweb/geometry",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure 2D math: vectors, bounding boxes, segments. Imports nothing.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  }
+}

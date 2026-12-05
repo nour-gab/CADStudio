@@ -1,0 +1,26 @@
+{
+  "name": "@cadweb/editor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Editor facade: tools, snapping, selection, spatial index.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cadweb/doc-model": "workspace:*",
+    "@cadweb/engine": "workspace:*",
+    "@cadweb/geometry": "workspace:*",
+    "@cadweb/ops": "workspace:*",
+    "rbush": "^4.0.1"
+  },
+  "devDependencies": {
+    "@cadweb/testing": "workspace:*",
+    "@types/rbush": "^4.0.0",
+    "fast-check": "^4.10.2"
+  }
+}

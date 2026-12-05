@@ -1,0 +1,17 @@
+{
+  "name": "@cadweb/view",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Camera math and viewport store (world <-> screen).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cadweb/geometry": "workspace:*"
+  }
+}
