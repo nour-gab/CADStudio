@@ -21,7 +21,7 @@ flowchart LR
 
 Part 1, the headless core:
 
-- [ ] [Step 2: geometry](02-geometry.md)
+- [x] [Step 2: geometry](02-geometry.md)
 - [ ] [Step 3: document model](03-document-model.md)
 - [ ] [Step 4: operations](04-operations.md)
 - [ ] [Step 5: engine](05-engine.md)

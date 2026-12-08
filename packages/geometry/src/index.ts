@@ -1,2 +1,3 @@
-// Public API of @cadweb/geometry. Pure 2D math: vectors, bounding boxes, segments. Imports nothing.
-export {};
+export * from "./bbox";
+export * from "./segment";
+export * from "./vec2";
