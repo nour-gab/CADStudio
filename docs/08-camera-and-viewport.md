@@ -19,6 +19,102 @@ screenY = height / 2 - (worldY - cy) * zoom      <- the minus sign is the y flip
 
 **Pixel tolerances.** "Click within 8 pixels of a line" must mean 8 _pixels_, whatever the zoom. `pixelSize(camera)` = world units per pixel, so `8 * pixelSize` is the tolerance in world units. You will use this in Steps 9 to 12.
 
+> **In this repo.** The tutorial code below is the starting idea. The repo's [`camera.ts`](../packages/view/src/camera.ts) keeps the same formulas and API, and fixes five things that matter for students' real drawings. The next section shows what changed and why.
+
+## How this step was built in the repo
+
+### 1 · Zoom limits come from float precision, not a fixed range
+
+The tutorial clamps zoom to `[1e-4, 1e4]`: the same "absolute tolerance" mistake fixed in [Step 5½](05b-hardening.md#2--tolerances-relative-to-scale). A civil student's site plan in millimetres sits at UTM coordinates around (5e8, 4.2e9). There, a float64 can't separate points closer than about 1e-6 mm, so past a certain zoom, clicks and snaps land on a coarse grid of representable numbers.
+
+```mermaid
+flowchart LR
+  P["world point p<br/>magnitude m = max(1, |x|, |y|)"] --> L["maxZoomAt(p) = 1 / (1e-11 · m)<br/><i>one pixel ≥ ~45,000 representable values</i>"]
+  L --> C["zoom ∈ [1e-9, min(1e9, maxZoomAt)]"]
+  C --> OK["1/1000 px steps stay distinct<br/>at any coordinates"]
+```
+
+| Where you are | Tutorial max zoom | Repo max zoom | 1/1000 px steps distinct at that zoom? |
+|---|---|---|---|
+| near the origin | 1e4 px/unit | 1e9 px/unit | ✅ both |
+| survey coordinates (northing 4.2e9 mm) | 1e4 px/mm | ≈ 24 px/mm | ❌ tutorial · ✅ repo |
+
+```mermaid
+xychart-beta
+  title "Max zoom allowed (log10 px per unit) vs coordinate magnitude"
+  x-axis ["1", "1e3", "1e6", "1e9", "1e12", "1e15"]
+  y-axis "log10 zoom" -6 --> 10
+  line [9, 8, 5, 2, -1, -4]
+  line [4, 4, 4, 4, 4, 4]
+```
+
+The flat line is the tutorial's fixed limit: too tight near the origin, and beyond about 1e7 it allows zooms the floats can't support.
+
+### 2 · A camera is always valid
+
+Wheel deltas can be `NaN`, a hidden canvas is 0×0, and a resize can report junk. Every function either returns a valid camera or the **same** camera it was given.
+
+```mermaid
+flowchart LR
+  IN["pan · zoom · resize · fit<br/>(any numbers)"] --> G1{"input finite<br/>and sensible?"}
+  G1 -->|no| SAME["return the SAME camera"]
+  G1 -->|yes| N[compute next camera] --> G2{"isValidCamera(next)?<br/>finite · zoom in limits · 0 ≤ size ≤ 1e5"}
+  G2 -->|no| SAME
+  G2 -->|yes| NEXT[next camera]
+```
+
+The property *"any sequence of input, junk included, leaves a valid camera"* found two real bugs while this was built:
+
+| Counterexample fast-check found | Cause | Fix |
+|---|---|---|
+| zoom at a pixel 2e11 px off-screen | the precision limit was checked at the cursor, but the new centre was far from it | re-check the limit at the new centre, then solve the centre from the final zoom |
+| fit a box at y = 1e20 | no zoom is both ≥ `MIN_ZOOM` and precise enough out there | the final `isValidCamera` guard (`keepValid`) refuses it |
+
+### 3 · No change, no notification
+
+```mermaid
+sequenceDiagram
+  participant UI as input handler
+  participant VP as Viewport
+  participant R as renderer
+  UI->>VP: panBy(0, 0) / zoomAt(p, 1) / setSize(same)
+  Note over VP: camera function returns the SAME object
+  VP--xR: (no notification, no redraw)
+  UI->>VP: zoomAt(p, 1.1)
+  VP->>R: new camera
+```
+
+### 4 · The Viewport isolates subscribers
+
+This uses the same rule as the engine's safe commits: a throwing subscriber can't starve the others. Errors go to `onListenerError`, which by default rethrows them asynchronously.
+
+### 5 · Sizes are explicit
+
+`createCamera(width, height)` has no defaults and `new Viewport(camera)` needs a camera. A made-up 800×600 hides "forgot to call `setSize`" bugs.
+
+### Properties measure in pixels
+
+All properties compare positions in **screen pixels** (within 1/1000 px), with cameras from the origin to ±5e9 and zoom log-uniform over 15 orders of magnitude. An error in world units would mean nothing across that range.
+
+```mermaid
+xychart-beta
+  title "Tests per sabotage (out of 41 view tests)"
+  x-axis ["y flip", "zoom at centre", "fixed zoom limit", "no factor guard", "pan(0,0) new object", "no keepValid", "no listener isolation"]
+  y-axis "failing tests" 0 --> 8
+  bar [6, 1, 7, 2, 2, 1, 1]
+```
+
+### API notes for later steps
+
+| The tutorial writes | Use instead |
+|---|---|
+| `createCamera()` (Step 13 grid tests) | `createCamera(800, 600)` |
+| `new Viewport()` | `new Viewport(createCamera(w, h))` |
+| `MIN_ZOOM` / `MAX_ZOOM` as the zoom range | `clampZoom(z, around)` and `maxZoomAt(p)` |
+| §8.7: edit `ALLOWED` in the architecture test | nothing to do: `view` is in `LAYERS`, and the [Step 6 test](06-cli-and-architecture-tests.md#how-this-step-was-built-in-the-repo) finds new packages itself |
+
+Screen units are **CSS pixels**. The renderer (Step 13) multiplies by `devicePixelRatio`, so "within 8 px" means the same on every screen.
+
 ## 8.1 Create the package
 
 ```text
@@ -508,6 +604,8 @@ Both are caught. If you want to see why the _property_ test matters, think about
 
 ## 8.7 Teach the architecture test about the new packages
 
+> **In this repo: nothing to do.** `view` is already in `LAYERS`, and since Step 6 the architecture test discovers every package itself. The listing below is the tutorial's original test.
+
 In Step 6 we wrote a test that enforces which package may import which. `view` may only use `geometry`. Open `packages/testing/src/architecture.test.ts` and extend the `ALLOWED` table (the new lines are `view`, `editor` and `renderer`, which you will create in the next steps):
 
 ```text
@@ -560,6 +658,8 @@ RUN  v5.1.0 /home/claude/cadweb
 ```text
 $ git add -A && git commit -m "feat(view): camera math and viewport"
 ```
+
+**In the repo:** `pnpm check` green, **214 tests** (41 in `view`).
 
 **What you have:** a tested camera, and the single place where world meets screen. **Next:** make "what is under this point?" fast with a spatial index.
 
