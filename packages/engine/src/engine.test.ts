@@ -2,7 +2,7 @@ import { createDrawing, DEFAULT_LAYER_ID, type Line } from "@cadweb/doc-model";
 import { nearlyEqual } from "@cadweb/geometry";
 import { OpError, TransactionRecordSchema } from "@cadweb/ops";
 import { describe, expect, it } from "vitest";
-import { memorySink, sequentialIds } from "./adapters";
+import { memorySink } from "./adapters";
 import {
   type Command,
   copyEntities,
@@ -16,11 +16,12 @@ import {
 } from "./commands";
 import { Engine } from "./engine";
 import { replay } from "./replay";
+import { createTestEngine } from "./testkit";
 
 /** A fresh engine with predictable ids ("id-1", ...) and an in-memory log we can inspect. */
 const setup = () => {
   const sink = memorySink();
-  const engine = new Engine({ drawing: createDrawing("d1"), ids: sequentialIds(), sink });
+  const engine = createTestEngine({ drawing: createDrawing("d1"), sink });
   return { engine, sink };
 };
 const idsOf = (e: Engine) => Object.keys(e.doc.entities);
@@ -217,5 +218,44 @@ describe("events and replay", () => {
 
     const rebuilt = replay(createDrawing("d1"), sink.records);
     expect(rebuilt).toEqual(engine.doc);
+  });
+});
+
+describe("commit safety", () => {
+  it("a throwing subscriber does not break the commit: the action stays undoable", () => {
+    const errors: unknown[] = [];
+    const engine = createTestEngine({ onListenerError: (err) => errors.push(err) });
+    engine.execute(createLine({ a: [0, 0], b: [1, 0] }));
+    const id = Object.keys(engine.doc.entities)[0] as string;
+    engine.subscribe(() => {
+      throw new Error("panel crashed");
+    });
+    const seen: string[] = [];
+    engine.subscribe((e) => seen.push(e.record.command)); // registered AFTER the crashing one
+
+    expect(() => engine.execute(moveEntities({ ids: [id], delta: [5, 0] }))).not.toThrow();
+    expect(errors).toHaveLength(1);
+    expect(seen).toEqual(["move"]); // later listeners still hear about it
+    engine.undo(); // must undo the MOVE, not the create
+    expect((engine.doc.entities[id] as Line).a).toEqual([0, 0]);
+  });
+
+  it("a failing sink aborts the commit: nothing changes, nothing is undoable", () => {
+    const engine = createTestEngine({
+      sink: {
+        append: () => {
+          throw new Error("disk full");
+        },
+      },
+    });
+    const before = engine.doc;
+    expect(() => engine.execute(createLine({ a: [0, 0], b: [1, 0] }))).toThrow(/disk full/);
+    expect(engine.doc).toBe(before);
+    expect(engine.canUndo).toBe(false);
+  });
+
+  it("production engines must be given real ids and a clock (no test defaults)", () => {
+    // @ts-expect-error ids and clock are required: test defaults live in createTestEngine
+    expect(() => new Engine({})).toThrow();
   });
 });

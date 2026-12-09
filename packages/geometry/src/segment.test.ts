@@ -65,3 +65,37 @@ describe("segment: properties", () => {
     );
   });
 });
+
+describe("segment: tolerances are relative to scale", () => {
+  it("finds a crossing between tiny segments (0.00001 units long)", () => {
+    const hit = segmentIntersection([0, 0], [1e-5, 1e-5], [0, 1e-5], [1e-5, 0]);
+    expect(hit && nearlyEqual(hit, [5e-6, 5e-6], 1e-12)).toBe(true);
+  });
+
+  it("finds a crossing at survey coordinates (millions of units from the origin)", () => {
+    const [x, y] = [2_541_807, 7_103_452];
+    const hit = segmentIntersection([x, y], [x + 10, y + 10], [x, y + 10], [x + 10, y]);
+    expect(hit && nearlyEqual(hit, [x + 5, y + 5], 1e-6)).toBe(true);
+  });
+
+  it("property: scaling the input by k scales the intersection by k", () => {
+    // A grid of 0.001 in the unit square: after scaling, lengths span 1e-9 to 1e9 (every real
+    // drawing), without subnormal floats like 1e-160 that no CAD input contains.
+    const unit = fc.integer({ min: -1000, max: 1000 }).map((n) => n / 1000);
+    const pt = fc.tuple(unit, unit);
+    const k = fc.constantFrom(1e-6, 1e-3, 1, 1e3, 1e6);
+    fc.assert(
+      fc.property(pt, pt, pt, pt, k, (a1, a2, b1, b2, s) => {
+        const base = segmentIntersection(a1, a2, b1, b2);
+        fc.pre(base !== null);
+        const sc = (p: readonly [number, number]): [number, number] => [p[0] * s, p[1] * s];
+        const scaled = segmentIntersection(sc(a1), sc(a2), sc(b1), sc(b2));
+        expect(scaled).not.toBeNull();
+        expect(distance(scaled as [number, number], sc(base as [number, number]))).toBeLessThan(
+          1e-6 * s,
+        );
+      }),
+      { numRuns: 2000 },
+    );
+  });
+});

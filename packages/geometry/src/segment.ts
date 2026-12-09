@@ -1,10 +1,20 @@
-import { add, cross, distance, dot, EPS, scale, sub, type Vec2 } from "./vec2";
+import { add, cross, distance, dot, scale, sub, type Vec2 } from "./vec2";
+
+/**
+ * Tolerances in this file are RELATIVE (dimensionless), never absolute lengths, so the same code
+ * works for a 0.01 mm detail and for survey coordinates in the millions (ADR 0004).
+ */
+
+/** Two directions count as parallel when the sine of the angle between them is below this. */
+export const PARALLEL_TOL = 1e-10;
+/** Slack on the segment parameter t in [0, 1], so a hit exactly at an endpoint is not lost to rounding. */
+export const PARAM_TOL = 1e-9;
 
 /** Closest point to `p` on the finite segment a-b. */
 export const closestPointOnSegment = (p: Vec2, a: Vec2, b: Vec2): Vec2 => {
   const ab = sub(b, a);
   const lenSq = dot(ab, ab);
-  if (lenSq < EPS * EPS) return a; // degenerate segment: a point
+  if (lenSq === 0) return a; // degenerate segment: a point
   // t is how far along a->b the projection of p lands; clamp to stay on the segment
   const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / lenSq));
   return add(a, scale(ab, t));
@@ -20,11 +30,12 @@ export const distancePointToSegment = (p: Vec2, a: Vec2, b: Vec2): number =>
 export const segmentIntersection = (a1: Vec2, a2: Vec2, b1: Vec2, b2: Vec2): Vec2 | null => {
   const r = sub(a2, a1);
   const s = sub(b2, b1);
-  const denom = cross(r, s);
-  if (Math.abs(denom) < EPS) return null; // parallel
+  const denom = cross(r, s); // = |r| |s| sin(angle)
+  const scaleRS = Math.sqrt(dot(r, r) * dot(s, s));
+  if (scaleRS === 0 || Math.abs(denom) <= PARALLEL_TOL * scaleRS) return null; // parallel or a point
   const qp = sub(b1, a1);
   const t = cross(qp, s) / denom; // position along segment a
   const u = cross(qp, r) / denom; // position along segment b
-  if (t < -EPS || t > 1 + EPS || u < -EPS || u > 1 + EPS) return null;
+  if (t < -PARAM_TOL || t > 1 + PARAM_TOL || u < -PARAM_TOL || u > 1 + PARAM_TOL) return null;
   return add(a1, scale(r, t));
 };

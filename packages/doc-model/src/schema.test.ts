@@ -58,3 +58,17 @@ describe("createDrawing", () => {
     expect(d.layerOrder).toEqual([DEFAULT_LAYER_ID]);
   });
 });
+
+describe("strictness everywhere", () => {
+  it("rejects an unknown field on a layer instead of silently dropping it", () => {
+    const d = createDrawing("d1");
+    const layer = { ...d.layers[DEFAULT_LAYER_ID], colour: "red" };
+    expect(DrawingSchema.safeParse({ ...d, layers: { [DEFAULT_LAYER_ID]: layer } }).success).toBe(
+      false,
+    );
+  });
+
+  it("rejects an unknown field on the drawing itself", () => {
+    expect(DrawingSchema.safeParse({ ...createDrawing("d1"), unit: "mm" }).success).toBe(false);
+  });
+});

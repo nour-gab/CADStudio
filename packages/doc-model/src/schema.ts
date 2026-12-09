@@ -48,7 +48,7 @@ export const EntitySchema = z.discriminatedUnion("type", [
   PolylineSchema,
 ]);
 
-export const LayerSchema = z.object({
+export const LayerSchema = z.strictObject({
   id: z.string().min(1),
   name: z.string().min(1),
   color: z.string(),
@@ -56,7 +56,7 @@ export const LayerSchema = z.object({
   locked: z.boolean(),
 });
 
-export const DrawingSchema = z.object({
+export const DrawingSchema = z.strictObject({
   id: z.string().min(1),
   units: z.enum(["mm", "cm", "m", "in"]),
   schemaVersion: z.number().int().positive(),

@@ -3,7 +3,7 @@ import { TransactionRecordSchema } from "@cadweb/ops";
 import { arbVec2 } from "@cadweb/testing";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { memorySink, sequentialIds } from "./adapters";
+import { memorySink } from "./adapters";
 import {
   type Command,
   createCircle,
@@ -13,8 +13,9 @@ import {
   moveEntities,
   rotateEntities,
 } from "./commands";
-import { Engine } from "./engine";
+import type { Engine } from "./engine";
 import { replay } from "./replay";
+import { createTestEngine } from "./testkit";
 
 type Action =
   | { k: "line"; a: [number, number]; b: [number, number] }
@@ -121,7 +122,7 @@ const run = (engine: Engine, a: Action): void => {
 const fresh = () => {
   const sink = memorySink();
   const initial = createDrawing("d");
-  return { engine: new Engine({ drawing: initial, ids: sequentialIds(), sink }), sink, initial };
+  return { engine: createTestEngine({ drawing: initial, sink }), sink, initial };
 };
 
 const arbActions = fc.array(arbAction, { maxLength: 60 });
