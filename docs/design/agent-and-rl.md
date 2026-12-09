@@ -18,7 +18,7 @@ flowchart LR
 ```
 
 - **Actions** are generated from the command registry ([ADR 0005](../adr/0005-command-registry.md)): same validation and errors as a human.
-- **Observations** are a structured text view of the drawing plus an optional image. Large drawings are summarised and queried, not dumped.
+- **Observations** are a structured text view of the drawing plus an optional image. Large drawings are summarised and queried, not dumped. Spatial queries return ids in draw order ([ADR 0011](../adr/0011-draw-order.md)), so the same drawing always gives the same observation.
 - **Every action** is logged and undoable like a human one.
 
 ## How the agent gets better

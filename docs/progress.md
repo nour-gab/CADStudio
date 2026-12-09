@@ -32,7 +32,7 @@ Part 1, the headless core:
 Part 2, the browser editor:
 
 - [x] [Step 8: camera and viewport](08-camera-and-viewport.md)
-- [ ] [Step 9: spatial index and selection](09-spatial-index-and-selection.md)
+- [x] [Step 9: spatial index and selection](09-spatial-index-and-selection.md)
 - [ ] [Step 10: snapping](10-snapping.md)
 - [ ] [Step 11: tools](11-tools.md)
 - [ ] [Step 12: editor facade](12-editor-facade.md)

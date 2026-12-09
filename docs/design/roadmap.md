@@ -80,7 +80,7 @@ flowchart LR
 
 ### M3: Annotation and output
 
-Text, **associative dimensions** ([0003](../adr/0003-associativity-in-transactions.md)), leaders, hatch, blocks with attributes, layouts with scaled viewports, title blocks, PDF.
+Text, **associative dimensions** ([0003](../adr/0003-associativity-in-transactions.md)), leaders, hatch with **draw-order overrides** ([0011](../adr/0011-draw-order.md)), blocks with attributes, layouts with scaled viewports, title blocks, PDF.
 
 ✅ **Exit:** a dimensioned, title-blocked drawing submitted as a PDF at scale.
 

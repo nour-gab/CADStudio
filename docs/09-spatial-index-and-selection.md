@@ -2,7 +2,123 @@
 
 **Goal:** answer "what is under this point?" and "what is inside this rectangle?" in microseconds even with 50,000 entities, and keep track of which entities are selected.
 
-> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. Your `testkit/index.ts` already exists: add the `random-session` export to it.
+> **In this repo.** The code below is the original tutorial's. The repo keeps its ideas (R-tree, broad then narrow phase, pixel tolerance, incremental updates, window/crossing) and changes six things for students' real drawings, the agent and reproducible RL. The next section shows them. Code: [`spatial-index.ts`](../packages/editor/src/spatial/spatial-index.ts), [`selection.ts`](../packages/editor/src/selection.ts).
+
+## How this step was built in the repo
+
+| # | Tutorial | Repo | Why it matters for the goal |
+|---|---|---|---|
+| 1 | z-order counter inside the index | **draw order = id order** ([ADR 0011](adr/0011-draw-order.md)) | live session, reopened file, renderer and agent agree |
+| 2 | results in R-tree order | **every query returns draw order** | same drawing ⇒ same observation ⇒ reproducible RL |
+| 3 | crossing = bounding boxes overlap | **crossing = geometry touches** (`registry.intersectsBox`) | a student, or the agent, never selects a line that misses the box |
+| 4 | click = topmost hit | **click = nearest hit**, topmost on ties (`registry.distance`) | the line 1 px away beats the circle 7 px away |
+| 5 | `applyCommit` reads `op.id` from every op | **only entity ops** re-index; layer flags checked at query time | layer ops don't touch the tree; hiding a layer needs no re-index |
+| 6 | `Selection.has` scans an array | **Set membership**, isolated listeners | select-all on 100k entities stays O(n) |
+
+### 1 · Draw order lives in the ids
+
+The tutorial's counter disagreed with a reloaded drawing after an undone delete. A probe found it, and [ADR 0011](adr/0011-draw-order.md) records the fix.
+
+```mermaid
+flowchart LR
+  subgraph T["Tutorial: z counter in the index"]
+    t1["delete A, undo"] --> t2["live: A below B ✅"]
+    t1 --> t3["reload: A above B ❌"]
+  end
+  subgraph R["Repo: draw order = id order"]
+    r1["delete A, undo<br/>(same id comes back)"] --> r2["live: A below B ✅"]
+    r1 --> r3["reload: A below B ✅"]
+  end
+```
+
+For this to work, `IdGenerator` ids must sort in creation order. UUIDv7 already does, and `sequentialIds` now zero-pads (`id-00000001`), because `"id-10" < "id-9"`.
+
+### 2 · Broad phase, narrow phase, and a contract between them
+
+```mermaid
+flowchart LR
+  Q["query<br/>point + tol / box"] --> B["broad phase<br/>R-tree on bounds"] --> L{"layer visible<br/>and unlocked?"} --> N["narrow phase<br/>registry.hitTest / intersectsBox"] --> O["ids in draw order"]
+  C["registry contract:<br/>exact bounds check first,<br/>then the kind's geometry"] -.-> N
+```
+
+The registry now has `distance` and `intersectsBox` for every kind. `hitTest` and `intersectsBox` start with an exact bounds check, so the narrow phase can never claim a hit the broad phase rules out. The brute-force property found why that matters:
+
+| What fast-check found | Cause | Fix |
+|---|---|---|
+| a segment ending at y = 0 "touched" a box starting at y = 1e-17 | Liang–Barsky clipping rounds `1 + 1e-17` to `1` | exact bounding-box pre-check in `segmentIntersectsBox` and in the registry |
+| the index and brute force disagreed on a subnormal-length line | narrow phase rounding vs exact bounds | same contract: hits can never contradict bounds |
+| sampled points "inside" a box that the segment misses (test bug) | `lerp(a, b, 1) ≠ b` near 1e-308 | tests use a 0.001 grid and a 1e-9 margin, as in Step 5½ |
+
+### 3 · Exact crossing, nearest pick
+
+```mermaid
+flowchart TB
+  subgraph X["Crossing box (dashed) and a diagonal line"]
+    direction LR
+    x1["bbox overlap?<br/>yes"] --> x2["tutorial: selected ❌"]
+    x3["segment touches box?<br/>no"] --> x4["repo: not selected ✅"]
+  end
+  subgraph P["Click near two entities"]
+    direction LR
+    p1["line 1 px away (below)<br/>circle 7 px away (on top)"] --> p2["tutorial: circle ❌"]
+    p1 --> p3["repo: line ✅ (nearest)"]
+  end
+```
+
+### 4 · One random-session testkit for every package
+
+The engine's random sessions moved to [`@cadweb/engine/testkit`](../packages/engine/src/testkit/random-session.ts) (`arbActions`, `runAction`, `freshEngine`). They now also **hide and lock layers**, so the index's layer filtering is tested under undo and redo.
+
+```mermaid
+flowchart LR
+  K["engine/testkit<br/>random sessions"] --> E["engine invariants 1–8"]
+  K --> S["spatial index ≡ brute force<br/>≡ rebuilt index (exact arrays)"]
+  K -.-> L["later: snapping, scene, editor"]
+```
+
+### Measured at 100,000 entities
+
+A 10 km × 6 km grid of lines and circles:
+
+| Operation | Index | Brute-force scan |
+|---|---|---|
+| pick under the cursor | **0.0025 ms** | 43 ms (17,000× slower, too slow for 60 Hz) |
+| crossing box 200 × 200 | 0.031 ms | — |
+| cull: what's on screen | 0.17 ms | — |
+| update after a commit (1 entity) | 0.0045 ms | — |
+| update after dragging 100 entities | 0.13 ms | — |
+| rebuild (open a file) | 92 ms | — |
+
+```mermaid
+xychart-beta
+  title "Per-frame cost at 100k entities (ms; 16.7 ms = one frame at 60 Hz)"
+  x-axis ["pick: brute scan", "pick: index", "cull: index", "commit update: index"]
+  y-axis "ms" 0 --> 50
+  bar [43, 0.0025, 0.17, 0.0045]
+```
+
+### Sabotage
+
+```mermaid
+xychart-beta
+  title "Failing tests per sabotage"
+  x-axis ["tree order", "bbox crossing", "topmost pick", "ignore patches", "ignore locks", "circle: box inside", "unpadded ids", "no bounds check"]
+  y-axis "failing tests" 0 --> 5
+  bar [4, 2, 2, 3, 2, 2, 2, 2]
+```
+
+The last one is caught by a contract test with a deliberately sloppy entity kind, because today's built-in kinds are already exact without it.
+
+### API notes for later steps
+
+| The tutorial writes | Use instead |
+|---|---|
+| `index.hit(doc, p, tol)` (Step 12 `ToolContext`) | `index.pick(doc, p, tol)`: nearest, then topmost |
+| Step 13: add `inDrawOrder` to `SpatialIndex` | not needed: `index.search(box)` already returns draw order. `inDrawOrder(ids)` / `compareDrawOrder` come from `@cadweb/doc-model` |
+| `index.inDrawOrder(index.search(window))` | `index.search(window)` |
+| `"id-1"`, `"id-2"` in expected output | `"id-00000001"`, `"id-00000002"` |
+| `freshEngine`, `arbActions`, `runAction` | same names, from `@cadweb/engine/testkit`; sessions also include layer actions |
+| a test sets `doc.layers.x = …` directly | create and hide layers with `createLayer` / `updateLayer`: no client mutates a drawing |
 
 ## The ideas
 
@@ -842,6 +958,8 @@ Restore the line and the tests are green again.
 $ pnpm test && pnpm typecheck && pnpm lint
 $ git add -A && git commit -m "feat(editor): spatial index and selection"
 ```
+
+**In the repo:** `pnpm check` green, **253 tests**.
 
 **What you have:** instant hit-testing and box selection that is provably equal to brute force. **Next:** snapping, the feature that makes CAD _precise_.
 

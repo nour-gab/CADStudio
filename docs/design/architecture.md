@@ -129,3 +129,4 @@ flowchart LR
 | [0008](../adr/0008-file-formats.md) | DXF first, DWG is a licensing decision |
 | [0009](../adr/0009-agent-improvement-order.md) | Harness and evals before training |
 | [0010](../adr/0010-verifiable-log.md) | Log record v1, incremental hash, restore from the log |
+| [0011](../adr/0011-draw-order.md) | Draw order is id order (DXF-style); overrides later |
