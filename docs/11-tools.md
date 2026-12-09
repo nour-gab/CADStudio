@@ -4,6 +4,8 @@
 
 > **Roadmap note (M2).** From M2 on, tools collect the arguments of a command declared in the command registry instead of building engine commands themselves ([ADR 0005](adr/0005-command-registry.md)). The state-machine design here stays the same.
 
+> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. `createRectangle` now rejects a zero width or height: ignore a zero-size drag in the tool.
+
 ## The ideas
 
 **A tool is a pure function.** The **State pattern** in its purest form:

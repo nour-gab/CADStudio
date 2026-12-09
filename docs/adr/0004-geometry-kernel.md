@@ -1,6 +1,6 @@
 # ADR 0004: Our own 2D geometry kernel
 
-**Status:** accepted · 2026-12-05 · M2–M3
+**Status:** accepted · 2026-12-05 · M2–M3 · relative tolerances already applied to segments in [Step 5½](../05b-hardening.md#2--tolerances-relative-to-scale)
 
 ## Context
 

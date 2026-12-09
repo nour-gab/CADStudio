@@ -1,6 +1,6 @@
 # ADR 0005: One command registry
 
-**Status:** accepted · 2026-12-05 · M2
+**Status:** accepted · 2026-12-05 · M2 · **seed implemented in [Step 5½](../05b-hardening.md#7--typed-commands-the-seed-of-the-registry)**: `defineCommand`, `parseCommand` and `toolSchemas()` live in `@cadweb/engine` today; the `@cadweb/commands` package adds prompts, aliases and UI metadata in M2.
 
 ## Context
 

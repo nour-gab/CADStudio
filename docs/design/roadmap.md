@@ -54,8 +54,9 @@ Monorepo, strict TypeScript, tests, lint, Turbo, enforced layers, CI ([ADR 0001]
 
 ```mermaid
 flowchart LR
-  S2[2 geometry] --> S3[3 doc-model] --> S4[4 ops] --> S5[5 engine] --> S6[6 CLI +<br/>arch tests] --> S7[7 recap]
+  S2[2 geometry] --> S3[3 doc-model] --> S4[4 ops] --> S5[5 engine] --> S5b[5½ hardening]:::added --> S6[6 CLI +<br/>arch tests] --> S7[7 recap]
   S7 --> S8[8 camera] --> S9[9 index +<br/>selection] --> S10[10 snapping] --> S11[11 tools] --> S12[12 editor] --> S13[13 renderer] --> S14[14 web app] --> S15[15 browser test] --> S16[16 recap]
+  classDef added fill:#eaf7ea,stroke:#3a9a3a
 ```
 
 ✅ **Exit:** draw, select, move and undo in the browser; every checkpoint green. Track progress in [progress.md](../progress.md).
@@ -73,6 +74,7 @@ flowchart LR
 | Saving | op log in IndexedDB, offline, no account | [0007](../adr/0007-local-first-persistence.md) |
 | Files | DXF import and export | [0008](../adr/0008-file-formats.md) |
 | Evals | one task + checker per new command | [agent-and-rl](agent-and-rl.md) |
+| Entity store | decide bucketed vs persistent map: a commit copies the entities object (≈50 ms at 100k, [Step 5½](../05b-hardening.md#known-limit-the-entity-container-is-copied-per-commit)) | new ADR |
 
 ✅ **Exit:** a first-year drafting exercise drawn from scratch, saved, reopened, and exchanged as DXF.
 

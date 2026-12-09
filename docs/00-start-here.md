@@ -27,6 +27,7 @@ Follow the steps as written. **Roadmap note** boxes show what a later milestone 
 | `pnpm --filter … add …` | Already done. Safe to re-run. |
 | `pnpm test` output | Runs through Turbo, so it looks different. `pnpm vitest run` prints exactly what the docs show. |
 | Step 14: edit root `package.json` and `vitest.config.ts` | Already covered. Skip. |
+| Code from Step 6 on uses `new Engine(...)` | Adapt with the [Step 5½ API table](05b-hardening.md#api-changes-for-steps-6-and-later). |
 | — | `pnpm check` runs everything CI runs: lint, architecture rules, typecheck, tests. |
 
 ## How to use this tutorial
@@ -50,6 +51,7 @@ Every step follows the same loop:
 | [3](03-document-model.md)             | `@cadweb/doc-model`                | Zod schemas as the single source of truth, the registry pattern, canonical hashing    |
 | [4](04-operations.md)                 | `@cadweb/ops` + `@cadweb/testing`  | Event-sourcing primitives, immutability with Immer, invertible operations, invariants |
 | [5](05-engine.md)                     | `@cadweb/engine`                   | Commands, ports and adapters, undo/redo, append-only logging, replay                  |
+| [5½](05b-hardening.md) | Hardening the core | Safe commits, relative tolerances, typed commands, a verifiable log, restoring undo history |
 | [6](06-cli-and-architecture-tests.md) | `@cadweb/cli` + architecture tests | Driving the engine by hand, enforcing layering with tests                             |
 | [7](07-recap-and-testing-handbook.md) | Nothing new                        | What you have, the testing toolbox, what Part 2 adds                                  |
 

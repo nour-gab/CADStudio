@@ -4,6 +4,8 @@
 
 > **Roadmap note (M2).** The GPU renderer moves up to M2: architecture and civil drawings reach 100k+ entities. It renders relative to a local origin so survey coordinates do not jitter on 32-bit GPUs ([ADR 0006](adr/0006-webgl-renderer.md)). The SVG renderer you build here stays for tests and export.
 
+> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock.
+
 ## The ideas
 
 **Separate WHAT from HOW.** A screen has two questions with very different answers. _What_ should be visible? (these entities, this selection, that snap marker, grid lines this far apart.) _How_ is that drawn? (WebGL, SVG, canvas, PDF.) If one function answers both, you can only test it by looking at a screen. So we split them:

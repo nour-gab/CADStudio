@@ -4,6 +4,8 @@
 
 > **Roadmap note (M2).** After this step the drawing still lives only in memory. M2 adds local-first saving in IndexedDB (no server or account needed), DXF import and export, and layer and properties panels ([roadmap](design/roadmap.md#m2-drafting-mvp)).
 
+> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The session must create its engine with `uuidV7Ids()` and `systemClock`.
+
 ## The ideas
 
 **A thin UI, a thick core.** The React component does three things: forward DOM events to a plain object, ask that object for the current `Scene`, and display it. No geometry, no tool logic, no undo logic. If the UI is thin, bugs have nowhere to hide in it.

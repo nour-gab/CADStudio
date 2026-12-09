@@ -2,6 +2,8 @@
 
 **Goal:** one object, `Editor`, that the UI talks to. It owns the document engine, the selection, the spatial index, the snapper and the active tool; it adds the AutoCAD-style command bar ("type `L`, Enter, `0,0`, Enter, `@10<45`, Enter"); and we prove it survives **random user chaos** with a fuzz test.
 
+> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The `Editor`'s default `new Engine()` must become `new Engine({ ids: uuidV7Ids(), clock: systemClock })`.
+
 ## The ideas
 
 **The facade pattern.** Steps 9 to 11 gave you four separate pieces (index, selection, snapper, tools). A UI that had to wire them together would duplicate that wiring in every client (the web app, a test, the future agent). The `Editor` is the one place that wires them. The UI only does two things: tell the editor what happened (`pointer`, `key`, `typed`, `undo`...) and read what to draw (`preview`, `snap`, `hint`, `selection`).

@@ -1,6 +1,6 @@
 # ADR 0007: Local-first saving
 
-**Status:** accepted · 2026-12-05 · M2
+**Status:** accepted · 2026-12-05 · M2 · the log format (v1) and `Engine.restore` exist since [Step 5½](../05b-hardening.md); the IndexedDB sink remains
 
 ## Context
 

@@ -65,35 +65,34 @@ Rules: every M2–M4 command ships with a task; tasks are split into **train** a
 
 ## What the log must record
 
-The tutorial's transaction record already has these; M2 adds the rest. They cannot be recovered later.
+Log record **v1** has been in place since [Step 5½](../05b-hardening.md#8--log-record-v1-and-the-incremental-hash). Two fields are still to come.
 
 ```mermaid
 classDiagram
-  class TransactionRecord {
-    txId · drawingId · sessionId
-    command · args
-    actor · source · clientTs
-    ops (with inverses)
-    ── added in M2 ──
-    seq
-    docHashBefore · docHashAfter
-    undoes
-    episodeId · taskId
-    agent: model, harness, prompt, toolCallId
-    proposal: accepted | edited | rejected
-    appVersion · schemaVersion
+  class TransactionRecord_v1 {
+    ✅ txId · seq · drawingId · sessionId
+    ✅ command · args (validated)
+    ✅ actor (type, id, version) · source · clientTs
+    ✅ ops (with inverses)
+    ✅ hashBefore · hashAfter
+    ✅ undoes · redoes
+    ✅ episodeId · taskId
+    ✅ meta (harness, prompt, toolCallId…)
+    ✅ logVersion · schemaVersion
+    ⏳ proposal: accepted | edited | rejected  (M5)
+    ⏳ appVersion  (M2, with persistence)
   }
 ```
 
-| New field | Why |
-|---|---|
-| `seq` | total order within a drawing |
-| `docHashBefore/After` | verify replay; identify states across languages |
-| `undoes` | makes "undone within N seconds" a query |
-| `episodeId`, `taskId` | group actions; link to an eval task |
-| `agent` | which model, harness and prompt acted |
-| `proposal` | the human's reaction to an agent proposal |
-| `appVersion`, `schemaVersion` | replay old logs with the right code |
+| Field | Why | Status |
+|---|---|---|
+| `seq` | total order within a drawing | ✅ |
+| `hashBefore/After` | verify replay and restore; identify states across languages | ✅ incremental, 0.01 ms per commit |
+| `undoes` / `redoes` | makes "undone within N seconds" a query | ✅ |
+| `episodeId`, `taskId` | group actions; link to an eval task | ✅ engine options |
+| `actor.version` + `meta` | which model, harness and prompt acted | ✅ |
+| `proposal` | the human's reaction to an agent proposal | ⏳ M5 |
+| `appVersion` | replay old logs with the right code | ⏳ M2 |
 
 Derived later, not stored: time to next action, undone within N seconds, edited by a human afterwards, checker result.
 

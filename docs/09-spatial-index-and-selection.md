@@ -2,6 +2,8 @@
 
 **Goal:** answer "what is under this point?" and "what is inside this rectangle?" in microseconds even with 50,000 entities, and keep track of which entities are selected.
 
+> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. Your `testkit/index.ts` already exists: add the `random-session` export to it.
+
 ## The ideas
 
 **Why an index.** The naive way to click-test is to loop over every entity. With 50,000 entities and a mouse that moves 60 times a second, that is 3 million tests per second, all wasted because the cursor is near maybe two of them. A **spatial index** stores each entity's _bounding box_ in an **R-tree** (a tree of nested rectangles). Asking "which boxes overlap this small window?" skips whole branches of the tree. We use the small, well-tested `rbush` library.

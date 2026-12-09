@@ -4,6 +4,8 @@
 
 > **Roadmap note (M2, M3).** Build this step exactly as written. Later, table and block changes become operations too (`layer.create`, `block.define`...), and associative entities such as dimensions update through *derived* ops committed in the same transaction ([ADR 0003](adr/0003-associativity-in-transactions.md)). The transaction record gains fields for learning from the log (`seq`, document hashes, `undoes`, episode and agent metadata), listed in [agent-and-rl.md](design/agent-and-rl.md#what-the-log-must-record).
 
+> **Improved in [Step 5½](05b-hardening.md).** Ops gained `layer.create` / `layer.patch` / `layer.delete`; `OpError` gained machine-readable `details` (entity, layer, field path) and the code `IN_USE`; the transaction record became v1 (seq, hashes, `undoes`, episode fields). Build this step as written, then see Step 5½.
+
 ## The ideas
 
 **Operations are data, not function calls.** Instead of `drawing.addLine(...)` mutating something, we create `{ t: "entity.create", entity: {...} }` and pass it to `applyOp(drawing, op)`, which returns a _new_ drawing. Data can be logged, sent over a network, stored in a database, and replayed. A method call cannot.

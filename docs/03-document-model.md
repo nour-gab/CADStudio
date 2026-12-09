@@ -4,6 +4,8 @@
 
 > **Roadmap note (M2).** Build this step exactly as written. In M2 the document model grows into the shape of DXF: tables (layers, linetypes, text styles, dimension styles), block definitions and model/paper spaces, plus arcs, ellipses and polylines with arc segments. The registry pattern you build here is what makes that growth cheap. See [ADR 0002](adr/0002-dxf-shaped-document-model.md) and [the roadmap](design/roadmap.md).
 
+> **Improved in [Step 5½](05b-hardening.md).** Layers and the drawing became strict schemas; every number goes through `NumSchema` (−0 becomes +0, for cross-language hashing); `hashDrawing` became incremental (per-entity hashes summed). Build this step as written, then see Step 5½.
+
 ## The ideas
 
 **Zod schemas are the single source of truth.** A Zod schema is a runtime validator _and_ it gives you the TypeScript type (`z.infer`). We define each shape once and get both. Later the same schemas will be exported as JSON Schema so a Python agent can use the exact same contract. Invalid data (a circle with radius `-3`, a coordinate that is `NaN`) is rejected at the boundary, so the rest of the code can assume data is valid.

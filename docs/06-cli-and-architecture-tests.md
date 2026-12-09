@@ -4,6 +4,8 @@
 
 > **Roadmap note.** This repository already enforces the package layering with dependency-cruiser (`pnpm arch`, see [ADR 0001](adr/0001-monorepo-and-tooling.md)). Still write the architecture tests below: they also check determinism (no clock, randomness or DOM), which dependency-cruiser cannot see. The text-in, text-out `Session` is the seed of the agent environment (`@cadweb/env`, M5).
 
+> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The CLI can build commands with `parseCommand(name, args)` instead of one case per command.
+
 ## The ideas
 
 **A text-in, text-out session.** `Session.run("line 0 0 10 0")` returns a string. It knows nothing about the terminal. That makes the whole CLI testable with plain strings (no mocking stdin/stdout), and later the _same_ idea becomes the sandbox in which an AI agent proposes changes and sees results.

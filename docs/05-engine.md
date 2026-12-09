@@ -4,6 +4,8 @@
 
 > **Roadmap note (M2).** Build this step exactly as written. In M2 every command gets a declarative spec in a command registry, which generates the command line, toolbar, help and the agent's tools ([ADR 0005](adr/0005-command-registry.md)). The `LogSink` port you define here is where local persistence in IndexedDB plugs in ([ADR 0007](adr/0007-local-first-persistence.md)).
 
+> **Improved in [Step 5½](05b-hardening.md).** The engine now writes the log *before* changing state and isolates listeners; `ids` and `clock` are required (tests use `createTestEngine`); commands declare Zod argument schemas; records carry a hash chain; `Engine.restore` rebuilds the undo history from a log. Build this step as written, then see Step 5½.
+
 ## The ideas
 
 **Commands are intents.** "Move these entities by (10, 5)" is an intent. A _command_ is that intent as data (`name`, `args`) plus a pure `build(doc)` function that expands it into primitive ops for the _current_ drawing. Tools, the CLI, the YAML pane and the agent will all go through commands, so there is exactly one place where intent turns into change. We log the command name and arguments too: later, "what did the user _mean_ to do?" is more valuable than "which numbers changed?".

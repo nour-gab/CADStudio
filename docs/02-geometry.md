@@ -2,6 +2,8 @@
 
 **Goal:** a small library of pure 2D math: points/vectors, bounding boxes, and segment operations. Everything else sits on top of it.
 
+> **Improved in [Step 5½](05b-hardening.md#2--tolerances-relative-to-scale).** `segmentIntersection` now decides "parallel" by the angle between the segments (relative tolerance), not by an absolute area, so tiny details and survey coordinates both work. Build this step as written; Step 5½ shows the change and the scale-invariance test that proves it.
+
 ## The ideas
 
 **Pure functions.** Each function takes numbers in and returns numbers out. No classes, no hidden state, no I/O. Pure code is the easiest code to test and to trust.

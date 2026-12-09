@@ -25,6 +25,7 @@ Part 1, the headless core:
 - [x] [Step 3: document model](03-document-model.md)
 - [x] [Step 4: operations](04-operations.md)
 - [x] [Step 5: engine](05-engine.md)
+- [x] [Step 5½: hardening the core](05b-hardening.md): 9 improvements, 143 tests
 - [ ] [Step 6: CLI and architecture tests](06-cli-and-architecture-tests.md)
 - [ ] [Step 7: recap](07-recap-and-testing-handbook.md)
 

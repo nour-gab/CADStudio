@@ -128,3 +128,4 @@ flowchart LR
 | [0007](../adr/0007-local-first-persistence.md) | Local-first saving, server later |
 | [0008](../adr/0008-file-formats.md) | DXF first, DWG is a licensing decision |
 | [0009](../adr/0009-agent-improvement-order.md) | Harness and evals before training |
+| [0010](../adr/0010-verifiable-log.md) | Log record v1, incremental hash, restore from the log |
