@@ -4,7 +4,69 @@
 
 > **Roadmap note.** This repository already enforces the package layering with dependency-cruiser (`pnpm arch`, see [ADR 0001](adr/0001-monorepo-and-tooling.md)). Still write the architecture tests below: they also check determinism (no clock, randomness or DOM), which dependency-cruiser cannot see. The text-in, text-out `Session` is the seed of the agent environment (`@cadweb/env`, M5).
 
-> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The CLI can build commands with `parseCommand(name, args)` instead of one case per command.
+> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** The code below is the original tutorial version. The repo's version ([`apps/cli/src/session.ts`](../apps/cli/src/session.ts), [`architecture.test.ts`](../packages/testing/src/architecture.test.ts)) keeps the ideas and changes three things, shown next.
+
+### How this step was built in the repo
+
+**1 · Two input forms, one path.** The shorthand is for humans; any registered command can also be called by name with JSON arguments, which is exactly the agent's tool call (M5).
+
+```mermaid
+flowchart LR
+  H["line 0 0 10 0<br/><i>shorthand</i>"] --> F["createLine({a, b})"]
+  A["line.create {&quot;a&quot;:[0,0], &quot;b&quot;:[10,0]}<br/><i>agent form · #N → real id</i>"] --> P["parseCommand(name, json)"]
+  F & P --> V{Zod args valid?}
+  V -->|no| E["error: INVALID r: Too small…<br/><i>code + field path, nothing changed</i>"]
+  V -->|yes| EN[engine.execute] --> L[(log + hash chain)]
+```
+
+New session commands: `commands` (the registry with summaries), `layers`, and layer editing through the JSON form (`layer.create {"name": "walls"}`).
+
+**2 · `replay` verifies, not just rebuilds.**
+
+```mermaid
+flowchart LR
+  LOG[(log)] --> R1["replay(initial, records)<br/>plain re-application"] --> C{all equal?}
+  LOG --> R2["Engine.restore(initial, records)<br/>checks seq · hashBefore · hashAfter<br/>rebuilds undo/redo"] --> C
+  LIVE[live engine] --> C
+  C -->|yes| OK["replay OK: N transactions verified"]
+```
+
+`log` prints each record's `hashAfter`, so you can watch an undo return to the exact previous hash.
+
+**3 · Each guard checks what it can see.** The tutorial's test re-declared the layer map. Here dependency-cruiser stays the only owner of import rules, and the test covers what an import graph can't show.
+
+```mermaid
+flowchart TB
+  subgraph DC["pnpm arch (dependency-cruiser): IMPORTS"]
+    d1[layer map] & d2[no node: built-ins] & d3[no React / Pixi] & d4[unresolvable imports]
+  end
+  subgraph AT["architecture.test.ts: CALLS + coverage"]
+    t1["no Date.now · new Date() · performance.now"] & t2["no Math.random · crypto.randomUUID"] & t3["no window · document · navigator · storage"] & t4["every packages/* is in LAYERS"]
+  end
+  SRC[core source files] --> DC & AT
+```
+
+Sabotage results (each file created, checked, then deleted):
+
+| Broken on purpose | Caught by |
+|---|---|
+| `engine/src/oops.ts`: `Date.now()` | architecture test |
+| `view/src/oops.ts`: `window.innerWidth` | architecture test |
+| `ops/src/oops.ts`: `crypto.randomUUID()` | architecture test |
+| `geometry` imports `../../doc-model/src` | `pnpm arch`: `layer-geometry` |
+| `ops` imports `node:fs` | `pnpm arch`: `headless-no-node-builtins` |
+| `import "react"` / `import("pixi.js")` in the core | `pnpm arch`: `no-unresolvable` (not even installed there) |
+| new `packages/sketch` missing from `LAYERS` | architecture test: *add "sketch" to LAYERS…* |
+
+The scanner is also unit-tested on its own (comments and look-alikes such as `new Date(iso)` or `https://` are not flagged), so it can't rot silently.
+
+```mermaid
+xychart-beta
+  title "Tests after each step"
+  x-axis ["Step 5", "Step 5½", "Step 6"]
+  y-axis "tests" 0 --> 180
+  bar [99, 143, 173]
+```
 
 ## The ideas
 
@@ -669,5 +731,6 @@ $ git add -A && git commit -qm "feat(cli): headless REPL; test: architecture rul
 
 - You can draw, edit, undo, redo, inspect the log, and verify replay from a terminal.
 - Layering rules are enforced by tests, with messages that name the offending file.
+- In the repo: `pnpm check` green with **173 tests**; the CLI accepts both the shorthand and the agent's JSON form.
 
 Next: [Step 7: recap and testing handbook →](07-recap-and-testing-handbook.md)
