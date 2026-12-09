@@ -21,9 +21,15 @@ describe("segmentIntersectsBox: examples", () => {
     expect(segmentIntersectsBox(a, b, box)).toBe(expected);
     expect(segmentIntersectsBox(b, a, box)).toBe(expected); // direction doesn't matter
   });
+
+  it("is exact at endpoints: a box 1e-17 beyond the end is not touched", () => {
+    const above: BBox = { minX: -1, minY: 1e-17, maxX: 1, maxY: 1 };
+    expect(segmentIntersectsBox([0, -1], [0, 0], above)).toBe(false);
+  });
 });
 
-const n = fc.double({ min: -50, max: 50, noNaN: true, noDefaultInfinity: true });
+// A 0.001 grid: no subnormals, where lerp itself can't land on its own endpoints.
+const n = fc.integer({ min: -50_000, max: 50_000 }).map((i) => i / 1000);
 const pt = fc.tuple(n, n) as fc.Arbitrary<Vec2>;
 const arbBox = fc.tuple(pt, pt).map(([p, q]) => ({
   minX: Math.min(p[0], q[0]),
@@ -36,7 +42,16 @@ describe("segmentIntersectsBox: properties", () => {
   it("if any point of the segment is inside the box, it intersects", () => {
     fc.assert(
       fc.property(pt, pt, arbBox, fc.double({ min: 0, max: 1, noNaN: true }), (a, b, bx, t) => {
-        if (bboxContainsPoint(bx, lerp(a, b, t))) expect(segmentIntersectsBox(a, b, bx)).toBe(true);
+        // shrink by a rounding margin: a sample computed by lerp is only approximately on the segment
+        const m = 1e-9;
+        const inner = {
+          minX: bx.minX + m,
+          minY: bx.minY + m,
+          maxX: bx.maxX - m,
+          maxY: bx.maxY - m,
+        };
+        if (bboxContainsPoint(inner, lerp(a, b, t)))
+          expect(segmentIntersectsBox(a, b, bx)).toBe(true);
       }),
       { numRuns: 2000 },
     );

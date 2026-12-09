@@ -48,6 +48,15 @@ export const segmentIntersection = (a1: Vec2, a2: Vec2, b1: Vec2, b2: Vec2): Vec
  * own bounding box overlaps).
  */
 export const segmentIntersectsBox = (a: Vec2, b: Vec2, box: BBox): boolean => {
+  // Exact pre-check: no touch without bounding-box overlap. Without it, rounding near an endpoint
+  // (1 + 1e-17 === 1) let a segment ending at y = 0 "touch" a box starting at y = 1e-17.
+  if (
+    Math.max(a[0], b[0]) < box.minX ||
+    Math.min(a[0], b[0]) > box.maxX ||
+    Math.max(a[1], b[1]) < box.minY ||
+    Math.min(a[1], b[1]) > box.maxY
+  )
+    return false;
   let t0 = 0;
   let t1 = 1;
   const dx = b[0] - a[0];

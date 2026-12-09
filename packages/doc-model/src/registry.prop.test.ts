@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { defaultRegistry as reg } from "./default-registry";
 import type { Entity } from "./schema";
 
-const n = fc.double({ min: -50, max: 50, noNaN: true, noDefaultInfinity: true });
+// A 0.001 grid: no subnormals, where lerp itself can't land on its own endpoints.
+const n = fc.integer({ min: -50_000, max: 50_000 }).map((i) => i / 1000);
 const pt = fc.tuple(n, n) as fc.Arbitrary<Vec2>;
 const arbEntity: fc.Arbitrary<Entity> = fc.oneof(
   fc.record({
@@ -76,7 +77,8 @@ describe("registry: every kind agrees with its own geometry", () => {
   it("intersectsBox: true whenever a point of the outline is inside the box", () => {
     fc.assert(
       fc.property(arbEntity, arbBox, (e, box) => {
-        if (samples(e).some((p) => bboxContainsPoint(box, p)))
+        // a computed sample is only approximately on the outline: require it inside by a margin
+        if (samples(e).some((p) => bboxContainsPoint(grow(box, -1e-9), p)))
           expect(reg.intersectsBox(e, box)).toBe(true);
       }),
       { numRuns: 2000 },

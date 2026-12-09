@@ -80,3 +80,20 @@ describe("createRegistry", () => {
     expect(() => createRegistry([lineKind, lineKind])).toThrow(/already registered/);
   });
 });
+
+describe("registry contract: hits never contradict bounds", () => {
+  // A future kind (arc, ellipse...) whose geometry rounds badly must still agree with its bounds,
+  // because the spatial index's broad phase only looks at bounds.
+  const sloppy = createRegistry([
+    { ...lineKind, distance: () => 0, intersectsBox: () => true }, // claims to touch everything
+  ]);
+
+  it("hitTest is false outside the bounds grown by the tolerance", () => {
+    expect(sloppy.hitTest(line, [50, 50], 1)).toBe(false);
+    expect(sloppy.hitTest(line, [5, 0.5], 1)).toBe(true);
+  });
+
+  it("intersectsBox is false when the bounds don't overlap the box", () => {
+    expect(sloppy.intersectsBox(line, { minX: 20, minY: 20, maxX: 30, maxY: 30 })).toBe(false);
+  });
+});

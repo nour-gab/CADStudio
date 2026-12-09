@@ -1,4 +1,10 @@
-import type { BBox, Vec2 } from "@cadweb/geometry";
+import {
+  type BBox,
+  bboxContainsPoint,
+  bboxExpand,
+  bboxesIntersect,
+  type Vec2,
+} from "@cadweb/geometry";
 import type { Entity, EntityType } from "./schema";
 
 /**
@@ -49,8 +55,16 @@ export const createRegistry = (kinds: readonly AnyKind[]): EntityRegistry => {
     get: get as EntityRegistry["get"],
     bounds: (e) => get(e.type).bounds(e),
     distance: (e, p) => get(e.type).distance(e, p),
-    hitTest: (e, p, tol) => get(e.type).distance(e, p) <= tol,
-    intersectsBox: (e, box) => get(e.type).intersectsBox(e, box),
+    // Both start with an EXACT bounds check, so they can never contradict `bounds` through rounding:
+    // the spatial index's broad phase (bounds) and narrow phase (geometry) agree by construction.
+    hitTest: (e, p, tol) => {
+      const k = get(e.type);
+      return bboxContainsPoint(bboxExpand(k.bounds(e), tol), p) && k.distance(e, p) <= tol;
+    },
+    intersectsBox: (e, box) => {
+      const k = get(e.type);
+      return bboxesIntersect(k.bounds(e), box) && k.intersectsBox(e, box);
+    },
     mapPoints: (e, f) => get(e.type).mapPoints(e, f),
   };
 };
