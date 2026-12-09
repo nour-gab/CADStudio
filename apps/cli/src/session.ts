@@ -1,0 +1,274 @@
+import { createDrawing, type Drawing, type Entity, hashDrawing } from "@cadweb/doc-model";
+import {
+  type Clock,
+  type Command,
+  commandSpecs,
+  copyEntities,
+  createCircle,
+  createLine,
+  createRectangle,
+  deleteEntities,
+  Engine,
+  type IdGenerator,
+  memorySink,
+  mirrorEntities,
+  moveEntities,
+  parseCommand,
+  replay,
+  rotateEntities,
+} from "@cadweb/engine";
+import { OpError } from "@cadweb/ops";
+
+export const HELP = `shorthand:
+  line x1 y1 x2 y2          circle x y r            rect x y width height
+  move N dx dy              rotate N degrees [cx cy]
+  mirror N x1 y1 x2 y2      copy N dx dy            delete N
+any registered command, with JSON arguments (the agent's form):
+  <command> {json}          e.g. layer.create {"name": "walls"}
+                                 move {"ids": ["#1"], "delta": [5, 0]}
+  "#N" inside JSON means entity N; angles in JSON are radians
+inspect:
+  list   layers   commands   log   hash   replay   undo   redo   help   quit
+(N is the entity number shown by "list", e.g. 1 or #1)`;
+
+const fmt = (n: number): string => String(Number(n.toFixed(3)));
+const pt = (p: readonly [number, number]): string => `(${fmt(p[0])}, ${fmt(p[1])})`;
+
+const describe = (e: Entity): string => {
+  switch (e.type) {
+    case "line":
+      return `line     ${pt(e.a)} -> ${pt(e.b)}`;
+    case "circle":
+      return `circle   centre ${pt(e.c)} r=${fmt(e.r)}`;
+    case "polyline":
+      return `polyline ${e.closed ? "closed" : "open"}, ${e.pts.length} points`;
+  }
+};
+
+/** "INVALID r: Too small..." — the same code and field path the agent will get. */
+const formatError = (e: unknown): string => {
+  if (e instanceof OpError) {
+    const path = e.details.path?.length ? ` ${e.details.path.join(".")}` : "";
+    return `error: ${e.code}${path}: ${e.reason}`;
+  }
+  return `error: ${e instanceof Error ? e.message : String(e)}`;
+};
+
+export type SessionOptions = { ids: IdGenerator; clock: Clock };
+
+/**
+ * A text-in, text-out wrapper around the Engine. Free of readline/stdout so it is testable with
+ * plain strings; the same shape becomes the agent environment (`@cadweb/env`, M5).
+ */
+export class Session {
+  readonly engine: Engine;
+  readonly #opts: SessionOptions;
+  readonly #initial: Drawing;
+  readonly #sink = memorySink();
+  readonly #aliasToId = new Map<number, string>();
+  readonly #idToAlias = new Map<string, number>();
+
+  constructor(opts: SessionOptions) {
+    this.#opts = opts;
+    this.#initial = createDrawing(opts.ids.next());
+    this.engine = new Engine({ ...opts, drawing: this.#initial, sink: this.#sink, source: "cli" });
+    // A short number for every entity, the first time it is created. Undoing a delete re-creates
+    // the SAME id, so the number is stable.
+    this.engine.subscribe(({ record }) => {
+      for (const { op } of record.ops) {
+        if (op.t === "entity.create" && !this.#idToAlias.has(op.entity.id)) {
+          const n = this.#aliasToId.size + 1;
+          this.#aliasToId.set(n, op.entity.id);
+          this.#idToAlias.set(op.entity.id, n);
+        }
+      }
+    });
+  }
+
+  /** Run one line of input and return what to print. Never throws. */
+  run(input: string): string {
+    const line = input.trim();
+    const name = line.split(/\s+/, 1)[0];
+    if (!name) return "";
+    const rest = line.slice(name.length).trim();
+    try {
+      if (rest.startsWith("{")) return this.#json(name, rest);
+      return this.#dispatch(name.toLowerCase(), rest ? rest.split(/\s+/) : []);
+    } catch (e) {
+      return formatError(e);
+    }
+  }
+
+  // ---------- the agent's form: any registered command, JSON arguments ----------
+
+  #json(name: string, text: string): string {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      throw new Error("arguments are not valid JSON");
+    }
+    return this.#exec(parseCommand(name, this.#resolveAliases(raw)), name);
+  }
+
+  /** Replace every "#N" string with entity N's real id, anywhere in the arguments. */
+  #resolveAliases(v: unknown): unknown {
+    if (typeof v === "string" && /^#\d+$/.test(v)) return this.#entity(v, v);
+    if (Array.isArray(v)) return v.map((x) => this.#resolveAliases(x));
+    if (v && typeof v === "object")
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, this.#resolveAliases(x)]));
+    return v;
+  }
+
+  // ---------- shorthand for humans ----------
+
+  #nums(args: string[], count: number, usage: string): number[] {
+    if (args.length < count) throw new Error(`usage: ${usage}`);
+    return args.slice(0, count).map((a) => {
+      const n = Number(a);
+      if (!Number.isFinite(n)) throw new Error(`expected a number, got "${a}"`);
+      return n;
+    });
+  }
+
+  #entity(token: string | undefined, usage: string): string {
+    if (!token) throw new Error(`usage: ${usage}`);
+    const id = this.#aliasToId.get(Number(token.replace(/^#/, "")));
+    if (!id) throw new Error(`no entity "${token}" (try "list")`);
+    return id;
+  }
+
+  #exec(command: Command, label: string): string {
+    this.engine.execute(command);
+    return `ok: ${label}`;
+  }
+
+  #dispatch(name: string, a: string[]): string {
+    switch (name) {
+      case "line": {
+        const [x1, y1, x2, y2] = this.#nums(a, 4, "line x1 y1 x2 y2") as [
+          number,
+          number,
+          number,
+          number,
+        ];
+        return this.#exec(createLine({ a: [x1, y1], b: [x2, y2] }), "line");
+      }
+      case "circle": {
+        const [x, y, r] = this.#nums(a, 3, "circle x y r") as [number, number, number];
+        return this.#exec(createCircle({ c: [x, y], r }), "circle");
+      }
+      case "rect": {
+        const [x, y, w, h] = this.#nums(a, 4, "rect x y width height") as [
+          number,
+          number,
+          number,
+          number,
+        ];
+        return this.#exec(createRectangle({ origin: [x, y], width: w, height: h }), "rectangle");
+      }
+      case "move": {
+        const id = this.#entity(a[0], "move N dx dy");
+        const [dx, dy] = this.#nums(a.slice(1), 2, "move N dx dy") as [number, number];
+        return this.#exec(moveEntities({ ids: [id], delta: [dx, dy] }), "moved");
+      }
+      case "rotate": {
+        const usage = "rotate N degrees [cx cy]";
+        const id = this.#entity(a[0], usage);
+        const [deg] = this.#nums(a.slice(1), 1, usage) as [number];
+        const about = (a.length >= 4 ? this.#nums(a.slice(2), 2, usage) : [0, 0]) as [
+          number,
+          number,
+        ];
+        return this.#exec(
+          rotateEntities({ ids: [id], angle: (deg * Math.PI) / 180, about }),
+          "rotated",
+        );
+      }
+      case "mirror": {
+        const usage = "mirror N x1 y1 x2 y2";
+        const id = this.#entity(a[0], usage);
+        const [x1, y1, x2, y2] = this.#nums(a.slice(1), 4, usage) as [
+          number,
+          number,
+          number,
+          number,
+        ];
+        return this.#exec(
+          mirrorEntities({ ids: [id], lineA: [x1, y1], lineB: [x2, y2] }),
+          "mirrored",
+        );
+      }
+      case "copy": {
+        const id = this.#entity(a[0], "copy N dx dy");
+        const [dx, dy] = this.#nums(a.slice(1), 2, "copy N dx dy") as [number, number];
+        return this.#exec(copyEntities({ ids: [id], delta: [dx, dy] }), "copied");
+      }
+      case "delete":
+        return this.#exec(deleteEntities({ ids: [this.#entity(a[0], "delete N")] }), "deleted");
+      case "undo":
+        return this.engine.undo() ? "ok: undone" : "nothing to undo";
+      case "redo":
+        return this.engine.redo() ? "ok: redone" : "nothing to redo";
+      case "list":
+        return this.#list();
+      case "layers": {
+        const { layers, layerOrder } = this.engine.doc;
+        return layerOrder
+          .map((id) => layers[id])
+          .filter((l) => l !== undefined)
+          .map(
+            (l) =>
+              `${l.id}  ${l.name}${l.visible ? "" : " (hidden)"}${l.locked ? " (locked)" : ""}`,
+          )
+          .join("\n");
+      }
+      case "commands":
+        return commandSpecs.map((s) => `${s.name.padEnd(17)} ${s.summary}`).join("\n");
+      case "log":
+        return this.#sink.records.length
+          ? this.#sink.records
+              .map(
+                (r) =>
+                  `${r.seq + 1}. ${r.command} [${r.source}] ${r.ops.length} op(s) -> ${r.hashAfter}`,
+              )
+              .join("\n")
+          : "(log is empty)";
+      case "hash":
+        return this.engine.hash;
+      case "replay":
+        return this.#replay();
+      case "help":
+        return HELP;
+      default:
+        return `unknown command "${name}" (try "help" or "commands")`;
+    }
+  }
+
+  #list(): string {
+    const { entities } = this.engine.doc;
+    const lines = [...this.#aliasToId.entries()].flatMap(([n, id]) => {
+      const e = entities[id];
+      return e ? [`#${n}  ${describe(e)}`] : [];
+    });
+    return lines.length ? lines.join("\n") : "(empty drawing)";
+  }
+
+  /**
+   * Two independent checks: a plain replay of every op rebuilds the same drawing, and a fresh
+   * engine restored from the log verifies the hash chain and ends with the same undo history.
+   */
+  #replay(): string {
+    const records = this.#sink.records;
+    const rebuilt = hashDrawing(replay(this.#initial, records));
+    const restored = Engine.restore(this.#initial, records, this.#opts);
+    const ok =
+      rebuilt === this.engine.hash &&
+      restored.hash === this.engine.hash &&
+      restored.canUndo === this.engine.canUndo &&
+      restored.canRedo === this.engine.canRedo;
+    return ok
+      ? `replay OK: ${records.length} logged transactions verified and rebuilt (hash ${this.engine.hash})`
+      : "replay MISMATCH: this is a bug";
+  }
+}
