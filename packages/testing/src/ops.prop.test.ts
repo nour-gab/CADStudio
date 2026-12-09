@@ -32,6 +32,7 @@ describe("ops invariants (property tests)", () => {
           doc = next;
         }
       }),
+      { numRuns: 300 },
     );
   });
 
@@ -42,6 +43,7 @@ describe("ops invariants (property tests)", () => {
         const { doc, inverse } = applyOps(start, buildOps(start, intents));
         expect(applyOps(doc, inverse).doc).toEqual(start);
       }),
+      { numRuns: 300 },
     );
   });
 

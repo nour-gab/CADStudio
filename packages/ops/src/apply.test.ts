@@ -150,3 +150,120 @@ describe("applyOps (atomic batches)", () => {
     expect(Object.keys(start.entities)).toHaveLength(0);
   });
 });
+
+/** Run fn and return the OpError it throws (fails the test if it doesn't throw one). */
+const errorOf = (fn: () => unknown): OpError => {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof OpError) return e;
+    throw e;
+  }
+  throw new Error("expected an OpError");
+};
+
+describe("errors are machine-readable", () => {
+  it("say which entity and which field failed", () => {
+    const doc = applyOp(empty(), {
+      t: "entity.create",
+      entity: { id: "c", type: "circle", layerId: DEFAULT_LAYER_ID, c: [0, 0], r: 5 },
+    }).doc;
+    const err = errorOf(() => applyOp(doc, { t: "entity.patch", id: "c", set: { r: -1 } }));
+    expect(err.toJSON()).toMatchObject({
+      code: "INVALID",
+      details: { entityId: "c", path: ["r"] },
+    });
+  });
+
+  it("name the missing entity", () => {
+    const err = errorOf(() => applyOp(empty(), { t: "entity.delete", id: "ghost" }));
+    expect(err.toJSON()).toMatchObject({ code: "NOT_FOUND", details: { entityId: "ghost" } });
+  });
+
+  it("serialise to plain JSON", () => {
+    const err = errorOf(() => applyOp(empty(), { t: "entity.delete", id: "ghost" }));
+    expect(JSON.parse(JSON.stringify(err))).toEqual(err.toJSON());
+  });
+});
+
+describe("layer ops", () => {
+  const layer = (id: string, name = id) => ({
+    id,
+    name,
+    color: "#ff0000",
+    visible: true,
+    locked: false,
+  });
+  const withLayer = (id = "walls") => applyOp(empty(), { t: "layer.create", layer: layer(id) }).doc;
+
+  it("create adds the layer at the end of the order; its inverse deletes it", () => {
+    const { doc, inverse } = applyOp(empty(), { t: "layer.create", layer: layer("walls") });
+    expect(doc.layers.walls).toEqual(layer("walls"));
+    expect(doc.layerOrder).toEqual([DEFAULT_LAYER_ID, "walls"]);
+    expect(inverse).toEqual({ t: "layer.delete", id: "walls" });
+  });
+
+  it("rejects a duplicate id, and a duplicate name ignoring case (as in DXF)", () => {
+    expect(
+      errorOf(() => applyOp(withLayer(), { t: "layer.create", layer: layer("walls") })).code,
+    ).toBe("ALREADY_EXISTS");
+    const err = errorOf(() =>
+      applyOp(withLayer(), { t: "layer.create", layer: layer("w2", "WALLS") }),
+    );
+    expect(err.toJSON()).toMatchObject({ code: "ALREADY_EXISTS", details: { path: ["name"] } });
+  });
+
+  it("delete's inverse restores the layer at its original position", () => {
+    let doc = withLayer("a");
+    doc = applyOp(doc, { t: "layer.create", layer: layer("b") }).doc;
+    const { doc: without, inverse } = applyOp(doc, { t: "layer.delete", id: "a" });
+    expect(without.layerOrder).toEqual([DEFAULT_LAYER_ID, "b"]);
+    expect(applyOp(without, inverse).doc).toEqual(doc);
+  });
+
+  it("refuses to delete the default layer", () => {
+    const err = errorOf(() => applyOp(empty(), { t: "layer.delete", id: DEFAULT_LAYER_ID }));
+    expect(err.code).toBe("INVALID");
+  });
+
+  it("refuses to delete a layer that entities still use, and names one of them", () => {
+    const doc = applyOp(withLayer(), {
+      t: "entity.create",
+      entity: { ...line("x"), layerId: "walls" },
+    }).doc;
+    const err = errorOf(() => applyOp(doc, { t: "layer.delete", id: "walls" }));
+    expect(err.toJSON()).toMatchObject({
+      code: "IN_USE",
+      details: { layerId: "walls", entityId: "x" },
+    });
+  });
+
+  it("patch changes fields and its inverse restores them", () => {
+    const start = withLayer();
+    const { doc, inverse } = applyOp(start, {
+      t: "layer.patch",
+      id: "walls",
+      set: { visible: false, name: "Walls" },
+    });
+    expect(doc.layers.walls).toMatchObject({ visible: false, name: "Walls" });
+    expect(applyOp(doc, inverse).doc).toEqual(start);
+  });
+
+  it("patch refuses the id, unknown fields, and a name another layer already has", () => {
+    const start = applyOp(withLayer(), { t: "layer.create", layer: layer("dims") }).doc;
+    const code2 = (set: Record<string, unknown>) =>
+      errorOf(() => applyOp(start, { t: "layer.patch", id: "walls", set })).code;
+    expect(code2({ id: "z" })).toBe("INVALID");
+    expect(code2({ colour: "red" })).toBe("INVALID");
+    expect(code2({ name: "DIMS" })).toBe("ALREADY_EXISTS");
+  });
+
+  it("an entity can be moved to an existing layer, never to a missing one", () => {
+    const doc = applyOp(withLayer(), { t: "entity.create", entity: line("x") }).doc;
+    const moved = applyOp(doc, { t: "entity.patch", id: "x", set: { layerId: "walls" } }).doc;
+    expect(moved.entities.x?.layerId).toBe("walls");
+    expect(code(() => applyOp(doc, { t: "entity.patch", id: "x", set: { layerId: "nope" } }))).toBe(
+      "INVALID",
+    );
+  });
+});
