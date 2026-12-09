@@ -1,16 +1,20 @@
 import { createDrawing, DEFAULT_LAYER_ID, hashDrawing } from "@cadweb/doc-model";
-import { TransactionRecordSchema } from "@cadweb/ops";
+import { OpError, TransactionRecordSchema } from "@cadweb/ops";
 import { arbVec2 } from "@cadweb/testing";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { memorySink } from "./adapters";
 import {
+  assignLayer,
   type Command,
   createCircle,
+  createLayer,
   createLine,
   createRectangle,
   deleteEntities,
+  deleteLayer,
   moveEntities,
+  parseCommand,
   rotateEntities,
 } from "./commands";
 import type { Engine } from "./engine";
@@ -25,6 +29,9 @@ type Action =
   | { k: "rotate"; pick: number; angle: number }
   | { k: "delete"; pick: number }
   | { k: "stretch"; a: [number, number]; b: [number, number]; b2: [number, number] }
+  | { k: "layer"; name: string }
+  | { k: "dropLayer"; pick: number }
+  | { k: "assign"; pick: number; layerPick: number }
   | { k: "undo" }
   | { k: "redo" };
 
@@ -61,6 +68,10 @@ const arbAction: fc.Arbitrary<Action> = fc.oneof(
     b: arbVec2 as fc.Arbitrary<[number, number]>,
     b2: arbVec2 as fc.Arbitrary<[number, number]>,
   }),
+  // a small name pool, so duplicate names (rejected) happen
+  fc.record({ k: fc.constant("layer" as const), name: fc.constantFrom("walls", "Walls", "dims") }),
+  fc.record({ k: fc.constant("dropLayer" as const), pick: fc.nat() }),
+  fc.record({ k: fc.constant("assign" as const), pick: fc.nat(), layerPick: fc.nat() }),
   fc.constant({ k: "undo" as const }),
   fc.constant({ k: "redo" as const }),
 );
@@ -109,6 +120,23 @@ const run = (engine: Engine, a: Action): void => {
     case "stretch":
       cmd = createThenStretch(a.a, a.b, a.b2);
       break;
+    case "layer":
+      cmd = createLayer({ name: a.name });
+      break;
+    case "dropLayer":
+      cmd = deleteLayer({
+        id: engine.doc.layerOrder[a.pick % engine.doc.layerOrder.length] as string,
+      });
+      break;
+    case "assign": {
+      const layers = engine.doc.layerOrder;
+      if (ids.length)
+        cmd = assignLayer({
+          ids: [pick(a.pick)],
+          layerId: layers[a.layerPick % layers.length] as string,
+        });
+      break;
+    }
     case "undo":
       engine.undo();
       return;
@@ -116,7 +144,16 @@ const run = (engine: Engine, a: Action): void => {
       engine.redo();
       return;
   }
-  if (cmd) engine.execute(cmd);
+  if (!cmd) return;
+  const before = engine.doc;
+  try {
+    engine.execute(cmd);
+  } catch (e) {
+    // Some random commands are SUPPOSED to fail (duplicate layer name, layer in use, layer 0).
+    // A failure must be a typed OpError and must change nothing.
+    if (!(e instanceof OpError)) throw e;
+    if (engine.doc !== before) throw new Error("a failed command changed the drawing");
+  }
 };
 
 const fresh = () => {
@@ -184,6 +221,21 @@ describe("engine invariants (property tests over random sessions)", () => {
         for (const a of actions) run(engine, a);
         for (const r of sink.records)
           expect(TransactionRecordSchema.safeParse(r).success).toBe(true);
+      }),
+    );
+  });
+
+  it("INVARIANT 6: every logged command parses back from plain JSON (the agent's tool-call path)", () => {
+    fc.assert(
+      fc.property(arbActions, (actions) => {
+        const { engine, sink } = fresh();
+        for (const a of actions) run(engine, a);
+        for (const r of sink.records) {
+          if (r.source === "undo" || r.source === "redo") continue;
+          const json = JSON.parse(JSON.stringify({ command: r.command, args: r.args }));
+          if (r.command.startsWith("test.")) continue; // test-only commands are not registered
+          expect(parseCommand(json.command, json.args).args).toEqual(r.args);
+        }
       }),
     );
   });

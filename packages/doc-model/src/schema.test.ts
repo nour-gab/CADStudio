@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDrawing } from "./drawing";
-import { DEFAULT_LAYER_ID, DrawingSchema, EntitySchema } from "./schema";
+import { DEFAULT_LAYER_ID, DrawingSchema, EntitySchema, type Line } from "./schema";
 
 const line = { id: "e1", type: "line", layerId: DEFAULT_LAYER_ID, a: [0, 0], b: [10, 0] };
 
@@ -70,5 +70,20 @@ describe("strictness everywhere", () => {
 
   it("rejects an unknown field on the drawing itself", () => {
     expect(DrawingSchema.safeParse({ ...createDrawing("d1"), unit: "mm" }).success).toBe(false);
+  });
+});
+
+describe("negative zero never enters a drawing", () => {
+  // JSON.stringify(-0) is "0" in JavaScript but Python writes "-0.0": letting -0 in would make the
+  // in-memory state differ from its JSON, and TypeScript and Python hashes differ for one drawing.
+  it("is normalised to +0 in points", () => {
+    const parsed = EntitySchema.parse({ ...line, a: [-0, 0], b: [3, -0] }) as Line;
+    expect(Object.is(parsed.a[0], -0)).toBe(false);
+    expect(Object.is(parsed.b[1], -0)).toBe(false);
+  });
+
+  it("a parsed entity survives a JSON round trip unchanged", () => {
+    const parsed = EntitySchema.parse({ ...line, a: [-0, -0] });
+    expect(JSON.parse(JSON.stringify(parsed))).toEqual(parsed);
   });
 });

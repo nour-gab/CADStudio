@@ -3,9 +3,11 @@ import {
   type Drawing,
   type Entity,
   type EntityRegistry,
+  Vec2Schema,
 } from "@cadweb/doc-model";
-import { add, mirror, rotate, type Vec2 } from "@cadweb/geometry";
-import { type Op, OpError } from "@cadweb/ops";
+import { add, distance, mirror, rotate, type Vec2 } from "@cadweb/geometry";
+import { invalidFromIssues, type Op, OpError } from "@cadweb/ops";
+import { z } from "zod";
 import type { IdGenerator } from "./ports";
 
 export type CommandContext = { registry: EntityRegistry; ids: IdGenerator };
@@ -21,17 +23,58 @@ export interface Command<A = unknown> {
   build(doc: Drawing, ctx: CommandContext): Op[];
 }
 
-const requireEntity = (doc: Drawing, id: string): Entity => {
-  const e = doc.entities[id];
-  if (!e) throw new OpError("NOT_FOUND", `entity ${id}`);
+/**
+ * Everything about one command, declared ONCE (ADR 0005): its name, a one-line summary, its
+ * arguments as a Zod schema, and how it expands into ops. Validation, error paths, the logged args,
+ * the CLI and the agent's tool definition all come from this. M2 adds prompts and UI metadata.
+ */
+export type CommandSpec<S extends z.ZodType = z.ZodType> = {
+  readonly name: string;
+  readonly summary: string;
+  readonly args: S;
+  build(args: z.output<S>, doc: Drawing, ctx: CommandContext): Op[];
+};
+
+export type CommandFactory<S extends z.ZodType> = ((input: z.input<S>) => Command<z.output<S>>) & {
+  readonly spec: CommandSpec<S>;
+};
+
+const instantiate = <S extends z.ZodType>(
+  spec: CommandSpec<S>,
+  input: unknown,
+): Command<z.output<S>> => {
+  const parsed = spec.args.safeParse(input);
+  if (!parsed.success) throw invalidFromIssues(parsed.error.issues);
+  const args = parsed.data;
+  return { name: spec.name, args, build: (doc, ctx) => spec.build(args, doc, ctx) };
+};
+
+export const defineCommand = <S extends z.ZodType>(spec: CommandSpec<S>): CommandFactory<S> =>
+  Object.assign((input: z.input<S>) => instantiate(spec, input), { spec });
+
+// ---------- shared argument schemas ----------
+const id = z.string().min(1);
+const ids = z
+  .array(id)
+  .min(1)
+  .refine((xs) => new Set(xs).size === xs.length, "ids must be unique")
+  .describe("ids of existing entities");
+const layerId = id.optional().describe("layer to draw on (default: layer 0)");
+const finite = z.number();
+const nonZero = finite.refine((v) => v !== 0, "must not be zero");
+
+const requireEntity = (doc: Drawing, entityId: string): Entity => {
+  const e = doc.entities[entityId];
+  if (!e) throw new OpError("NOT_FOUND", `entity ${entityId}`, { entityId });
   return e;
 };
 
 // ---------- create ----------
-export const createLine = (args: { a: Vec2; b: Vec2; layerId?: string }): Command => ({
+export const createLine = defineCommand({
   name: "line.create",
-  args,
-  build: (_doc, { ids }) => [
+  summary: "Draw a straight line from point a to point b.",
+  args: z.strictObject({ a: Vec2Schema, b: Vec2Schema, layerId }),
+  build: (args, _doc, { ids }) => [
     {
       t: "entity.create",
       entity: {
@@ -45,10 +88,11 @@ export const createLine = (args: { a: Vec2; b: Vec2; layerId?: string }): Comman
   ],
 });
 
-export const createCircle = (args: { c: Vec2; r: number; layerId?: string }): Command => ({
+export const createCircle = defineCommand({
   name: "circle.create",
-  args,
-  build: (_doc, { ids }) => [
+  summary: "Draw a circle from its centre c and radius r.",
+  args: z.strictObject({ c: Vec2Schema, r: z.number().positive(), layerId }),
+  build: (args, _doc, { ids }) => [
     {
       t: "entity.create",
       entity: {
@@ -62,14 +106,15 @@ export const createCircle = (args: { c: Vec2; r: number; layerId?: string }): Co
   ],
 });
 
-export const createPolyline = (args: {
-  pts: Vec2[];
-  closed: boolean;
-  layerId?: string;
-}): Command => ({
+export const createPolyline = defineCommand({
   name: "polyline.create",
-  args,
-  build: (_doc, { ids }) => [
+  summary: "Draw a polyline through the points pts; closed joins the last point to the first.",
+  args: z.strictObject({
+    pts: z.array(Vec2Schema).min(2),
+    closed: z.boolean().default(false),
+    layerId,
+  }),
+  build: (args, _doc, { ids }) => [
     {
       t: "entity.create",
       entity: {
@@ -83,14 +128,11 @@ export const createPolyline = (args: {
   ],
 });
 
-export const createRectangle = (args: {
-  origin: Vec2;
-  width: number;
-  height: number;
-}): Command => ({
+export const createRectangle = defineCommand({
   name: "rectangle.create",
-  args,
-  build: (_doc, { ids }) => {
+  summary: "Draw an axis-aligned rectangle (a closed polyline) from a corner, width and height.",
+  args: z.strictObject({ origin: Vec2Schema, width: nonZero, height: nonZero, layerId }),
+  build: (args, _doc, { ids }) => {
     const [x, y] = args.origin;
     return [
       {
@@ -98,7 +140,7 @@ export const createRectangle = (args: {
         entity: {
           id: ids.next(),
           type: "polyline",
-          layerId: DEFAULT_LAYER_ID,
+          layerId: args.layerId ?? DEFAULT_LAYER_ID,
           closed: true,
           pts: [
             [x, y],
@@ -113,37 +155,54 @@ export const createRectangle = (args: {
 });
 
 // ---------- transform (rigid motions) ----------
-const transformCommand = <A extends { ids: string[] }>(
-  name: string,
-  args: A,
-  f: (a: A) => (p: Vec2) => Vec2,
-): Command<A> => ({
-  name,
-  args,
-  build: (doc, { registry }) =>
-    args.ids.map((id) => ({
-      t: "entity.patch" as const,
-      id,
-      set: registry.mapPoints(requireEntity(doc, id), f(args)) as Record<string, unknown>,
-    })),
+const transform = (
+  doc: Drawing,
+  registry: EntityRegistry,
+  entityIds: readonly string[],
+  f: (p: Vec2) => Vec2,
+): Op[] =>
+  entityIds.map((entityId) => ({
+    t: "entity.patch" as const,
+    id: entityId,
+    set: registry.mapPoints(requireEntity(doc, entityId), f) as Record<string, unknown>,
+  }));
+
+export const moveEntities = defineCommand({
+  name: "move",
+  summary: "Move entities by the vector delta.",
+  args: z.strictObject({ ids, delta: Vec2Schema }),
+  build: (args, doc, { registry }) => transform(doc, registry, args.ids, (p) => add(p, args.delta)),
 });
 
-export const moveEntities = (args: { ids: string[]; delta: Vec2 }) =>
-  transformCommand("move", args, (a) => (p) => add(p, a.delta));
+export const rotateEntities = defineCommand({
+  name: "rotate",
+  summary: "Rotate entities by angle (radians, counter-clockwise) around the point about.",
+  args: z.strictObject({ ids, angle: finite, about: Vec2Schema }),
+  build: (args, doc, { registry }) =>
+    transform(doc, registry, args.ids, (p) => rotate(p, args.angle, args.about)),
+});
 
-export const rotateEntities = (args: { ids: string[]; angle: number; about: Vec2 }) =>
-  transformCommand("rotate", args, (a) => (p) => rotate(p, a.angle, a.about));
-
-export const mirrorEntities = (args: { ids: string[]; lineA: Vec2; lineB: Vec2 }) =>
-  transformCommand("mirror", args, (a) => (p) => mirror(p, a.lineA, a.lineB));
+export const mirrorEntities = defineCommand({
+  name: "mirror",
+  summary: "Mirror entities across the line through lineA and lineB.",
+  args: z
+    .strictObject({ ids, lineA: Vec2Schema, lineB: Vec2Schema })
+    .refine((a) => distance(a.lineA, a.lineB) > 0, {
+      message: "lineA and lineB must be different points",
+      path: ["lineB"],
+    }),
+  build: (args, doc, { registry }) =>
+    transform(doc, registry, args.ids, (p) => mirror(p, args.lineA, args.lineB)),
+});
 
 // ---------- copy / delete ----------
-export const copyEntities = (args: { ids: string[]; delta: Vec2 }): Command => ({
+export const copyEntities = defineCommand({
   name: "copy",
-  args,
-  build: (doc, { registry, ids }) =>
-    args.ids.map((id) => {
-      const source = requireEntity(doc, id);
+  summary: "Copy entities, offset by the vector delta. The originals stay where they are.",
+  args: z.strictObject({ ids, delta: Vec2Schema }),
+  build: (args, doc, { registry, ids }) =>
+    args.ids.map((entityId) => {
+      const source = requireEntity(doc, entityId);
       const moved = registry.mapPoints(source, (p) => add(p, args.delta));
       return {
         t: "entity.create" as const,
@@ -152,12 +211,113 @@ export const copyEntities = (args: { ids: string[]; delta: Vec2 }): Command => (
     }),
 });
 
-export const deleteEntities = (args: { ids: string[] }): Command => ({
+export const deleteEntities = defineCommand({
   name: "delete",
-  args,
-  build: (doc) =>
-    args.ids.map((id) => {
-      requireEntity(doc, id); // fail early with NOT_FOUND instead of half-deleting
-      return { t: "entity.delete" as const, id };
+  summary: "Delete entities.",
+  args: z.strictObject({ ids }),
+  build: (args, doc) =>
+    args.ids.map((entityId) => {
+      requireEntity(doc, entityId); // fail early with NOT_FOUND instead of half-deleting
+      return { t: "entity.delete" as const, id: entityId };
     }),
 });
+
+// ---------- layers ----------
+const color = z.string().min(1).describe("colour, e.g. #ff0000");
+
+export const createLayer = defineCommand({
+  name: "layer.create",
+  summary: "Create a layer. Names are unique, ignoring case.",
+  args: z.strictObject({
+    name: z.string().min(1),
+    color: color.default("#ffffff"),
+    visible: z.boolean().default(true),
+    locked: z.boolean().default(false),
+  }),
+  build: (args, _doc, { ids }) => [{ t: "layer.create", layer: { id: ids.next(), ...args } }],
+});
+
+export const updateLayer = defineCommand({
+  name: "layer.update",
+  summary: "Rename a layer or change its colour, visibility or lock.",
+  args: z.strictObject({
+    id,
+    set: z
+      .strictObject({
+        name: z.string().min(1).optional(),
+        color: color.optional(),
+        visible: z.boolean().optional(),
+        locked: z.boolean().optional(),
+      })
+      .refine((s) => Object.keys(s).length > 0, "set at least one field"),
+  }),
+  build: (args) => [{ t: "layer.patch", id: args.id, set: args.set }],
+});
+
+export const deleteLayer = defineCommand({
+  name: "layer.delete",
+  summary: "Delete an empty layer. Layer 0 and layers that hold entities cannot be deleted.",
+  args: z.strictObject({ id }),
+  build: (args) => [{ t: "layer.delete", id: args.id }],
+});
+
+export const assignLayer = defineCommand({
+  name: "layer.assign",
+  summary: "Move entities to another layer.",
+  args: z.strictObject({ ids, layerId: id }),
+  build: (args, doc) =>
+    args.ids.map((entityId) => {
+      requireEntity(doc, entityId);
+      return { t: "entity.patch" as const, id: entityId, set: { layerId: args.layerId } };
+    }),
+});
+
+// ---------- the list ----------
+const factories = [
+  createLine,
+  createCircle,
+  createPolyline,
+  createRectangle,
+  moveEntities,
+  rotateEntities,
+  mirrorEntities,
+  copyEntities,
+  deleteEntities,
+  createLayer,
+  updateLayer,
+  deleteLayer,
+  assignLayer,
+] as const;
+
+/** Every built-in command. The M2 command registry builds on this list. */
+export const commandSpecs: readonly CommandSpec[] = factories.map(
+  (f) => f.spec as unknown as CommandSpec,
+);
+
+const byName = new Map(commandSpecs.map((s) => [s.name, s]));
+
+/** Build a command from its name and plain-JSON arguments: the path the CLI and the agent use. */
+export const parseCommand = (name: string, args: unknown): Command => {
+  const spec = byName.get(name);
+  if (!spec) throw new OpError("NOT_FOUND", `unknown command "${name}"`, { path: ["command"] });
+  return instantiate(spec, args);
+};
+
+export type ToolSchema = {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+};
+
+/** Every command as a tool definition (JSON Schema of its input), for the agent. */
+export const toolSchemas = (): ToolSchema[] =>
+  commandSpecs.map((s) => ({
+    name: s.name,
+    description: s.summary,
+    inputSchema: JSON.parse(
+      JSON.stringify(z.toJSONSchema(s.args, { io: "input" }), (key, value) =>
+        // Zod marks readonly tuples `readOnly`, which in JSON Schema means "server-provided".
+        key === "readOnly" ? undefined : value,
+      ),
+    ) as Record<string, unknown>,
+  }));
