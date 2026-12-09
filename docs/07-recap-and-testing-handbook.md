@@ -2,6 +2,125 @@
 
 You now have a complete, tested, headless CAD core. This page recaps what you built, collects the testing techniques into one handbook, and says what Part 2 adds.
 
+> **In this repo (after Steps 5½ and 6).** The listings below are the original tutorial's (120 tests). The repo's core went further. The section that follows is the recap of what actually exists; the handbook after it applies unchanged.
+
+## The core as built in this repo
+
+```mermaid
+flowchart BT
+  geometry["<b>geometry</b><br/>vec2 · bbox · segment<br/><i>scale-relative tolerances</i>"]
+  docmodel["<b>doc-model</b><br/>strict Zod schemas · NumSchema (−0 → +0)<br/>entity registry · canonical JSON · incremental hash"]
+  ops["<b>ops</b><br/>entity + layer ops with inverses<br/>atomic batches · OpError codes · record v1"]
+  engine["<b>engine</b><br/>defineCommand × 13 · parseCommand · toolSchemas<br/>undo/redo · safe commits · hash chain · restore"]
+  testkit["engine/testkit<br/>createTestEngine"]:::test
+  testing["testing<br/>arbitraries · architecture tests"]:::test
+  cli["<b>apps/cli</b><br/>Session: shorthand + agent JSON form<br/>verifying replay"]:::app
+  docmodel --> geometry
+  ops --> docmodel
+  engine --> ops
+  testkit --> engine
+  cli --> engine
+  testing -.->|tests only| engine
+  classDef test fill:#f3f3f3,stroke:#999,stroke-dasharray: 4 4
+  classDef app fill:#e8f1ff,stroke:#4a7bd0
+```
+
+```mermaid
+xychart-beta
+  title "173 tests by package"
+  x-axis ["geometry", "doc-model", "ops", "engine", "cli", "testing"]
+  y-axis "tests" 0 --> 50
+  bar [30, 31, 33, 44, 13, 22]
+```
+
+```mermaid
+gitGraph
+  commit id: "workspace"
+  commit id: "2 geometry"
+  commit id: "3 doc-model"
+  commit id: "4 ops"
+  commit id: "5 engine"
+  commit id: "5½ safe commits"
+  commit id: "5½ layer ops"
+  commit id: "5½ typed commands"
+  commit id: "5½ log v1 + hash"
+  commit id: "6 cli + arch"
+```
+
+### Guarantees, and where each is proven
+
+| Guarantee | Proven by |
+|---|---|
+| A drawing never contains an invalid entity or layer | `ops` invariant 4 · strict schemas |
+| op then inverse is a no-op; a batch undoes as a whole | `ops` invariants 1–2 (300 runs) |
+| A failed command changes nothing and logs nothing | `engine` tests · CLI "failures leave no trace" |
+| A crashing listener can't corrupt undo history | `engine` safe-commit tests |
+| Undo-all returns to empty; undo-all + redo-all = redo-all | `engine` invariants 1–2 |
+| Replaying the log reproduces the live drawing | `engine` invariant 3 · CLI `replay` |
+| Same session → identical log (determinism) | `engine` invariant 4 · architecture scanner |
+| Every logged command parses back from JSON (the agent path) | `engine` invariant 6 |
+| The incremental hash equals a full recompute; records chain | `engine` invariant 7 |
+| A log restores to an engine that behaves like the live one; tampering is rejected | `engine` invariant 8 · tamper tests |
+| Geometry answers don't depend on the unit (k from 10⁻⁶ to 10⁶) | `segment` scale property (2,000 runs) |
+| The core never reads the clock, randomness or the browser | `architecture.test.ts` |
+| The core never imports up a layer, Node built-ins or UI | `pnpm arch` |
+| Every package is covered by the layer map | `architecture.test.ts` |
+
+### Six kinds of test, and what each caught here
+
+```mermaid
+mindmap
+  root((173 tests))
+    Example
+      3-4-5 triangle
+      friendly CLI errors
+    Property
+      13 random-session invariants
+      scale invariance
+    Sabotage
+      every new test broken on purpose
+      found the generator gap
+    Contract
+      TransactionRecord v1
+      tool schemas
+      −0 across JSON
+    Integrity
+      tampered log rejected
+      hash chain
+    Architecture
+      determinism scanner
+      layer map coverage
+```
+
+### Lessons the handbook didn't have yet
+
+```mermaid
+flowchart LR
+  L1["A property is only as good<br/>as its generator"] --> A1["count how often the generator<br/>reaches the case (middle-layer deletes: 3 → 11 per 300)"]
+  L2["Tolerances must scale<br/>with the input"] --> A2["add a metamorphic property:<br/>scale input by k ⇒ scale answer by k"]
+  L3["JSON is a cross-language<br/>boundary"] --> A3["normalise at the schema<br/>(−0, key order, number format)"]
+  L4["A test helper can rot<br/>silently"] --> A4["unit-test the helper itself<br/>(the architecture scanner)"]
+  L5["Two guards may overlap"] --> A5["give each one the job only it can see<br/>(imports vs calls)"]
+```
+
+Daily commands, as the repo has them:
+
+| Command | Does |
+|---|---|
+| `pnpm check` | lint + arch + typecheck + test: what CI runs |
+| `pnpm arch` | dependency-cruiser layer rules |
+| `pnpm cli` | the REPL from Step 6 |
+| `pnpm vitest run -t "INVARIANT 7"` | one invariant across packages |
+
+### Exercises, revisited
+
+| Exercise | Status |
+|---|---|
+| 1 · `arc` entity | ⏳ **M2**: arcs come with the curve kernel ([ADR 0004](adr/0004-geometry-kernel.md)), together with intersections and offset |
+| 2 · `scale` command | ⏳ **M2**: non-rigid `mapPoints` is a registry change made with the M2 command set |
+| 3 · layer operations | ✅ done in [Step 5½](05b-hardening.md#5--layer-operations) |
+| 4 · `perimeter` helper | optional now; it gets used by M3 area/length queries |
+
 ## What you built
 
 ```text
