@@ -1,4 +1,4 @@
-import { distance } from "@cadweb/geometry";
+import { clampToBox, distance } from "@cadweb/geometry";
 import type { EntityKind } from "../registry";
 import type { Circle } from "../schema";
 
@@ -10,8 +10,22 @@ export const circleKind: EntityKind<Circle> = {
     maxX: e.c[0] + e.r,
     maxY: e.c[1] + e.r,
   }),
-  // You "hit" a circle outline when you're near the ring, not when you're inside it.
-  hitTest: (e, p, tol) => Math.abs(distance(p, e.c) - e.r) <= tol,
+  // A circle is its ring: clicking the empty middle is not clicking the circle.
+  distance: (e, p) => Math.abs(distance(p, e.c) - e.r),
+  // The ring touches the box iff the box's nearest point is inside the circle (or on it) and its
+  // farthest corner is outside (or on it). A box entirely inside the ring does not touch it.
+  intersectsBox: (e, box) => {
+    const near = distance(clampToBox(box, e.c), e.c);
+    const far = Math.max(
+      ...[
+        [box.minX, box.minY],
+        [box.minX, box.maxY],
+        [box.maxX, box.minY],
+        [box.maxX, box.maxY],
+      ].map((q) => distance(q as [number, number], e.c)),
+    );
+    return near <= e.r && far >= e.r;
+  },
   // Rigid motions move the centre and leave the radius alone.
   mapPoints: (e, f) => ({ c: f(e.c) }),
 };

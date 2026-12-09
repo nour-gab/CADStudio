@@ -1,3 +1,4 @@
+import type { BBox } from "./bbox";
 import { add, cross, distance, dot, scale, sub, type Vec2 } from "./vec2";
 
 /**
@@ -38,4 +39,36 @@ export const segmentIntersection = (a1: Vec2, a2: Vec2, b1: Vec2, b2: Vec2): Vec
   const u = cross(qp, r) / denom; // position along segment b
   if (t < -PARAM_TOL || t > 1 + PARAM_TOL || u < -PARAM_TOL || u > 1 + PARAM_TOL) return null;
   return add(a1, scale(r, t));
+};
+
+/**
+ * Does segment ab touch the box (edges included)? Liang–Barsky clipping: shrink the parameter
+ * range [t0, t1] against each of the four edges; the segment touches the box iff it stays non-empty.
+ * Exact for crossing selection, unlike comparing bounding boxes (a diagonal can miss a box its
+ * own bounding box overlaps).
+ */
+export const segmentIntersectsBox = (a: Vec2, b: Vec2, box: BBox): boolean => {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  // p * t <= q must hold for t in [t0, t1]
+  const clip = (p: number, q: number): boolean => {
+    if (p === 0) return q >= 0; // parallel to this edge: inside its half-plane or not at all
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  };
+  return (
+    clip(-dx, a[0] - box.minX) &&
+    clip(dx, box.maxX - a[0]) &&
+    clip(-dy, a[1] - box.minY) &&
+    clip(dy, box.maxY - a[1])
+  );
 };

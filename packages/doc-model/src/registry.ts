@@ -8,9 +8,12 @@ import type { Entity, EntityType } from "./schema";
  */
 export interface EntityKind<T extends Entity = Entity> {
   readonly type: T["type"];
+  /** The TIGHT bounding box. Window selection relies on it: "box inside" must mean "entity inside". */
   bounds(e: T): BBox;
-  /** Is point `p` close enough (within `tol`) to the entity to count as "clicking on it"? */
-  hitTest(e: T, p: Vec2, tol: number): boolean;
+  /** Shortest distance from `p` to the entity's geometry (its outline: a circle is its ring). */
+  distance(e: T, p: Vec2): number;
+  /** Does the geometry touch the box (edges included)? Exact crossing selection uses this. */
+  intersectsBox(e: T, box: BBox): boolean;
   /**
    * Apply a RIGID point mapping (translate / rotate / mirror) and return the fields to patch.
    * Not valid for scaling: a circle's radius would need to change. Scale gets its own method later.
@@ -21,7 +24,10 @@ export interface EntityKind<T extends Entity = Entity> {
 export interface EntityRegistry {
   get<K extends EntityType>(type: K): EntityKind<Extract<Entity, { type: K }>>;
   bounds(e: Entity): BBox;
+  distance(e: Entity, p: Vec2): number;
+  /** Is `p` close enough (within `tol`) to count as clicking on the entity? Always distance <= tol. */
   hitTest(e: Entity, p: Vec2, tol: number): boolean;
+  intersectsBox(e: Entity, box: BBox): boolean;
   mapPoints(e: Entity, f: (p: Vec2) => Vec2): Partial<Entity>;
 }
 
@@ -42,7 +48,9 @@ export const createRegistry = (kinds: readonly AnyKind[]): EntityRegistry => {
   return {
     get: get as EntityRegistry["get"],
     bounds: (e) => get(e.type).bounds(e),
-    hitTest: (e, p, tol) => get(e.type).hitTest(e, p, tol),
+    distance: (e, p) => get(e.type).distance(e, p),
+    hitTest: (e, p, tol) => get(e.type).distance(e, p) <= tol,
+    intersectsBox: (e, box) => get(e.type).intersectsBox(e, box),
     mapPoints: (e, f) => get(e.type).mapPoints(e, f),
   };
 };

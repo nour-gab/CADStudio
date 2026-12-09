@@ -37,3 +37,16 @@ export const bboxContainsPoint = (b: BBox, p: Vec2): boolean =>
 
 export const bboxesIntersect = (a: BBox, b: BBox): boolean =>
   a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
+
+/** Is `inner` entirely inside `outer` (edges included)? Window selection uses this. */
+export const bboxContainsBox = (outer: BBox, inner: BBox): boolean =>
+  inner.minX >= outer.minX &&
+  inner.maxX <= outer.maxX &&
+  inner.minY >= outer.minY &&
+  inner.maxY <= outer.maxY;
+
+/** The point of `b` closest to `p` (p itself when inside). */
+export const clampToBox = (b: BBox, p: Vec2): Vec2 => [
+  Math.min(b.maxX, Math.max(b.minX, p[0])),
+  Math.min(b.maxY, Math.max(b.minY, p[1])),
+];

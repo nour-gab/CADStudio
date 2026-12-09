@@ -1,4 +1,9 @@
-import { bboxOfPoints, distancePointToSegment, type Vec2 } from "@cadweb/geometry";
+import {
+  bboxOfPoints,
+  distancePointToSegment,
+  segmentIntersectsBox,
+  type Vec2,
+} from "@cadweb/geometry";
 import type { EntityKind } from "../registry";
 import type { Polyline } from "../schema";
 
@@ -12,6 +17,13 @@ const segments = (e: Polyline): Array<[Vec2, Vec2]> => {
 export const polylineKind: EntityKind<Polyline> = {
   type: "polyline",
   bounds: (e) => bboxOfPoints(e.pts),
-  hitTest: (e, p, tol) => segments(e).some(([a, b]) => distancePointToSegment(p, a, b) <= tol),
+  // A loop, not Math.min(...xs): an imported survey contour can have more vertices than the
+  // engine allows function arguments.
+  distance: (e, p) => {
+    let best = Number.POSITIVE_INFINITY;
+    for (const [a, b] of segments(e)) best = Math.min(best, distancePointToSegment(p, a, b));
+    return best;
+  },
+  intersectsBox: (e, box) => segments(e).some(([a, b]) => segmentIntersectsBox(a, b, box)),
   mapPoints: (e, f) => ({ pts: e.pts.map((pt) => f(pt)) }),
 };

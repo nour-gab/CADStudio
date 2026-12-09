@@ -1,0 +1,107 @@
+import { type BBox, bboxContainsBox, bboxContainsPoint, lerp, type Vec2 } from "@cadweb/geometry";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { defaultRegistry as reg } from "./default-registry";
+import type { Entity } from "./schema";
+
+const n = fc.double({ min: -50, max: 50, noNaN: true, noDefaultInfinity: true });
+const pt = fc.tuple(n, n) as fc.Arbitrary<Vec2>;
+const arbEntity: fc.Arbitrary<Entity> = fc.oneof(
+  fc.record({
+    id: fc.constant("l"),
+    type: fc.constant("line" as const),
+    layerId: fc.constant("0"),
+    a: pt,
+    b: pt,
+  }),
+  fc.record({
+    id: fc.constant("c"),
+    type: fc.constant("circle" as const),
+    layerId: fc.constant("0"),
+    c: pt,
+    r: fc.double({ min: 0.1, max: 40, noNaN: true }),
+  }),
+  fc.record({
+    id: fc.constant("p"),
+    type: fc.constant("polyline" as const),
+    layerId: fc.constant("0"),
+    pts: fc.array(pt, { minLength: 2, maxLength: 6 }),
+    closed: fc.boolean(),
+  }),
+);
+const arbBox: fc.Arbitrary<BBox> = fc.tuple(pt, pt).map(([p, q]) => ({
+  minX: Math.min(p[0], q[0]),
+  minY: Math.min(p[1], q[1]),
+  maxX: Math.max(p[0], q[0]),
+  maxY: Math.max(p[1], q[1]),
+}));
+
+/** Points ON the entity's outline, densely enough to compare against. */
+const samples = (e: Entity): Vec2[] => {
+  const seg = (a: Vec2, b: Vec2) => Array.from({ length: 201 }, (_, i) => lerp(a, b, i / 200));
+  switch (e.type) {
+    case "line":
+      return seg(e.a, e.b);
+    case "circle":
+      return Array.from({ length: 720 }, (_, i) => {
+        const t = (i / 720) * 2 * Math.PI;
+        return [e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)] as Vec2;
+      });
+    case "polyline": {
+      const pts = e.closed ? [...e.pts, e.pts[0] as Vec2] : e.pts;
+      return pts.slice(1).flatMap((b, i) => seg(pts[i] as Vec2, b));
+    }
+  }
+};
+const grow = (b: BBox, m: number): BBox => ({
+  minX: b.minX - m,
+  minY: b.minY - m,
+  maxX: b.maxX + m,
+  maxY: b.maxY + m,
+});
+
+describe("registry: every kind agrees with its own geometry", () => {
+  it("a point on the outline is at distance ~0, so it hits", () => {
+    fc.assert(
+      fc.property(arbEntity, fc.nat(), (e, k) => {
+        const s = samples(e);
+        const p = s[k % s.length] as Vec2;
+        expect(reg.distance(e, p)).toBeLessThan(1e-9 * (1 + Math.hypot(p[0], p[1])));
+        expect(reg.hitTest(e, p, 1e-6)).toBe(true);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it("intersectsBox: true whenever a point of the outline is inside the box", () => {
+    fc.assert(
+      fc.property(arbEntity, arbBox, (e, box) => {
+        if (samples(e).some((p) => bboxContainsPoint(box, p)))
+          expect(reg.intersectsBox(e, box)).toBe(true);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it("intersectsBox: false whenever the outline stays clear of the box", () => {
+    fc.assert(
+      fc.property(arbEntity, arbBox, (e, box) => {
+        // sample spacing is < 0.5 for these sizes, so a real touch puts a sample within 0.5
+        if (reg.intersectsBox(e, box))
+          expect(samples(e).some((p) => bboxContainsPoint(grow(box, 0.5), p))).toBe(true);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it("bounds are tight and consistent: an entity inside a box touches it, and its bounds touch every side", () => {
+    fc.assert(
+      fc.property(arbEntity, arbBox, (e, box) => {
+        const b = reg.bounds(e);
+        if (bboxContainsBox(box, b)) expect(reg.intersectsBox(e, box)).toBe(true);
+        expect(reg.intersectsBox(e, b)).toBe(true);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+});
