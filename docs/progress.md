@@ -24,7 +24,7 @@ Part 1, the headless core:
 - [x] [Step 2: geometry](02-geometry.md)
 - [x] [Step 3: document model](03-document-model.md)
 - [x] [Step 4: operations](04-operations.md)
-- [ ] [Step 5: engine](05-engine.md)
+- [x] [Step 5: engine](05-engine.md)
 - [ ] [Step 6: CLI and architecture tests](06-cli-and-architecture-tests.md)
 - [ ] [Step 7: recap](07-recap-and-testing-handbook.md)
 

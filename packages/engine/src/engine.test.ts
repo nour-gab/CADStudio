@@ -1,0 +1,221 @@
+import { createDrawing, DEFAULT_LAYER_ID, type Line } from "@cadweb/doc-model";
+import { nearlyEqual } from "@cadweb/geometry";
+import { OpError, TransactionRecordSchema } from "@cadweb/ops";
+import { describe, expect, it } from "vitest";
+import { memorySink, sequentialIds } from "./adapters";
+import {
+  type Command,
+  copyEntities,
+  createCircle,
+  createLine,
+  createRectangle,
+  deleteEntities,
+  mirrorEntities,
+  moveEntities,
+  rotateEntities,
+} from "./commands";
+import { Engine } from "./engine";
+import { replay } from "./replay";
+
+/** A fresh engine with predictable ids ("id-1", ...) and an in-memory log we can inspect. */
+const setup = () => {
+  const sink = memorySink();
+  const engine = new Engine({ drawing: createDrawing("d1"), ids: sequentialIds(), sink });
+  return { engine, sink };
+};
+const idsOf = (e: Engine) => Object.keys(e.doc.entities);
+
+describe("execute", () => {
+  it("creates an entity and logs one transaction with full provenance", () => {
+    const { engine, sink } = setup();
+    const rec = engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+
+    expect(idsOf(engine)).toHaveLength(1);
+    expect(sink.records).toEqual([rec]);
+    expect(rec).toMatchObject({
+      command: "line.create",
+      args: { a: [0, 0], b: [10, 0] },
+      actor: { type: "human", id: "local" },
+      source: "canvas",
+      drawingId: "d1",
+    });
+    expect(TransactionRecordSchema.safeParse(rec).success).toBe(true);
+  });
+
+  it("a failing command changes nothing and logs nothing", () => {
+    const { engine, sink } = setup();
+    const before = engine.doc;
+    expect(() => engine.execute(moveEntities({ ids: ["ghost"], delta: [1, 1] }))).toThrow(OpError);
+    expect(engine.doc).toBe(before); // the very same object: nothing happened
+    expect(sink.records).toHaveLength(0);
+    expect(engine.canUndo).toBe(false);
+  });
+
+  it("is atomic: if one id is bad, none of the entities move", () => {
+    const { engine } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    const id = idsOf(engine)[0] as string;
+    const before = engine.doc;
+    expect(() => engine.execute(moveEntities({ ids: [id, "ghost"], delta: [5, 5] }))).toThrow();
+    expect(engine.doc).toBe(before);
+  });
+
+  it("rejects invalid geometry (circle with radius 0)", () => {
+    const { engine } = setup();
+    expect(() => engine.execute(createCircle({ c: [0, 0], r: 0 }))).toThrow(/INVALID/);
+  });
+});
+
+describe("undo / redo", () => {
+  it("undoes and redoes a creation", () => {
+    const { engine } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    expect(engine.canUndo).toBe(true);
+    engine.undo();
+    expect(idsOf(engine)).toHaveLength(0);
+    expect(engine.canRedo).toBe(true);
+    engine.redo();
+    expect(idsOf(engine)).toHaveLength(1);
+  });
+
+  it("undoing a delete brings the entity back exactly", () => {
+    const { engine } = setup();
+    engine.execute(createLine({ a: [1, 2], b: [3, 4] }));
+    const id = idsOf(engine)[0] as string;
+    const original = engine.doc.entities[id];
+    engine.execute(deleteEntities({ ids: [id] }));
+    expect(idsOf(engine)).toHaveLength(0);
+    engine.undo();
+    expect(engine.doc.entities[id]).toEqual(original);
+  });
+
+  it("a new command clears the redo history", () => {
+    const { engine } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [1, 1] }));
+    engine.undo();
+    expect(engine.canRedo).toBe(true);
+    engine.execute(createCircle({ c: [0, 0], r: 2 }));
+    expect(engine.canRedo).toBe(false);
+  });
+
+  it("undoes a transaction whose ops depend on each other (inverses run in reverse order)", () => {
+    // create a line, THEN patch that same line, all in one transaction
+    const createThenStretch: Command = {
+      name: "test.create-then-stretch",
+      args: {},
+      build: (_doc, { ids }) => {
+        const id = ids.next();
+        return [
+          {
+            t: "entity.create",
+            entity: { id, type: "line", layerId: DEFAULT_LAYER_ID, a: [0, 0], b: [1, 0] },
+          },
+          { t: "entity.patch", id, set: { b: [9, 9] } },
+        ];
+      },
+    };
+    const { engine } = setup();
+    const start = engine.doc;
+    engine.execute(createThenStretch);
+    expect(idsOf(engine)).toHaveLength(1);
+    engine.undo(); // must undo the patch BEFORE deleting the line
+    expect(engine.doc).toEqual(start);
+    engine.redo();
+    expect(idsOf(engine)).toHaveLength(1);
+  });
+
+  it("undo and redo do nothing when there is nothing to do", () => {
+    const { engine } = setup();
+    expect(engine.undo()).toBeNull();
+    expect(engine.redo()).toBeNull();
+  });
+
+  it("the log is append-only: an undo is recorded as its own transaction", () => {
+    const { engine, sink } = setup();
+    const created = engine.execute(createLine({ a: [0, 0], b: [1, 1] }));
+    const undone = engine.undo();
+    expect(sink.records).toHaveLength(2);
+    expect(undone).toMatchObject({
+      command: "undo",
+      source: "undo",
+      args: { undoes: created.txId },
+    });
+  });
+});
+
+describe("commands", () => {
+  const lineAt = (e: Engine, id: string) => e.doc.entities[id] as Line;
+
+  it("move", () => {
+    const { engine } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    const id = idsOf(engine)[0] as string;
+    engine.execute(moveEntities({ ids: [id], delta: [5, 3] }));
+    expect(lineAt(engine, id).a).toEqual([5, 3]);
+    expect(lineAt(engine, id).b).toEqual([15, 3]);
+  });
+
+  it("rotate 90 degrees about the origin", () => {
+    const { engine } = setup();
+    engine.execute(createLine({ a: [1, 0], b: [2, 0] }));
+    const id = idsOf(engine)[0] as string;
+    engine.execute(rotateEntities({ ids: [id], angle: Math.PI / 2, about: [0, 0] }));
+    expect(nearlyEqual(lineAt(engine, id).a, [0, 1])).toBe(true);
+    expect(nearlyEqual(lineAt(engine, id).b, [0, 2])).toBe(true);
+  });
+
+  it("mirror across the x axis", () => {
+    const { engine } = setup();
+    engine.execute(createLine({ a: [1, 2], b: [3, 4] }));
+    const id = idsOf(engine)[0] as string;
+    engine.execute(mirrorEntities({ ids: [id], lineA: [0, 0], lineB: [1, 0] }));
+    expect(nearlyEqual(lineAt(engine, id).a, [1, -2])).toBe(true);
+    expect(nearlyEqual(lineAt(engine, id).b, [3, -4])).toBe(true);
+  });
+
+  it("copy keeps the original and adds a new entity with a new id", () => {
+    const { engine } = setup();
+    engine.execute(createCircle({ c: [0, 0], r: 5 }));
+    const original = idsOf(engine)[0] as string;
+    engine.execute(copyEntities({ ids: [original], delta: [20, 0] }));
+    expect(idsOf(engine)).toHaveLength(2);
+    const copyId = idsOf(engine).find((i) => i !== original) as string;
+    expect(engine.doc.entities[original]).toMatchObject({ c: [0, 0], r: 5 });
+    expect(engine.doc.entities[copyId]).toMatchObject({ c: [20, 0], r: 5 });
+  });
+
+  it("rectangle creates a closed 4-point polyline", () => {
+    const { engine } = setup();
+    engine.execute(createRectangle({ origin: [0, 0], width: 4, height: 2 }));
+    const rect = Object.values(engine.doc.entities)[0];
+    expect(rect).toMatchObject({ type: "polyline", closed: true });
+    expect((rect as { pts: unknown[] }).pts).toHaveLength(4);
+  });
+});
+
+describe("events and replay", () => {
+  it("notifies subscribers on every commit, until they unsubscribe", () => {
+    const { engine } = setup();
+    const seen: string[] = [];
+    const off = engine.subscribe((e) => seen.push(e.record.command));
+    engine.execute(createLine({ a: [0, 0], b: [1, 1] }));
+    engine.undo();
+    off();
+    engine.redo();
+    expect(seen).toEqual(["line.create", "undo"]);
+  });
+
+  it("replaying the log rebuilds exactly the same drawing", () => {
+    const { engine, sink } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    engine.execute(createCircle({ c: [5, 5], r: 2 }));
+    const id = idsOf(engine)[0] as string;
+    engine.execute(moveEntities({ ids: [id], delta: [1, 1] }));
+    engine.undo();
+    engine.redo();
+    engine.execute(deleteEntities({ ids: [id] }));
+
+    const rebuilt = replay(createDrawing("d1"), sink.records);
+    expect(rebuilt).toEqual(engine.doc);
+  });
+});
