@@ -176,7 +176,7 @@ export const runAction = (engine: Engine, a: Action): void => {
   }
 };
 
-export const freshSession = () => {
+export const freshEngine = () => {
   const sink = memorySink();
   const initial = createDrawing("d");
   return { engine: createTestEngine({ drawing: initial, sink }), sink, initial };

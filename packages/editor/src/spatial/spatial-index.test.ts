@@ -14,7 +14,7 @@ import {
   moveEntities,
   updateLayer,
 } from "@cadweb/engine";
-import { arbActions, createTestEngine, freshSession, runAction } from "@cadweb/engine/testkit";
+import { arbActions, createTestEngine, freshEngine, runAction } from "@cadweb/engine/testkit";
 import { type BBox, bboxContainsBox, bboxesIntersect, type Vec2 } from "@cadweb/geometry";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -172,7 +172,7 @@ describe("SpatialIndex: properties (random sessions with layers, hide/lock, undo
         arbActions,
         fc.array(arbQuery, { minLength: 1, maxLength: 5 }),
         (actions, queries) => {
-          const { engine } = freshSession();
+          const { engine } = freshEngine();
           const index = wire(engine);
           for (const a of actions) runAction(engine, a);
           const doc = engine.doc;
@@ -198,7 +198,7 @@ describe("SpatialIndex: properties (random sessions with layers, hide/lock, undo
         arbActions,
         fc.array(arbQuery, { minLength: 1, maxLength: 5 }),
         (actions, queries) => {
-          const { engine } = freshSession();
+          const { engine } = freshEngine();
           const live = wire(engine);
           for (const a of actions) runAction(engine, a);
           const reloaded = new SpatialIndex();
@@ -223,7 +223,7 @@ describe("SpatialIndex: properties (random sessions with layers, hide/lock, undo
   it("a point sitting on a pickable entity always finds it", () => {
     fc.assert(
       fc.property(arbActions, fc.nat(), (actions, n) => {
-        const { engine } = freshSession();
+        const { engine } = freshEngine();
         const index = wire(engine);
         for (const a of actions) runAction(engine, a);
         const targets = Object.values(engine.doc.entities).filter((e) => pickable(engine.doc, e));
