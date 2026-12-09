@@ -18,7 +18,7 @@ import { Engine } from "./engine";
 import { replay } from "./replay";
 import { createTestEngine } from "./testkit";
 
-/** A fresh engine with predictable ids ("id-1", ...) and an in-memory log we can inspect. */
+/** A fresh engine with predictable ids ("id-00000001", ...) and an in-memory log we can inspect. */
 const setup = () => {
   const sink = memorySink();
   const engine = createTestEngine({ drawing: createDrawing("d1"), sink });

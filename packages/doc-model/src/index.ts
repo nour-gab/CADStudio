@@ -1,5 +1,6 @@
 export * from "./canonical";
 export * from "./default-registry";
+export * from "./draw-order";
 export * from "./drawing";
 export * from "./entities/circle";
 export * from "./entities/line";

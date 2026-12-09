@@ -2,13 +2,17 @@ import type { TransactionRecord } from "@cadweb/ops";
 import { uuidv7 } from "uuidv7";
 import type { Clock, IdGenerator, OpSink } from "./ports";
 
-/** Production ids: time-ordered UUIDv7. */
+/** Production ids: UUIDv7, time-ordered and monotonic within a process (sorts in creation order). */
 export const uuidV7Ids = (): IdGenerator => ({ next: () => uuidv7() });
 
-/** Test ids: "id-1", "id-2", ... Predictable, so tests and snapshots are stable. */
+/**
+ * Test ids: "id-00000001", "id-00000002", ... Predictable, so tests and snapshots are stable.
+ * Zero-padded so they SORT in creation order ("id-10" would sort before "id-9"): the IdGenerator
+ * contract, which draw order relies on.
+ */
 export const sequentialIds = (prefix = "id"): IdGenerator => {
   let n = 0;
-  return { next: () => `${prefix}-${++n}` };
+  return { next: () => `${prefix}-${String(++n).padStart(8, "0")}` };
 };
 
 export const systemClock: Clock = { now: () => new Date().toISOString() };

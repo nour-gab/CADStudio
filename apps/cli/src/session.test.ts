@@ -69,7 +69,7 @@ describe("cli session: the agent's form (any registered command, JSON args)", ()
   it("manages layers, which have no shorthand", () => {
     const s = newSession();
     expect(s.run('layer.create {"name": "walls"}')).toBe("ok: layer.create");
-    expect(s.run("layers")).toBe("layer-0  0\nid-3  walls");
+    expect(s.run("layers")).toBe("layer-0  0\nid-00000003  walls");
     expect(s.run('layer.create {"name": "WALLS"}')).toMatch(/^error: ALREADY_EXISTS/);
   });
 
