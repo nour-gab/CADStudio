@@ -1,8 +1,8 @@
-import { createDrawing, DEFAULT_LAYER_ID, type Line } from "@cadweb/doc-model";
+import { createDrawing, DEFAULT_LAYER_ID, hashDrawing, type Line } from "@cadweb/doc-model";
 import { nearlyEqual } from "@cadweb/geometry";
 import { OpError, TransactionRecordSchema } from "@cadweb/ops";
 import { describe, expect, it } from "vitest";
-import { memorySink } from "./adapters";
+import { fixedClock, memorySink, sequentialIds } from "./adapters";
 import {
   type Command,
   copyEntities,
@@ -136,11 +136,7 @@ describe("undo / redo", () => {
     const created = engine.execute(createLine({ a: [0, 0], b: [1, 1] }));
     const undone = engine.undo();
     expect(sink.records).toHaveLength(2);
-    expect(undone).toMatchObject({
-      command: "undo",
-      source: "undo",
-      args: { undoes: created.txId },
-    });
+    expect(undone).toMatchObject({ command: "undo", source: "undo", undoes: created.txId });
   });
 });
 
@@ -257,5 +253,81 @@ describe("commit safety", () => {
   it("production engines must be given real ids and a clock (no test defaults)", () => {
     // @ts-expect-error ids and clock are required: test defaults live in createTestEngine
     expect(() => new Engine({})).toThrow();
+  });
+});
+
+describe("the log can be verified and restored", () => {
+  const session = () => {
+    const { engine, sink } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    const id = idsOf(engine)[0] as string;
+    engine.execute(moveEntities({ ids: [id], delta: [1, 1] }));
+    engine.execute(createCircle({ c: [5, 5], r: 2 }));
+    engine.undo();
+    return { engine, sink };
+  };
+
+  it("records carry seq 0,1,2..., the schema version, and a hash chain", () => {
+    const { engine, sink } = session();
+    expect(sink.records.map((r) => r.seq)).toEqual([0, 1, 2, 3]);
+    expect(sink.records.every((r) => r.schemaVersion === 1 && r.logVersion === 1)).toBe(true);
+    for (let i = 1; i < sink.records.length; i++)
+      expect(sink.records[i]?.hashBefore).toBe(sink.records[i - 1]?.hashAfter);
+    expect(sink.records.at(-1)?.hashAfter).toBe(hashDrawing(engine.doc));
+    expect(engine.hash).toBe(hashDrawing(engine.doc));
+  });
+
+  it("restore rebuilds the drawing AND the undo/redo history", () => {
+    const { engine, sink } = session();
+    const restored = Engine.restore(createDrawing("d1"), sink.records, {
+      ids: sequentialIds("r"),
+      clock: fixedClock(),
+    });
+    expect(restored.doc).toEqual(engine.doc);
+    expect([restored.canUndo, restored.canRedo]).toEqual([true, true]);
+    restored.redo(); // the circle comes back after a "reload"
+    engine.redo();
+    expect(restored.doc).toEqual(engine.doc);
+  });
+
+  it("a restored engine continues the sequence instead of restarting it", () => {
+    const { sink } = session();
+    const out = memorySink();
+    const restored = Engine.restore(createDrawing("d1"), sink.records, {
+      ids: sequentialIds("r"),
+      clock: fixedClock(),
+      sink: out,
+    });
+    restored.execute(createLine({ a: [1, 1], b: [2, 2] }));
+    expect(out.records[0]?.seq).toBe(sink.records.length);
+    expect(out.records[0]?.hashBefore).toBe(sink.records.at(-1)?.hashAfter);
+  });
+
+  it("restore rejects a log that was tampered with", () => {
+    const { sink } = session();
+    const tampered = structuredClone(sink.records);
+    const first = tampered[0]?.ops[0]?.op as unknown as { entity: { b: [number, number] } };
+    first.entity.b = [99, 99];
+    expect(() =>
+      Engine.restore(createDrawing("d1"), tampered, { ids: sequentialIds(), clock: fixedClock() }),
+    ).toThrow(/hash/);
+  });
+
+  it("restore rejects a tampered LAST record (only its own hashAfter can catch that)", () => {
+    const { engine, sink } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    engine.execute(createLine({ a: [5, 5], b: [6, 6] }));
+    const tampered = structuredClone(sink.records);
+    const last = tampered.at(-1)?.ops[0]?.op as unknown as { entity: { b: [number, number] } };
+    last.entity.b = [99, 99];
+    expect(() =>
+      Engine.restore(createDrawing("d1"), tampered, { ids: sequentialIds(), clock: fixedClock() }),
+    ).toThrow(/hashAfter/);
+  });
+
+  it("stamps episode and task ids on every record (for agent runs and exercises)", () => {
+    const engine = createTestEngine({ episodeId: "ep-7", taskId: "mech/flange-6-holes" });
+    const rec = engine.execute(createLine({ a: [0, 0], b: [1, 1] }));
+    expect(rec).toMatchObject({ episodeId: "ep-7", taskId: "mech/flange-6-holes" });
   });
 });

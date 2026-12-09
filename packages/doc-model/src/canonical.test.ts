@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { canonicalJson, hashDrawing } from "./canonical";
+import {
+  canonicalJson,
+  combineHash,
+  entitySum,
+  hashDrawing,
+  metaHash,
+  updateEntitySum,
+} from "./canonical";
 import { createDrawing } from "./drawing";
 import { DEFAULT_LAYER_ID, type Entity } from "./schema";
 
@@ -44,5 +51,25 @@ describe("hashDrawing", () => {
 
   it("is a fixed-width hex string", () => {
     expect(hashDrawing(createDrawing("d"))).toMatch(/^[0-9a-f]{14}$/);
+  });
+});
+
+describe("incremental hashing", () => {
+  it("updating the running sum after an edit gives the same hash as hashing from scratch", () => {
+    const before = createDrawing("d");
+    before.entities.x = line("x", 0);
+    before.entities.y = line("y", 5);
+    const after = createDrawing("d");
+    after.entities.x = line("x", 9); // edited
+    after.entities.z = line("z", 2); // created; y deleted
+    const sum = updateEntitySum(entitySum(before.entities), before, after, ["x", "y", "z"]);
+    expect(combineHash(metaHash(after), sum)).toBe(hashDrawing(after));
+  });
+
+  it("a layer change alters the hash even when no entity changed", () => {
+    const a = createDrawing("d");
+    const b = createDrawing("d");
+    (b.layers[DEFAULT_LAYER_ID] as { visible: boolean }).visible = false;
+    expect(hashDrawing(a)).not.toBe(hashDrawing(b));
   });
 });

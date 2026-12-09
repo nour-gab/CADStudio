@@ -3,7 +3,7 @@ import { OpError, TransactionRecordSchema } from "@cadweb/ops";
 import { arbVec2 } from "@cadweb/testing";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { memorySink } from "./adapters";
+import { fixedClock, memorySink, sequentialIds } from "./adapters";
 import {
   assignLayer,
   type Command,
@@ -17,7 +17,7 @@ import {
   parseCommand,
   rotateEntities,
 } from "./commands";
-import type { Engine } from "./engine";
+import { Engine } from "./engine";
 import { replay } from "./replay";
 import { createTestEngine } from "./testkit";
 
@@ -235,6 +235,43 @@ describe("engine invariants (property tests over random sessions)", () => {
           const json = JSON.parse(JSON.stringify({ command: r.command, args: r.args }));
           if (r.command.startsWith("test.")) continue; // test-only commands are not registered
           expect(parseCommand(json.command, json.args).args).toEqual(r.args);
+        }
+      }),
+    );
+  });
+
+  it("INVARIANT 7: the incremental hash always equals a full recompute, and records chain", () => {
+    fc.assert(
+      fc.property(arbActions, (actions) => {
+        const { engine, sink } = fresh();
+        for (const a of actions) {
+          run(engine, a);
+          expect(engine.hash).toBe(hashDrawing(engine.doc));
+        }
+        sink.records.forEach((r, i) => {
+          expect(r.seq).toBe(i);
+          if (i > 0) expect(r.hashBefore).toBe(sink.records[i - 1]?.hashAfter);
+        });
+      }),
+    );
+  });
+
+  it("INVARIANT 8: an engine restored from the log behaves like the live one", () => {
+    const arbMoves = fc.array(fc.constantFrom("undo" as const, "redo" as const), { maxLength: 20 });
+    fc.assert(
+      fc.property(arbActions, arbMoves, (actions, moves) => {
+        const { engine, sink, initial } = fresh();
+        for (const a of actions) run(engine, a);
+        const restored = Engine.restore(initial, sink.records, {
+          ids: sequentialIds("r"),
+          clock: fixedClock(),
+        });
+        expect(restored.hash).toBe(engine.hash);
+        for (const m of moves) {
+          expect([restored.canUndo, restored.canRedo]).toEqual([engine.canUndo, engine.canRedo]);
+          engine[m]();
+          restored[m]();
+          expect(restored.hash).toBe(engine.hash);
         }
       }),
     );

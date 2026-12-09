@@ -7,10 +7,11 @@ import { z } from "zod";
 
 // `.readonly()` makes the inferred type `readonly [number, number]`, matching geometry's Vec2.
 // Zod's z.number() rejects NaN and Infinity, so bad coordinates can never enter a drawing.
-// -0 becomes +0: JSON.stringify(-0) is "0" (Python writes "-0.0"), so letting -0 in would make the
-// in-memory drawing differ from its JSON and break cross-language hashes.
-export const CoordSchema = z.number().transform((v) => (Object.is(v, -0) ? 0 : v));
-export const Vec2Schema = z.tuple([CoordSchema, CoordSchema]).readonly();
+// EVERY number in a schema goes through NumSchema: -0 becomes +0. JSON.stringify(-0) is "0" (Python
+// writes "-0.0"), so letting -0 in would make in-memory state differ from its JSON, and TypeScript and
+// Python hashes differ for the same drawing. (Found twice by property tests: in points, then in angles.)
+export const NumSchema = z.number().transform((v) => (Object.is(v, -0) ? 0 : v));
+export const Vec2Schema = z.tuple([NumSchema, NumSchema]).readonly();
 
 export const StyleSchema = z.strictObject({
   color: z.string().optional(),

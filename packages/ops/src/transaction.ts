@@ -25,13 +25,22 @@ export const LoggedOpSchema = z.strictObject({
   inverse: OpSchema, // stored so undo never has to recompute
 });
 
+/** Version of the record format below. Bump it (and keep a reader for the old one) on any change. */
+export const LOG_VERSION = 1;
+
 /**
  * One user intent = one transaction = one undo step = one logical entry in the log.
  * `command` + `args` record the high-level intent; `ops` record exactly what changed.
+ * The remaining fields exist so the log can be verified, restored and learned from (ADR 0010).
  */
 export const TransactionRecordSchema = z.strictObject({
+  logVersion: z.literal(LOG_VERSION),
   txId: z.string().min(1),
+  /** 0, 1, 2... per drawing, with no gaps: the order of the log. */
+  seq: z.number().int().nonnegative(),
   drawingId: z.string().min(1),
+  /** The drawing schema version the ops were written against. */
+  schemaVersion: z.number().int().positive(),
   sessionId: z.string().min(1),
   command: z.string().min(1),
   args: z.unknown(),
@@ -39,6 +48,17 @@ export const TransactionRecordSchema = z.strictObject({
   source: SourceSchema,
   clientTs: z.string(),
   ops: z.array(LoggedOpSchema).min(1),
+  /** Drawing hash before and after: verifies replay, and identifies states across languages. */
+  hashBefore: z.string().min(1),
+  hashAfter: z.string().min(1),
+  /** For undo / redo records: the txId of the transaction being undone or redone. */
+  undoes: z.string().min(1).optional(),
+  redoes: z.string().min(1).optional(),
+  /** Groups records into an episode (an agent run, an exercise) and links it to an eval task. */
+  episodeId: z.string().min(1).optional(),
+  taskId: z.string().min(1).optional(),
+  /** Free-form string metadata, e.g. harness and prompt versions for agent actions. */
+  meta: z.record(z.string(), z.string()).optional(),
 });
 
 export type Actor = z.infer<typeof ActorSchema>;

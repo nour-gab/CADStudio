@@ -88,3 +88,10 @@ describe("layer commands", () => {
     expect(errorOf(() => engine.execute(deleteLayer({ id: layerId }))).code).toBe("IN_USE");
   });
 });
+
+describe("negative zero in arguments", () => {
+  it("is normalised, so logged args equal their JSON form (found by INVARIANT 6)", () => {
+    const cmd = parseCommand("rotate", { ids: ["a"], angle: -0, about: [-0, 0] });
+    expect(JSON.parse(JSON.stringify(cmd.args))).toEqual(cmd.args);
+  });
+});

@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { TransactionRecordSchema } from "./transaction";
 
 const valid = {
+  logVersion: 1,
   txId: "t1",
+  seq: 0,
+  schemaVersion: 1,
+  hashBefore: "00000000000001",
+  hashAfter: "00000000000002",
   drawingId: "d1",
   sessionId: "s1",
   command: "line.create",
@@ -43,6 +48,24 @@ describe("TransactionRecordSchema", () => {
     expect(
       TransactionRecordSchema.safeParse({ ...valid, actor: { type: "robot", id: "x" } }).success,
     ).toBe(false);
+  });
+
+  it("rejects a missing hash, a negative seq, or an unknown log version", () => {
+    const { hashAfter: _drop, ...noHash } = valid;
+    expect(TransactionRecordSchema.safeParse(noHash).success).toBe(false);
+    expect(TransactionRecordSchema.safeParse({ ...valid, seq: -1 }).success).toBe(false);
+    expect(TransactionRecordSchema.safeParse({ ...valid, logVersion: 2 }).success).toBe(false);
+  });
+
+  it("accepts the optional undo, episode and agent metadata fields", () => {
+    const rec = {
+      ...valid,
+      undoes: "t0",
+      episodeId: "ep-1",
+      taskId: "mech/flange",
+      meta: { harness: "v1" },
+    };
+    expect(TransactionRecordSchema.safeParse(rec).success).toBe(true);
   });
 
   it("rejects an invalid op inside the record", () => {

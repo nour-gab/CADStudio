@@ -3,6 +3,7 @@ import {
   type Drawing,
   type Entity,
   type EntityRegistry,
+  NumSchema,
   Vec2Schema,
 } from "@cadweb/doc-model";
 import { add, distance, mirror, rotate, type Vec2 } from "@cadweb/geometry";
@@ -60,8 +61,8 @@ const ids = z
   .refine((xs) => new Set(xs).size === xs.length, "ids must be unique")
   .describe("ids of existing entities");
 const layerId = id.optional().describe("layer to draw on (default: layer 0)");
-const finite = z.number();
-const nonZero = finite.refine((v) => v !== 0, "must not be zero");
+const finite = NumSchema;
+const nonZero = z.number().refine((v) => v !== 0, "must not be zero"); // rejects -0 too
 
 const requireEntity = (doc: Drawing, entityId: string): Entity => {
   const e = doc.entities[entityId];
