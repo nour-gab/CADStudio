@@ -2,6 +2,8 @@
 
 **Goal:** one end-to-end test that starts the app, opens it in headless Chrome, draws a line with real mouse clicks, undoes it with the real command bar, and fails if the browser reports an error.
 
+> **In this repo (after [Step 14](14-web-app.md#api-notes-for-later-steps)).** The entity count is singular for one: expect `"1 entity"`, not `"1 entities"`. `data-testid="hint"` holds the tool's prompt. This machine has Firefox but no Chrome: puppeteer can drive Firefox too, which is decided when this step is built.
+
 ## The ideas
 
 **What unit tests cannot see.** Your 289 Node tests prove the logic. They cannot prove that the pieces are _connected_ in a browser: that the right DOM event reaches the controller, that the React component re-renders, that the SVG shows up, that nothing throws at load. A bug like "I forgot to render the scene" leaves every unit test green. One **smoke test** covers that gap.

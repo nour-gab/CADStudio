@@ -6,6 +6,96 @@
 
 > **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The session must create its engine with `uuidV7Ids()` and `systemClock`, and pass it: `new Editor({ engine })`. Controller: Backspace goes to `editor.key("Backspace")` while a gesture is in progress (it takes back a polyline vertex), otherwise it deletes the selection. See [Step 12 API notes](12-editor-facade.md#api-notes-for-later-steps). Scene: keep one `SceneBuilder` in the session and build each frame with `builder.build(sceneInput(editor, viewport.camera))`; render through one `SvgRenderer` and use `renderer.last` (a mouse move then re-renders only the overlay). See [Step 13 API notes](13-scene-and-renderer.md#api-notes-for-later-steps).
 
+> **In this repo: the plan.** The design stays: a pure `Controller` tested in Node, a thin React shell, state owned by the right layer (camera moves never reach the log). Reading the tutorial's code against the users we build for (engineering students, often on laptops, often taught AutoCAD) found eight concrete problems. **(1)** Backspace always deletes the selection, even mid-polyline. **(2)** The status line is `error ?? message ?? hint` with `message` starting as `""`, so the prompt never shows and old messages never leave. **(3)** `Object.keys(doc.entities).length` on every render costs **15.6 ms** at 100k entities, on every mouse move. **(4)** Firefox reports wheel deltas in *lines* (about 3 per notch), so zoom barely moves there. **(5)** Panning needs a middle button, which trackpads don't have. **(6)** React's `onWheel` is passive: a trackpad pinch (ctrl+wheel) zooms the whole page. **(7)** Commands only work from a focused command bar; AutoCAD users type `L` Enter anywhere. **(8)** `buildScene` + `renderSvg` on every render ignore Step 13's caches. The section "How this step was built in the repo" below lists what changed.
+
+```mermaid
+flowchart LR
+  DOM["App.tsx (DOM only)<br/>events → numbers<br/>non-passive wheel · focus"] --> C["Controller (pure, Node-tested)<br/>buttons · Space-drag pan · wheel units<br/>keys routed by editor.busy · command bar"]
+  C --> E["Editor"] & V["Viewport"]
+  E & V --> F["frame(): SceneBuilder + SvgRenderer<br/>status(): prompt, message, count O(1)"]
+  F --> DOM
+```
+
+## How this step was built in the repo
+
+Code: [`controller.ts`](../apps/web/src/controller.ts), [`session.ts`](../apps/web/src/session.ts), [`App.tsx`](../apps/web/src/App.tsx); `Editor.busy` in [`editor.ts`](../packages/editor/src/editor.ts).
+
+| # | Tutorial | Repo | Why it matters |
+|---|---|---|---|
+| 1 | Backspace always deletes the selection | **routed by `editor.busy`**: mid-gesture it takes back the last vertex, idle it deletes | a student fixing a misclick mid-polyline doesn't delete the walls selected earlier |
+| 2 | status: `error ?? message ?? hint`, `message` starts as `""` and never clears | `status()` is computed in the Controller: **prompt always shown**, message = error or the last command's answer, **cleared by the next click or key** (not by a mouse move), never a repeat of the prompt | the student always sees what the tool wants; feedback stays long enough to read |
+| 3 | entity count `Object.keys(doc.entities).length` per render | `index.size`, O(1); "1 entity", not "1 entities" | **15.6 ms** per mouse move at 100k entities, a whole frame budget, for a label |
+| 4 | `Math.exp(-deltaY · 0.0015)` | `wheelFactor(deltaY, deltaMode)`: lines × 40 px, pages × 800 px, **capped at 500 px per event** | Firefox reports about 3 *lines* per notch: zoom moved 0.45% per notch there, now 16% like elsewhere |
+| 5 | middle button pans | middle button **or Space + left drag**; `pointerCancel` and window blur end a pan | trackpads have no middle button; alt-tab mid-pan left the pan stuck on |
+| 6 | React `onWheel` (passive) | a **native non-passive** wheel listener with `preventDefault` | a trackpad pinch (ctrl + wheel) zoomed the whole page instead of the drawing |
+| 7 | commands only from a focused command bar | **printable keys over the drawing go to the command bar**; empty Enter is Enter; Escape in the bar cancels; **right click is Enter** | AutoCAD habits students bring from class: `L` Enter, right click to finish |
+| 8 | `buildScene` + `renderSvg` per render | `frame()`: **one `SceneBuilder` and one `SvgRenderer`** per session | a mouse move reuses the entity list and its markup (Step 13) |
+| 9 | `new Editor()` with a hidden engine | `createSession` passes `new Engine({ ids: uuidV7Ids(), clock: systemClock })` | real ports in the app; time-ordered ids keep draw order (ADR 0011) |
+
+### 1 · Every input, routed
+
+```mermaid
+flowchart TB
+  subgraph P["pointer"]
+    PD{"button?"} -->|"middle, or left + Space held"| PAN["pan: viewport.panBy<br/>(the editor sees nothing)"]
+    PD -->|left| ED["editor.pointer(world, pixelSize)"]
+    PD -->|right| EN["editor.key('Enter')"]
+  end
+  subgraph K["key (over the drawing)"]
+    KD{"key?"} -->|"printable, no Ctrl/Alt"| CB["command bar (focus + the character)"]
+    KD -->|"Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y"| UR["undo / redo"]
+    KD -->|"Backspace"| BZ{"editor.busy?"}
+    BZ -->|yes| BK["editor.key('Backspace')<br/>(last vertex back)"]
+    BZ -->|no| DEL
+    KD -->|"Delete"| DEL["typed('erase')<br/>'deleted 3 (1 on locked layers kept)'"]
+    KD -->|"Escape / Enter"| EK["editor.key"]
+    KD -->|"Space"| SP["hold: left drag pans"]
+  end
+  subgraph B["command bar"]
+    TX{"text?"} -->|empty| EN2["editor.key('Enter')"]
+    TX -->|"point or command"| TY["editor.typed → message"]
+  end
+```
+
+### 2 · What the Node tests prove
+
+The Controller has no DOM, so 23 tests run it with numbers: the tutorial's 7 (y flip, pan, zoom around the cursor, shortcuts, unknown keys, fit, preview) plus one per row above, and three properties:
+
+| Property | What it guards |
+|---|---|
+| **navigating never edits**: any sequence of wheel (all `deltaMode`s), middle drag, Space drag, resize and fit, in the middle of drawing a line, adds no log record and leaves the drawing the same object | the operation log holds only edits, so human sessions stay clean training data (the tutorial states it; now it is checked) |
+| zooming in then out by the same wheel steps returns to the same zoom (to 1e-9) | zoom is multiplicative, whatever the steps |
+| any mix of clicks (all buttons), keys, command text, tools, layers and navigation: no engine error, `status().count` always right, the frame always renders | the wiring, fuzzed |
+
+The real app was also built (`pnpm build`: 386 kB of JS, 120 kB gzipped) and opened in headless Firefox: toolbar, adaptive grid, command bar and the Select prompt in the status bar, which the tutorial's `""` hid.
+
+### 3 · Break it on purpose
+
+17 sabotages: the tutorial's 3 and 14 more. The first run missed one: **ending a Space-drag pan also sent a mouse-up to the tool**. No tool acts on a bare up today, but it moved the editor's cursor and would reach any future tool that does. The test "while panning, the editor sees nothing" now covers both kinds of pan.
+
+```mermaid
+xychart-beta
+  title "Sabotages caught (17 in total)"
+  x-axis ["tutorial's 3", "keys and command bar", "wheel", "pan", "status", "frame"]
+  y-axis "caught" 0 --> 6
+  bar [3, 4, 2, 4, 3, 1]
+```
+
+| Area | Sabotages (all caught) |
+|---|---|
+| tutorial's | wheel reversed; pan flipped; Ctrl+Shift+Z doesn't redo |
+| keys and command bar | Backspace always deletes; right click ignored; empty Enter typed as text; Space opens the command bar |
+| wheel | `deltaMode` ignored; no cap |
+| pan | no Space-drag pan; Space never released; cancel leaves the pan on; pan end sends an up |
+| status | message never cleared by a click; the prompt repeated as a message; always plural |
+| frame | a fresh scene every frame |
+
+### API notes for later steps
+
+- **Step 15 (browser test).** The count reads `"0 entities"`, **`"1 entity"`**, `"2 entities"`. `data-testid="hint"` holds the tool's prompt; messages are in `.statusbar .message`. Typing `L` over the canvas also works, but the test can keep using the command bar.
+- `Controller.scene()` is now `frame().scene` (and `frame().svg`); `submit(text)` replaces calling `editor.typed` from React.
+- `wheel(x, y, deltaY, deltaMode)`: pass the DOM's `deltaMode`. `keyUp` and `pointerCancel` exist and must be wired (Space release, alt-tab).
+
 ## The ideas
 
 **A thin UI, a thick core.** The React component does three things: forward DOM events to a plain object, ask that object for the current `Scene`, and display it. No geometry, no tool logic, no undo logic. If the UI is thin, bugs have nowhere to hide in it.

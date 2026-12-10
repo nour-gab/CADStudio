@@ -216,6 +216,7 @@ The tutorial text from Step 6 on was written for the original API. When a step u
 | `new Editor()` / `new Editor({ gridSize })` (Steps 13, 14) | `new Editor({ engine, … })`: the engine is required (Step 12) |
 | `buildScene({ doc, index, selection, … })` every frame (Step 14) | one `SceneBuilder`, `builder.build(sceneInput(editor, camera))`; the input also carries `registry` (Step 13, [ADR 0014](adr/0014-scene-identity-and-screen-clipping.md)) |
 | `renderSvg(scene)` every frame; `<polyline>` / `<polygon>` / `<circle>` in tests | one `SvgRenderer` and `renderer.last`; every entity is one `<path>` (Step 13) |
+| `controller.scene()`, `editor.typed(...)` from React, count `"1 entities"` (Step 15) | `controller.frame().scene`, `controller.submit(text)`, `"1 entity"` (Step 14) |
 | hash strings in expected output | same API, different values (new algorithm) |
 
 ## Checkpoint
