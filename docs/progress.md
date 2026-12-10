@@ -35,7 +35,7 @@ Part 2, the browser editor:
 - [x] [Step 9: spatial index and selection](09-spatial-index-and-selection.md)
 - [x] [Step 10: snapping](10-snapping.md)
 - [x] [Step 11: tools](11-tools.md)
-- [ ] [Step 12: editor facade](12-editor-facade.md)
+- [x] [Step 12: editor facade](12-editor-facade.md)
 - [ ] [Step 13: scene and renderer](13-scene-and-renderer.md)
 - [ ] [Step 14: web app](14-web-app.md)
 - [ ] [Step 15: browser test](15-browser-test.md)

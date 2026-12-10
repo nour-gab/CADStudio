@@ -213,6 +213,7 @@ The tutorial text from Step 6 on was written for the original API. When a step u
 | `moveEntities` / `copyEntities` `({ ids, delta })` | `({ ids, from, to })`; a plain displacement is `from: [0, 0], to: delta` (ADR 0012) |
 | `createLine` with `a` equal to `b` | rejected as `INVALID` (ADR 0012) |
 | Step 12 `ToolContext.hit` / `index.hit` | `ctx.pick` / `index.pick` (Steps 9 and 11) |
+| `new Editor()` / `new Editor({ gridSize })` (Steps 13, 14) | `new Editor({ engine, … })`: the engine is required (Step 12) |
 | hash strings in expected output | same API, different values (new algorithm) |
 
 ## Checkpoint

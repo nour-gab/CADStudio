@@ -2,7 +2,133 @@
 
 **Goal:** one object, `Editor`, that the UI talks to. It owns the document engine, the selection, the spatial index, the snapper and the active tool; it adds the AutoCAD-style command bar ("type `L`, Enter, `0,0`, Enter, `@10<45`, Enter"); and we prove it survives **random user chaos** with a fuzz test.
 
-> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The `Editor`'s default `new Engine()` must become `new Engine({ ids: uuidV7Ids(), clock: systemClock })`. Spatial index: `hit` is now `pick` (nearest, then topmost), see [Step 9 API notes](09-spatial-index-and-selection.md#api-notes-for-later-steps). Tools: `ToolContext` has `pick` instead of `hit` and a `layerId` (pass `DEFAULT_LAYER_ID` for now); commands carry the clicked points (`rectangle {a, b}`, `move {from, to}`), see [Step 11 API notes](11-tools.md#api-notes-for-later-steps).
+> **In this repo.** The code below is the original tutorial's, written for the original engine API. The repo keeps its design: a facade over engine, index, selection, snapper and tool; "tools request, the Editor executes"; one engine subscription keeps the read models in step; a version counter; the command bar with typed points and aliases; fuzzing the whole editor. It changes what matters for the agent's data, for students and for the UI. The next section shows what changed and why. Code: [`editor.ts`](../packages/editor/src/editor.ts), [`typed-input.ts`](../packages/editor/src/typed-input.ts), [ADR 0013](adr/0013-log-how-points-were-picked.md).
+
+## How this step was built in the repo
+
+| # | Tutorial | Repo | Why it matters |
+|---|---|---|---|
+| 1 | the snap's kind and refs are dropped at the commit | **the log records how each point was picked** (`record.picks`: endpoint of `id-7`, typed, grid, free) ([ADR 0013](adr/0013-log-how-points-were-picked.md)) | human sessions become agent trajectories that say "joined to that wall's end"; checkers can ask *how*, not only *where* |
+| 2 | 2 notifications for a committing click, a selecting release, an outside commit | **one per call**, outside commits (the agent, a panel) included; preview and hint **cached** until the next change | a renderer redraws once per input; a 2,000-entity move preview is not recomputed for every read |
+| 3 | undo always undoes the drawing | **undo steps back an unfinished gesture first** (last polyline vertex, a line's first point) | a student mid-polyline doesn't silently undo the wall drawn before it (AutoCAD's "U" inside a command) |
+| 4 | every error becomes a message; cleared on every input | **only `OpError`s** become messages (`INVALID b: …`, the CLI's format); they **survive mouse moves** | bugs are not swallowed; the message was erased by the next mouse move before anyone could read it |
+| 5 | delete removes anything selected | **delete skips locked layers**; the selection **drops hidden** entities, including one remembered from a press | never delete what you can't see; locks mean the same for Move and Delete (one `editableIds` rule) |
+| 6 | `@10<90` = `cos(π/2)·10` = `6e-16` off | **exact at multiples of 30°**; `+5`, `.5`, `4.2e9`, `@`; "coordinates out of range" | orthogonal lines typed at the keyboard are truly orthogonal; survey coordinates can be typed |
+| 7 | `resolveAlias("constructor")` returns a function | **own keys only** | typing `constructor` or `toString` into the command bar crashed the switch |
+| 8 | `new Editor()` makes its own engine and registry | **engine required**, the editor uses **the engine's registry** | no hidden clock or ids (CLAUDE.md); building, indexing and snapping can't disagree |
+| 9 | fuzz arrays of "up to 120" events | **full-length sessions**, vertex clicks, layers hidden and locked from outside, per-event invariants, restore, reproducibility | fast-check's default size kept sessions at about 10 events: two real bugs hid there |
+
+### 1 · One call, one change, one notification
+
+```mermaid
+flowchart LR
+  subgraph W["write side (UI, command bar)"]
+    P["pointer / key / typed<br/>undo / redo / delete"]
+  end
+  subgraph B["#batch"]
+    S["snap → picks"] --> T["tool.reduce"] --> X["engine.execute(command, { picks })"]
+    X --> SUB["commit subscription<br/>(also batched)"] --> IX["index.applyCommit"] & PR["selection.prune"]
+  end
+  A["agent / layer panel<br/>engine.execute"] --> SUB
+  P --> B --> N["version++ · notify ONCE"]
+  N --> R["read side: preview, hint<br/>cached until the next change"]
+```
+
+```mermaid
+xychart-beta
+  title "Notifications per call (tutorial → repo)"
+  x-axis ["committing click", "selecting release", "outside commit + prune", "mouse move", "agent commit"]
+  y-axis "notifications" 0 --> 3
+  bar [2, 2, 2, 1, 1]
+  line [1, 1, 1, 1, 1]
+```
+
+### 2 · How each point was picked
+
+```mermaid
+sequenceDiagram
+  participant U as Student
+  participant E as Editor
+  participant S as Snapper
+  participant T as Line tool
+  participant G as Engine / log
+  U->>E: down near (101, 1)
+  E->>S: snap
+  S-->>E: endpoint (100, 0), refs [id-1]
+  E->>E: picks += (100,0) endpoint [id-1]
+  E->>T: down (100, 0)
+  U->>E: typed "@0,80"
+  E->>E: picks += (100,80) typed
+  E->>T: down (100, 80)
+  T-->>E: line.create { a: (100,0), b: (100,80) }
+  E->>G: execute(command, picks: [a ← endpoint id-1, b ← typed])
+  Note over G: replay ignores picks.<br/>The engine checks each path names a point.
+```
+
+Picks attach by exact point equality to every point argument: line `a`, `b`; rectangle `a`, `b`; polyline `pts[i]`; circle `c`; move `from`, `to`. A vertex taken back with Backspace has no pick, because it isn't in the arguments.
+
+### 3 · Undo inside a gesture
+
+```mermaid
+flowchart TD
+  U["undo (Ctrl+Z, 'u')"] --> M{"tool mid-gesture?"}
+  M -->|no| D["engine.undo()<br/>→ 'undone' / 'nothing to undo'"]
+  M -->|yes| B{"does Backspace change<br/>the tool's state?"}
+  B -->|"yes (polyline)"| BS["take back the last vertex"]
+  B -->|"no (line, rect, move, select)"| ES["Escape: drop the gesture"]
+  BS & ES --> R["'stepped back'<br/>the drawing is untouched"]
+```
+
+### 4 · What the full-length fuzz found
+
+| Generator | Lines drawn | Moves | Deletes | Undos mid-gesture | Bugs found |
+|---|---|---|---|---|---|
+| tutorial's `fc.array(…, { maxLength: 120 })` (≈10 events) | 53 | 0 | 0 | 130 | 0 |
+| `size: "max"` (up to 120 events) | 952 | 56 | 87 | 1,283 | **2** |
+
+Counts are summed over the three properties in one stress run. Both bugs need several steps in sequence:
+
+| Bug | Sequence | Fix |
+|---|---|---|
+| two notifications for one outside commit | select something → the agent hides its layer (commit, then prune) | the commit subscription is batched too |
+| an invisible entity selected | press on an entity → its layer is hidden → release | the Editor prunes after applying a tool's selection |
+
+Per event, the fuzz checks: no throw, at most one notification per call, and **no engine error ever** (tools only emit commands that run, delete only touches editable entities). Per session, it checks:
+- every entity and record is valid;
+- replay and `Engine.restore` match the live drawing and history;
+- the selection is visible;
+- the index matches a fresh one;
+- search matches brute force in draw order;
+- the current layer exists.
+
+It also checks that the **same events give the same log**: an RL episode replays from its inputs. It runs 300 / 100 / 200 times in CI and was stress-tested at 2,000 / 500 / 1,000.
+
+### 5 · Break it on purpose
+
+All 17 sabotages are caught. The first three are the tutorial's:
+
+```mermaid
+xychart-beta
+  title "Failing tests per sabotage"
+  x-axis ["index stale", "no prune", "relative = absolute", "no batching", "outside unbatched", "no prune after select", "prototype aliases", "polar via cos", "undo skips gesture", "error cleared on move", "guard swallows bugs", "delete ignores locks", "prune ignores hidden", "no picks", "preview uncached", "no exponents", "layer ignored"]
+  y-axis "failing tests" 0 --> 14
+  bar [13, 4, 6, 5, 1, 1, 2, 2, 2, 1, 1, 1, 4, 3, 1, 3, 1]
+```
+
+"Guard swallows bugs" first survived. `formatOpError` crashed on the swallowed `TypeError` with another `TypeError`, so a test that only checked the error's *type* passed. It now checks that the original error escapes.
+
+### API notes for later steps
+
+| The tutorial writes | Use instead |
+|---|---|
+| `new Editor()`, `new Editor({ gridSize: 0 })` (Steps 13, 14) | tests: `new Editor({ engine: createTestEngine(), gridSize: 0 })`; app: `new Editor({ engine: new Engine({ ids: uuidV7Ids(), clock: systemClock }) })` |
+| `new Editor({ engine: new Engine({ ids: sequentialIds(), sink }) })` | `new Editor({ engine: createTestEngine({ sink }) })` |
+| `EditorOptions.registry` | gone: the editor uses `engine.registry` |
+| Step 14 Controller: Backspace → `deleteSelection()` | Backspace → `editor.key("Backspace")` while `editor.phase !== "idle"` (takes back a polyline vertex), else `deleteSelection()`; Delete always deletes |
+| Step 14 status bar: `editor.error ?? message ?? editor.hint` | the same; `error` now stays until the next click or key |
+| `editor.undo()` returns nothing | returns `"gesture"`, `"drawing"` or `"nothing"`; `deleteSelection()` returns the count |
+| typed messages `"undone"`, `"deleted"` | also `"stepped back"`, `"nothing to undo"`, `"nothing to redo"`, `"nothing selected"`, `"deleted 2 (1 on locked layers kept)"` |
+| a test expects two notifications for one action | one per call |
 
 ## The ideas
 

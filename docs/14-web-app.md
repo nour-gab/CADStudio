@@ -4,7 +4,7 @@
 
 > **Roadmap note (M2).** After this step the drawing still lives only in memory. M2 adds local-first saving in IndexedDB (no server or account needed), DXF import and export, and layer and properties panels ([roadmap](design/roadmap.md#m2-drafting-mvp)).
 
-> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The session must create its engine with `uuidV7Ids()` and `systemClock`.
+> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The session must create its engine with `uuidV7Ids()` and `systemClock`, and pass it: `new Editor({ engine })`. Controller: Backspace goes to `editor.key("Backspace")` while a gesture is in progress (it takes back a polyline vertex), otherwise it deletes the selection. See [Step 12 API notes](12-editor-facade.md#api-notes-for-later-steps).
 
 ## The ideas
 
