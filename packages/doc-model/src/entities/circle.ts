@@ -28,4 +28,12 @@ export const circleKind: EntityKind<Circle> = {
   },
   // Rigid motions move the centre and leave the radius alone.
   mapPoints: (e, f) => ({ c: f(e.c) }),
+  snapPoints: (e) => [
+    { point: e.c, kind: "center" },
+    { point: [e.c[0] + e.r, e.c[1]], kind: "quadrant" },
+    { point: [e.c[0], e.c[1] + e.r], kind: "quadrant" },
+    { point: [e.c[0] - e.r, e.c[1]], kind: "quadrant" },
+    { point: [e.c[0], e.c[1] - e.r], kind: "quadrant" },
+  ],
+  primitives: (e) => [{ kind: "circle", c: e.c, r: e.r }],
 };

@@ -1,4 +1,11 @@
-import { type BBox, bboxContainsBox, bboxContainsPoint, lerp, type Vec2 } from "@cadweb/geometry";
+import {
+  type BBox,
+  bboxContainsBox,
+  bboxContainsPoint,
+  distanceToPrimitive,
+  lerp,
+  type Vec2,
+} from "@cadweb/geometry";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { defaultRegistry as reg } from "./default-registry";
@@ -102,6 +109,25 @@ describe("registry: every kind agrees with its own geometry", () => {
         const b = reg.bounds(e);
         if (bboxContainsBox(box, b)) expect(reg.intersectsBox(e, box)).toBe(true);
         expect(reg.intersectsBox(e, b)).toBe(true);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it("snap points lie ON the entity (a centre lies at distance r), and distance = nearest primitive", () => {
+    fc.assert(
+      fc.property(arbEntity, (e) => {
+        for (const sp of reg.snapPoints(e)) {
+          const d = reg.distance(e, sp.point);
+          const scale = 1 + Math.hypot(sp.point[0], sp.point[1]);
+          if (sp.kind === "center" && e.type === "circle")
+            expect(Math.abs(d - e.r)).toBeLessThan(1e-9 * scale);
+          else expect(d).toBeLessThan(1e-9 * scale);
+          const viaPrims = Math.min(
+            ...reg.primitives(e).map((q) => distanceToPrimitive(sp.point, q)),
+          );
+          expect(Math.abs(viaPrims - d)).toBeLessThan(1e-12 * scale);
+        }
       }),
       { numRuns: 1000 },
     );

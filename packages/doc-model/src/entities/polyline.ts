@@ -1,6 +1,7 @@
 import {
   bboxOfPoints,
   distancePointToSegment,
+  lerp,
   segmentIntersectsBox,
   type Vec2,
 } from "@cadweb/geometry";
@@ -26,4 +27,9 @@ export const polylineKind: EntityKind<Polyline> = {
   },
   intersectsBox: (e, box) => segments(e).some(([a, b]) => segmentIntersectsBox(a, b, box)),
   mapPoints: (e, f) => ({ pts: e.pts.map((pt) => f(pt)) }),
+  snapPoints: (e) => [
+    ...e.pts.map((point) => ({ point, kind: "endpoint" as const })),
+    ...segments(e).map(([a, b]) => ({ point: lerp(a, b, 0.5), kind: "midpoint" as const })),
+  ],
+  primitives: (e) => segments(e).map(([a, b]) => ({ kind: "segment" as const, a, b })),
 };

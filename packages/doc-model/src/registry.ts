@@ -3,9 +3,14 @@ import {
   bboxContainsPoint,
   bboxExpand,
   bboxesIntersect,
+  type Primitive,
   type Vec2,
 } from "@cadweb/geometry";
 import type { Entity, EntityType } from "./schema";
+
+/** Points of an entity a cursor can lock onto. Quadrants are a circle's 0°, 90°, 180°, 270° points. */
+export type SnapPointKind = "endpoint" | "midpoint" | "center" | "quadrant";
+export type SnapPoint = { readonly point: Vec2; readonly kind: SnapPointKind };
 
 /**
  * Everything the rest of the system needs to know about ONE entity type.
@@ -25,6 +30,13 @@ export interface EntityKind<T extends Entity = Entity> {
    * Not valid for scaling: a circle's radius would need to change. Scale gets its own method later.
    */
   mapPoints(e: T, f: (p: Vec2) => Vec2): Partial<T>;
+  /** Points a cursor can lock onto. Also the entity's "key points" in the agent's observation (M5). */
+  snapPoints(e: T): SnapPoint[];
+  /**
+   * The entity as curve-kernel primitives (ADR 0004), in order along it. Intersections, and later
+   * trim/extend/fillet, work on these, so a new entity type only has to describe its primitives.
+   */
+  primitives(e: T): Primitive[];
 }
 
 export interface EntityRegistry {
@@ -35,6 +47,8 @@ export interface EntityRegistry {
   hitTest(e: Entity, p: Vec2, tol: number): boolean;
   intersectsBox(e: Entity, box: BBox): boolean;
   mapPoints(e: Entity, f: (p: Vec2) => Vec2): Partial<Entity>;
+  snapPoints(e: Entity): SnapPoint[];
+  primitives(e: Entity): Primitive[];
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: the registry erases per-type generics at its boundary
@@ -66,5 +80,7 @@ export const createRegistry = (kinds: readonly AnyKind[]): EntityRegistry => {
       return bboxesIntersect(k.bounds(e), box) && k.intersectsBox(e, box);
     },
     mapPoints: (e, f) => get(e.type).mapPoints(e, f),
+    snapPoints: (e) => get(e.type).snapPoints(e),
+    primitives: (e) => get(e.type).primitives(e),
   };
 };
