@@ -15,12 +15,33 @@ import {
   type LoggedOp,
   type Op,
   OpError,
+  type Pick as OpPick,
+  PickSchema,
   type Source,
   type TransactionRecord,
 } from "@cadweb/ops";
 import { memorySink } from "./adapters";
 import type { Command } from "./commands";
 import type { Clock, IdGenerator, OpSink } from "./ports";
+
+export type ExecuteOptions = {
+  /** How the user obtained the command's point arguments (snapped, typed, free). Logged, not replayed. */
+  picks?: readonly OpPick[];
+};
+
+/** Does `path` lead to a point ([x, y], two finite numbers) inside `args`? */
+const isPointAt = (args: unknown, path: readonly (string | number)[]): boolean => {
+  let v: unknown = args;
+  for (const k of path) {
+    if (v === null || typeof v !== "object") return false;
+    v = (v as Record<string | number, unknown>)[k];
+  }
+  return (
+    Array.isArray(v) &&
+    v.length === 2 &&
+    v.every((n) => typeof n === "number" && Number.isFinite(n))
+  );
+};
 
 export type EngineEvent = { type: "commit"; record: TransactionRecord; doc: Drawing };
 
@@ -129,14 +150,26 @@ export class Engine {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Run a command as ONE atomic transaction. Throws (and changes nothing) if any op is invalid. */
-  execute(command: Command): TransactionRecord {
+  /**
+   * Run a command as ONE atomic transaction. Throws (and changes nothing) if any op is invalid.
+   * `picks` says how the user obtained the command's point arguments (ADR 0013); each must name a
+   * point in the args.
+   */
+  execute(command: Command, opts: ExecuteOptions = {}): TransactionRecord {
+    const picks = opts.picks ?? [];
+    picks.forEach((pick, i) => {
+      if (!isPointAt(command.args, pick.path))
+        throw new OpError("INVALID", `pick ${i} does not name a point in the args`, {
+          path: ["picks", i, "path"],
+        });
+    });
     const ops = command.build(this.#doc, { registry: this.#registry, ids: this.#ids });
     if (ops.length === 0)
       throw new OpError("INVALID", `command "${command.name}" produced no operations`);
     return this.#commit(ops, "do", {
       command: command.name,
       args: command.args,
+      ...(picks.length > 0 && { picks: picks.map((p) => PickSchema.parse(p)) }),
       source: this.#opts.source ?? "canvas",
     });
   }
@@ -192,7 +225,7 @@ export class Engine {
   #commit(
     ops: Op[],
     kind: Kind,
-    fields: Pick<TransactionRecord, "command" | "args" | "source" | "undoes" | "redoes">,
+    fields: Pick<TransactionRecord, "command" | "args" | "picks" | "source" | "undoes" | "redoes">,
   ): TransactionRecord {
     const next = this.#next(ops);
     const logged: LoggedOp[] = ops.map((op, i) => ({

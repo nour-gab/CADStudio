@@ -30,6 +30,12 @@ export class OpError extends Error {
   }
 }
 
+/** One line for a status bar, a CLI or an agent: `INVALID b: a and b must be different points`. */
+export const formatOpError = (e: OpError): string => {
+  const path = e.details.path?.length ? ` ${e.details.path.join(".")}` : "";
+  return `${e.code}${path}: ${e.reason}`;
+};
+
 type ZodLikeIssue = { path: readonly PropertyKey[]; message: string };
 
 /** Turn the first Zod issue into an INVALID OpError that keeps the field path. */

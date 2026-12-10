@@ -29,6 +29,30 @@ export const LoggedOpSchema = z.strictObject({
 export const LOG_VERSION = 1;
 
 /**
+ * How the user obtained one POINT argument of a command (ADR 0013): snapped to an endpoint of
+ * entity id-7, typed, a free click... Replay ignores it; it is data about HOW people draw, for
+ * the agent (human sessions become trajectories that say "joined to that line's end") and, later,
+ * for associative dimensions. Optional and additive: records without it stay valid (log v1).
+ */
+export const PickViaSchema = z.enum([
+  "endpoint",
+  "midpoint",
+  "center",
+  "quadrant",
+  "intersection",
+  "grid",
+  "typed",
+  "free",
+]);
+export const PickSchema = z.strictObject({
+  /** Where the point sits in the command's args, e.g. ["b"] or ["pts", 2]. */
+  path: z.array(z.union([z.string().min(1), z.number().int().nonnegative()])).min(1),
+  via: PickViaSchema,
+  /** The entities an object snap came from (empty for grid, typed and free points). */
+  refs: z.array(z.string().min(1)),
+});
+
+/**
  * One user intent = one transaction = one undo step = one logical entry in the log.
  * `command` + `args` record the high-level intent; `ops` record exactly what changed.
  * The remaining fields exist so the log can be verified, restored and learned from (ADR 0010).
@@ -44,6 +68,7 @@ export const TransactionRecordSchema = z.strictObject({
   sessionId: z.string().min(1),
   command: z.string().min(1),
   args: z.unknown(),
+  picks: z.array(PickSchema).optional(),
   actor: ActorSchema,
   source: SourceSchema,
   clientTs: z.string(),
@@ -62,6 +87,8 @@ export const TransactionRecordSchema = z.strictObject({
 });
 
 export type Actor = z.infer<typeof ActorSchema>;
+export type Pick = z.infer<typeof PickSchema>;
+export type PickVia = z.infer<typeof PickViaSchema>;
 export type Source = z.infer<typeof SourceSchema>;
 export type LoggedOp = z.infer<typeof LoggedOpSchema>;
 export type TransactionRecord = z.infer<typeof TransactionRecordSchema>;

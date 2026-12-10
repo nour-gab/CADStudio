@@ -131,3 +131,4 @@ flowchart LR
 | [0010](../adr/0010-verifiable-log.md) | Log record v1, incremental hash, restore from the log |
 | [0011](../adr/0011-draw-order.md) | Draw order is id order (DXF-style); overrides later |
 | [0012](../adr/0012-commands-carry-picked-points.md) | Commands carry the picked points (`rectangle {a,b}`, `move/copy {from,to}`): no hairline gaps |
+| [0013](../adr/0013-log-how-points-were-picked.md) | The log records how each point was picked (snap kind + source entities, typed, free) |

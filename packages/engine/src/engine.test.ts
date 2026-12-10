@@ -395,3 +395,39 @@ describe("the log can be verified and restored", () => {
     expect(rec).toMatchObject({ episodeId: "ep-7", taskId: "mech/flange-6-holes" });
   });
 });
+
+// ADR 0013: the log says how each point was obtained; replay ignores it.
+describe("picks: how the user obtained the points", () => {
+  it("are logged with the record and survive a restore", () => {
+    const { engine, sink } = setup();
+    const picks = [
+      { path: ["a"], via: "endpoint" as const, refs: ["id-00000009"] },
+      { path: ["b"], via: "typed" as const, refs: [] },
+    ];
+    const rec = engine.execute(createLine({ a: [0, 0], b: [5, 0] }), { picks });
+    expect(rec.picks).toEqual(picks);
+    expect(TransactionRecordSchema.parse(rec).picks).toEqual(picks);
+    const restored = Engine.restore(createDrawing("d1"), sink.records, {
+      ids: sequentialIds(),
+      clock: fixedClock(),
+    });
+    expect(restored.hash).toBe(engine.hash);
+  });
+
+  it("are left out when there are none (records stay as before)", () => {
+    const { engine } = setup();
+    expect("picks" in engine.execute(createLine({ a: [0, 0], b: [5, 0] }))).toBe(false);
+  });
+
+  it("must name a point in the args, or nothing happens", () => {
+    const { engine, sink } = setup();
+    const bad = (path: (string | number)[]) => () =>
+      engine.execute(createCircle({ c: [0, 0], r: 5 }), {
+        picks: [{ path, via: "free", refs: [] }],
+      });
+    expect(bad(["r"])).toThrow(/does not name a point/);
+    expect(bad(["nope", 1])).toThrow(OpError);
+    expect(sink.records).toHaveLength(0);
+    expect(bad(["c"])).not.toThrow();
+  });
+});

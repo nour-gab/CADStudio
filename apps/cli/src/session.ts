@@ -17,7 +17,7 @@ import {
   replay,
   rotateEntities,
 } from "@cadweb/engine";
-import { OpError } from "@cadweb/ops";
+import { formatOpError, OpError } from "@cadweb/ops";
 
 export const HELP = `shorthand:
   line x1 y1 x2 y2          circle x y r            rect x y width height
@@ -47,10 +47,7 @@ const describe = (e: Entity): string => {
 
 /** "INVALID r: Too small..." — the same code and field path the agent will get. */
 const formatError = (e: unknown): string => {
-  if (e instanceof OpError) {
-    const path = e.details.path?.length ? ` ${e.details.path.join(".")}` : "";
-    return `error: ${e.code}${path}: ${e.reason}`;
-  }
+  if (e instanceof OpError) return `error: ${formatOpError(e)}`;
   return `error: ${e instanceof Error ? e.message : String(e)}`;
 };
 
