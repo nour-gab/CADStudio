@@ -1,5 +1,5 @@
 import type { BBox } from "./bbox";
-import { add, cross, distance, dot, scale, sub, type Vec2 } from "./vec2";
+import { add, cross, dot, scale, sub, type Vec2 } from "./vec2";
 
 /**
  * Tolerances in this file are RELATIVE (dimensionless), never absolute lengths, so the same code
@@ -21,8 +21,18 @@ export const closestPointOnSegment = (p: Vec2, a: Vec2, b: Vec2): Vec2 => {
   return add(a, scale(ab, t));
 };
 
-export const distancePointToSegment = (p: Vec2, a: Vec2, b: Vec2): number =>
-  distance(p, closestPointOnSegment(p, a, b));
+/**
+ * Same arithmetic as distance(p, closestPointOnSegment(p, a, b)), bit for bit, but on plain numbers:
+ * it runs for every segment of every polyline under the cursor, so it must not allocate.
+ */
+export const distancePointToSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
+  const abx = b[0] - a[0];
+  const aby = b[1] - a[1];
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * abx + (p[1] - a[1]) * aby) / lenSq));
+  return Math.hypot(p[0] - (a[0] + abx * t), p[1] - (a[1] + aby * t));
+};
 
 /**
  * Intersection point of two finite segments, or null if they don't cross.

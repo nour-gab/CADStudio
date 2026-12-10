@@ -132,4 +132,18 @@ describe("registry: every kind agrees with its own geometry", () => {
       { numRuns: 1000 },
     );
   });
+
+  it("the near queries equal filtering the full lists, in the same order", () => {
+    fc.assert(
+      fc.property(arbEntity, pt, fc.double({ min: 0, max: 60, noNaN: true }), (e, p, r) => {
+        expect(reg.snapPointsNear(e, p, r)).toEqual(
+          reg.snapPoints(e).filter((s) => Math.hypot(s.point[0] - p[0], s.point[1] - p[1]) <= r),
+        );
+        expect(reg.primitivesNear(e, p, r)).toEqual(
+          reg.primitives(e).filter((q) => distanceToPrimitive(p, q) <= r),
+        );
+      }),
+      { numRuns: 2000 },
+    );
+  });
 });

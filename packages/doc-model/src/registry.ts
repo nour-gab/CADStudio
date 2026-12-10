@@ -3,6 +3,8 @@ import {
   bboxContainsPoint,
   bboxExpand,
   bboxesIntersect,
+  distance,
+  distanceToPrimitive,
   type Primitive,
   type Vec2,
 } from "@cadweb/geometry";
@@ -37,6 +39,13 @@ export interface EntityKind<T extends Entity = Entity> {
    * trim/extend/fillet, work on these, so a new entity type only has to describe its primitives.
    */
   primitives(e: T): Primitive[];
+  /**
+   * Optional fast paths for entities with many vertices (an imported 100k-vertex contour): the same
+   * answer as filtering snapPoints / primitives to those within `r` of `p`, in the same order, but
+   * without building the full lists on every mouse move. Omit them and the registry filters.
+   */
+  snapPointsNear?(e: T, p: Vec2, r: number): SnapPoint[];
+  primitivesNear?(e: T, p: Vec2, r: number): Primitive[];
 }
 
 export interface EntityRegistry {
@@ -49,6 +58,10 @@ export interface EntityRegistry {
   mapPoints(e: Entity, f: (p: Vec2) => Vec2): Partial<Entity>;
   snapPoints(e: Entity): SnapPoint[];
   primitives(e: Entity): Primitive[];
+  /** snapPoints within `r` of `p`, in snapPoints order. */
+  snapPointsNear(e: Entity, p: Vec2, r: number): SnapPoint[];
+  /** primitives within `r` of `p`, in primitives order. */
+  primitivesNear(e: Entity, p: Vec2, r: number): Primitive[];
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: the registry erases per-type generics at its boundary
@@ -65,22 +78,45 @@ export const createRegistry = (kinds: readonly AnyKind[]): EntityRegistry => {
     if (!k) throw new Error(`Unknown entity type: ${type}`);
     return k;
   };
+  // Entities are immutable (a change makes a new object), so bounds can be cached per object.
+  // A 100k-vertex contour costs ~1.4 ms to bound; hit tests ask for its bounds on every mouse move.
+  const boundsCache = new WeakMap<Entity, BBox>();
+  const bounds = (e: Entity): BBox => {
+    let b = boundsCache.get(e);
+    if (!b) {
+      b = get(e.type).bounds(e);
+      boundsCache.set(e, b);
+    }
+    return b;
+  };
   return {
     get: get as EntityRegistry["get"],
-    bounds: (e) => get(e.type).bounds(e),
+    bounds,
     distance: (e, p) => get(e.type).distance(e, p),
     // Both start with an EXACT bounds check, so they can never contradict `bounds` through rounding:
     // the spatial index's broad phase (bounds) and narrow phase (geometry) agree by construction.
     hitTest: (e, p, tol) => {
       const k = get(e.type);
-      return bboxContainsPoint(bboxExpand(k.bounds(e), tol), p) && k.distance(e, p) <= tol;
+      return bboxContainsPoint(bboxExpand(bounds(e), tol), p) && k.distance(e, p) <= tol;
     },
     intersectsBox: (e, box) => {
       const k = get(e.type);
-      return bboxesIntersect(k.bounds(e), box) && k.intersectsBox(e, box);
+      return bboxesIntersect(bounds(e), box) && k.intersectsBox(e, box);
     },
     mapPoints: (e, f) => get(e.type).mapPoints(e, f),
     snapPoints: (e) => get(e.type).snapPoints(e),
     primitives: (e) => get(e.type).primitives(e),
+    snapPointsNear: (e, p, r) => {
+      const k = get(e.type);
+      return k.snapPointsNear
+        ? k.snapPointsNear(e, p, r)
+        : k.snapPoints(e).filter((s: SnapPoint) => distance(s.point, p) <= r);
+    },
+    primitivesNear: (e, p, r) => {
+      const k = get(e.type);
+      return k.primitivesNear
+        ? k.primitivesNear(e, p, r)
+        : k.primitives(e).filter((q: Primitive) => distanceToPrimitive(p, q) <= r);
+    },
   };
 };

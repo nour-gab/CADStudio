@@ -99,3 +99,14 @@ describe("segment: tolerances are relative to scale", () => {
     );
   });
 });
+
+describe("distancePointToSegment (allocation-free)", () => {
+  it("is BIT-IDENTICAL to distance(p, closestPointOnSegment(p, a, b))", () => {
+    fc.assert(
+      fc.property(point, point, point, (p, a, b) => {
+        expect(distancePointToSegment(p, a, b)).toBe(distance(p, closestPointOnSegment(p, a, b)));
+      }),
+      { numRuns: 5000 },
+    );
+  });
+});
