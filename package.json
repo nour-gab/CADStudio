@@ -16,7 +16,8 @@
     "format": "biome check --write .",
     "arch": "depcruise apps packages --config .dependency-cruiser.cjs",
     "cli": "pnpm --filter @cadweb/cli start",
-    "check": "pnpm lint && pnpm arch && pnpm typecheck && pnpm test"
+    "check": "pnpm lint && pnpm arch && pnpm typecheck && pnpm test",
+    "e2e": "pnpm --filter @cadweb/web e2e"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",

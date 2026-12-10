@@ -203,7 +203,7 @@ export function App() {
         <span data-testid="hint">{status.prompt}</span>
         {status.message && <span className="message">{status.message}</span>}
         <span className="spacer" />
-        <span>{status.cursor}</span>
+        <span data-testid="cursor">{status.cursor}</span>
         <span>{status.snap ?? ""}</span>
         <span data-testid="count">{status.count}</span>
       </div>
