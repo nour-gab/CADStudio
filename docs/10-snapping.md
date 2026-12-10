@@ -2,6 +2,109 @@
 
 **Goal:** when the cursor is near an endpoint, a midpoint, a centre, a crossing of two lines, or a grid point, lock onto it exactly. This is the feature that makes CAD _precise_: you never type "10.0003" because you can always click the exact end of the line you drew earlier.
 
+> **In this repo.** The code below is the original tutorial's. The repo keeps its design (strategy-pattern providers, a Snapper that picks a winner, registry-driven, pixel tolerance, deterministic) and changes what matters for students and the agent. The next section shows what changed and why. Code: [`snap/`](../packages/editor/src/snap/), [`primitive.ts`](../packages/geometry/src/primitive.ts).
+
+## How this step was built in the repo
+
+| # | Tutorial | Repo | Why it matters |
+|---|---|---|---|
+| 1 | strict priority: an endpoint beats everything | **nearest wins**; priority only breaks ties at the same point | a short line's midpoint was unreachable (both ends in range always won) |
+| 2 | no circle intersections ("exercise") | **line–circle, circle–circle** via curve primitives | bolt circles, tangents, construction geometry: daily mechanical drafting |
+| 3 | intersections: first 40 ids paired | **exact pruning**: only curves passing within tolerance, nearest first | after Step 9 "first 40" meant the *oldest* 40; a dense spot lost the crossing under the cursor |
+| 4 | same-entity pairs skipped | **only adjacent segments** skipped | a self-crossing polyline snaps at its crossing |
+| 5 | endpoint, midpoint, centre, grid | **+ quadrant** (circle 0°/90°/180°/270°) | one of the most used snaps in mechanical drawing |
+| 6 | result = point + kind | **+ `refs`**: the entities it came from | associative dimensions (M3) attach to them; logs can record *how* a point was drawn |
+| 7 | `segments(e)` in the registry | **`primitives(e)`** (segment, circle; arc in M2) + fast `…Near` queries | one intersection routine per pair of primitives, not per pair of entity types |
+
+### 1 · The ranking rule
+
+```mermaid
+flowchart TD
+  C["candidates from every enabled provider"] --> O{"any OBJECT snap<br/>within tolerance?"}
+  O -->|no| G["grid (fallback), or nothing"]
+  O -->|yes| N["keep the nearest<br/>(and any within 1e-6 × tol of it: the same point found twice)"]
+  N --> P["among those: kind priority<br/>endpoint · intersection · midpoint · centre · quadrant"]
+  P --> X["then lowest x, then lowest y<br/>(never depends on order)"]
+```
+
+```mermaid
+flowchart LR
+  subgraph S["a 1-unit line, tolerance 1, cursor over its middle"]
+    direction LR
+    E1["endpoint 0.5 away"] ~~~ M["midpoint 0.05 away"] ~~~ E2["endpoint 0.5 away"]
+  end
+  S --> T["tutorial: endpoint ❌"]
+  S --> R["repo: midpoint ✅"]
+```
+
+### 2 · Curve primitives: the kernel's first piece (ADR 0004)
+
+```mermaid
+flowchart LR
+  L[line] --> SEG["segment"]
+  PL[polyline] --> SEG
+  CI[circle] --> CIR["circle"]
+  ARC["arc (M2)"]:::later -.-> A2["arc"]:::later
+  SEG & CIR & A2 --> I["intersectPrimitives(p, q)<br/>seg×seg · seg×circle · circle×circle"]
+  I --> SN["intersection snap (now)"]
+  I -.-> TR["trim · extend · fillet (M2)"]:::later
+  classDef later stroke-dasharray: 5 5
+```
+
+A new entity type describes its primitives once. Everything that pairs curves works with it automatically. Tangency uses a **relative** tolerance (`1e-9` of the size), and properties check every intersection at scales from 1e-6 to 1e6.
+
+### 3 · The intersection provider
+
+```mermaid
+flowchart LR
+  A["index.search<br/>(bounds near cursor)"] --> B{"layer visible?"} --> C{"entity passes within tol?<br/>(exact pruning)"} --> D["its primitives within tol"]
+  D --> E["sort: nearest, draw order, position<br/>keep 64"] --> F["pair them, skipping<br/>adjacent segments of one entity"] --> G["intersect in CANONICAL order"] --> H["points within tol<br/>+ refs"]
+```
+
+Why "canonical order": the property test caught the same crossing coming out `1e-17` apart depending on which curve was passed first. Pairs are now always intersected in draw order, so a crossing is bit-identical wherever the cursor is.
+
+### 4 · Big polylines stay interactive
+
+An imported survey contour can have 100,000 vertices. With the cursor on it:
+
+```mermaid
+xychart-beta
+  title "One snap on a 100k-vertex contour (ms; 16.7 ms = one frame)"
+  x-axis ["full lists per provider", "+ near-queries", "+ allocation-free scans", "+ shared per-snap memo, cached bounds"]
+  y-axis "ms" 0 --> 80
+  bar [73, 50, 16.7, 5.8]
+```
+
+| Step | What changed |
+|---|---|
+| near-queries | `registry.snapPointsNear / primitivesNear`: a kind may answer "what's within r of p" without building full lists (property: equal to filtering the full lists, same order) |
+| allocation-free | `distancePointToSegment` on plain numbers, **bit-identical** to the vector version (property, 5,000 runs) |
+| memo + cache | the four point providers share one scan per snap; bounds are cached per entity object (safe: entities are immutable) |
+
+Typical snaps at 100k entities take 0.01 ms (0.08 ms zoomed out). **Known limit:** a single huge polyline is still scanned linearly (≈ 6 ms). A per-segment index belongs to the M2 entity-store decision.
+
+### 5 · Tested against brute force
+
+The snapper must give the **same point, kind and refs** as a search over every visible entity with no index, no pruning and no cap, and with the ranking written out independently. This runs over random sessions with layers, hide/lock, undo and redo: 400 runs in CI, stress-tested at 5,000.
+
+```mermaid
+xychart-beta
+  title "Failing tests per sabotage"
+  x-axis ["strict priority", "cap keeps oldest", "skip own pairs", "locked don't snap", "grid competes", "no canonical order", "no tangency", "half of seg×circle"]
+  y-axis "failing tests" 0 --> 4
+  bar [2, 1, 1, 2, 2, 2, 1, 3]
+```
+
+### API notes for later steps
+
+| The tutorial writes | Use instead |
+|---|---|
+| `registry.segments(e)` (Step 16 exercises) | `registry.primitives(e)` (segments and circles) |
+| `SnapResult` = `{ point, kind, distance }` | also `refs: string[]`. Step 13's scene keeps `{ point, kind }` as written |
+| Step 13 `marker()`: endpoint, midpoint, center, intersection, grid | add `case "quadrant"` (a diamond), or it is drawn as the grid's plus |
+| Step 13 marker test lists five kinds | add `"quadrant"` |
+| Step 16 exercise "perpendicular provider" | the same shape, plus `refs`; check it against the brute-force property here |
+
 ## The ideas
 
 **Strategy pattern.** Each kind of snap is a tiny object with the same shape: `{ kind, priority, candidates(ctx) }`. The `Snapper` does not know what an "endpoint" is. It asks every enabled provider for candidates and picks a winner. Adding "perpendicular" or "tangent" later means adding one provider and listing it, with no edits to the snapper (the **open/closed** principle).
@@ -705,6 +808,8 @@ Restore the line and the tests are green again.
 $ pnpm test && pnpm typecheck && pnpm lint
 $ git add -A && git commit -m "feat(editor): snapping providers and snapper; registry snapPoints and segments"
 ```
+
+**In the repo:** `pnpm check` green, **288 tests**.
 
 **What you have:** precise, deterministic snapping that is extensible by adding one object. **Next:** the tools. A tool turns clicks into commands.
 

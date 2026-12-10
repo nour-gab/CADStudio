@@ -1,5 +1,7 @@
 # Step 16: Part 2 recap, the testing handbook (extended) and what comes next
 
+> **In this repo.** The registry grew `primitives` (not `segments`) and the near-queries in Step 10; see the "How this step was built in the repo" section of each step for what changed.
+
 You now have a working browser CAD editor on top of the headless core, and you never had to change the core's behaviour to get it. This page recaps the shape of the system, adds the new testing techniques to the handbook from Step 7, and sketches Part 3.
 
 ## What you built in Part 2

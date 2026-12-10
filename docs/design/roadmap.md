@@ -74,7 +74,7 @@ flowchart LR
 | Saving | op log in IndexedDB, offline, no account | [0007](../adr/0007-local-first-persistence.md) |
 | Files | DXF import and export | [0008](../adr/0008-file-formats.md) |
 | Evals | one task + checker per new command | [agent-and-rl](agent-and-rl.md) |
-| Entity store | decide bucketed vs persistent map: a commit copies the entities object (≈50 ms at 100k, [Step 5½](../05b-hardening.md#known-limit-the-entity-container-is-copied-per-commit)) | new ADR |
+| Entity store | decide bucketed vs persistent map: a commit copies the entities object (≈50 ms at 100k, [Step 5½](../05b-hardening.md#known-limit-the-entity-container-is-copied-per-commit)); a per-segment index for huge polylines (≈6 ms per snap on a 100k-vertex contour, [Step 10](../10-snapping.md#4--big-polylines-stay-interactive)) | new ADR |
 
 ✅ **Exit:** a first-year drafting exercise drawn from scratch, saved, reopened, and exchanged as DXF.
 

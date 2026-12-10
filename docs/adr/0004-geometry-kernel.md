@@ -1,6 +1,6 @@
 # ADR 0004: Our own 2D geometry kernel
 
-**Status:** accepted · 2026-12-05 · M2–M3 · relative tolerances already applied to segments in [Step 5½](../05b-hardening.md#2--tolerances-relative-to-scale)
+**Status:** accepted · 2026-12-05 · M2–M3 · relative tolerances already applied to segments in [Step 5½](../05b-hardening.md#2--tolerances-relative-to-scale) · curve primitives (segment, circle) and their intersections in [Step 10](../10-snapping.md#2--curve-primitives-the-kernels-first-piece-adr-0004)
 
 ## Context
 
