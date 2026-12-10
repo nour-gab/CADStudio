@@ -52,12 +52,15 @@ export const segmentIntersection = (a1: Vec2, a2: Vec2, b1: Vec2, b2: Vec2): Vec
 };
 
 /**
- * Does segment ab touch the box (edges included)? Liang–Barsky clipping: shrink the parameter
- * range [t0, t1] against each of the four edges; the segment touches the box iff it stays non-empty.
- * Exact for crossing selection, unlike comparing bounding boxes (a diagonal can miss a box its
- * own bounding box overlaps).
+ * The part of segment ab inside the box (edges included), or null when it misses. Liang–Barsky:
+ * shrink the parameter range [t0, t1] against each of the four edges; empty range = no touch.
+ * An end that is inside comes back as the SAME numbers (t = 0 or 1 is not recomputed), so clipped
+ * pieces of a chain still meet exactly (the renderer joins them with `===`).
+ *
+ * The renderer clips in screen space with it, so no coordinate it hands to a float32 rasterizer is
+ * far outside the screen; crossing selection asks it whether a segment touches a box.
  */
-export const segmentIntersectsBox = (a: Vec2, b: Vec2, box: BBox): boolean => {
+export const clipSegmentToBox = (a: Vec2, b: Vec2, box: BBox): [Vec2, Vec2] | null => {
   // Exact pre-check: no touch without bounding-box overlap. Without it, rounding near an endpoint
   // (1 + 1e-17 === 1) let a segment ending at y = 0 "touch" a box starting at y = 1e-17.
   if (
@@ -66,7 +69,7 @@ export const segmentIntersectsBox = (a: Vec2, b: Vec2, box: BBox): boolean => {
     Math.max(a[1], b[1]) < box.minY ||
     Math.min(a[1], b[1]) > box.maxY
   )
-    return false;
+    return null;
   let t0 = 0;
   let t1 = 1;
   const dx = b[0] - a[0];
@@ -84,10 +87,27 @@ export const segmentIntersectsBox = (a: Vec2, b: Vec2, box: BBox): boolean => {
     }
     return true;
   };
-  return (
-    clip(-dx, a[0] - box.minX) &&
-    clip(dx, box.maxX - a[0]) &&
-    clip(-dy, a[1] - box.minY) &&
-    clip(dy, box.maxY - a[1])
-  );
+  if (
+    !(
+      clip(-dx, a[0] - box.minX) &&
+      clip(dx, box.maxX - a[0]) &&
+      clip(-dy, a[1] - box.minY) &&
+      clip(dy, box.maxY - a[1])
+    )
+  )
+    return null;
+  // Clamp: a + t*d can land a hair outside the box through rounding; the box is the contract.
+  const at = (t: number): Vec2 => [
+    Math.min(box.maxX, Math.max(box.minX, a[0] + dx * t)),
+    Math.min(box.maxY, Math.max(box.minY, a[1] + dy * t)),
+  ];
+  return [t0 === 0 ? a : at(t0), t1 === 1 ? b : at(t1)];
 };
+
+/**
+ * Does segment ab touch the box (edges included)? Exact for crossing selection, unlike comparing
+ * bounding boxes (a diagonal can miss a box its own bounding box overlaps). The same clipping the
+ * renderer draws with, so what you can select and what you see agree.
+ */
+export const segmentIntersectsBox = (a: Vec2, b: Vec2, box: BBox): boolean =>
+  clipSegmentToBox(a, b, box) !== null;

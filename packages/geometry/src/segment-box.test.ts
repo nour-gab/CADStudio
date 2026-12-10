@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { type BBox, bboxContainsPoint } from "./bbox";
-import { segmentIntersectsBox } from "./segment";
-import { lerp, type Vec2 } from "./vec2";
+import { clipSegmentToBox, distancePointToSegment, segmentIntersectsBox } from "./segment";
+import { distance, lerp, type Vec2 } from "./vec2";
 
 const box: BBox = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
 
@@ -69,6 +69,62 @@ describe("segmentIntersectsBox: properties", () => {
         };
         const samples = Array.from({ length: 1001 }, (_, i) => lerp(a, b, i / 1000));
         expect(samples.some((s) => bboxContainsPoint(grown, s))).toBe(true);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+});
+
+describe("clipSegmentToBox", () => {
+  it("returns the visible piece, and ends that are inside as the same numbers", () => {
+    expect(clipSegmentToBox([-5, 5], [15, 5], box)).toEqual([
+      [0, 5],
+      [10, 5],
+    ]);
+    const a: Vec2 = [1, 1];
+    const b: Vec2 = [9, 9];
+    const [p, q] = clipSegmentToBox(a, b, box) ?? [];
+    expect(p).toBe(a); // identity, not just equality: chains of clipped pieces join with ===
+    expect(q).toBe(b);
+    expect(clipSegmentToBox([8, 15], [15, 8], box)).toBeNull();
+  });
+
+  it("a 50 m wall seen at 1000 px/mm keeps only screen-sized coordinates", () => {
+    const screen = { minX: -4, minY: -4, maxX: 1604, maxY: 1004 };
+    const piece = clipSegmentToBox([-24_999_627.9, 500], [25_000_372.1, 500], screen);
+    expect(piece).toEqual([
+      [-4, 500],
+      [1604, 500],
+    ]);
+  });
+
+  it("decides exactly like segmentIntersectsBox, stays inside the box and on the segment", () => {
+    fc.assert(
+      fc.property(pt, pt, arbBox, (a, b, bx) => {
+        const piece = clipSegmentToBox(a, b, bx);
+        expect(piece !== null).toBe(segmentIntersectsBox(a, b, bx));
+        if (!piece) return;
+        const scale = 1 + Math.max(...[...a, ...b].map(Math.abs));
+        for (const p of piece) {
+          expect(bboxContainsPoint(bx, p)).toBe(true);
+          expect(distancePointToSegment(p, a, b)).toBeLessThan(1e-9 * scale);
+        }
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it("keeps every point of the segment that is inside the box (nothing visible is cut off)", () => {
+    fc.assert(
+      fc.property(pt, pt, arbBox, fc.double({ min: 0, max: 1, noNaN: true }), (a, b, bx, t) => {
+        const s = lerp(a, b, t);
+        fc.pre(bboxContainsPoint(bx, s));
+        const piece = clipSegmentToBox(a, b, bx);
+        expect(piece).not.toBeNull();
+        const [p, q] = piece as [Vec2, Vec2];
+        const scale = 1 + Math.max(...[...a, ...b].map(Math.abs));
+        expect(distancePointToSegment(s, p, q)).toBeLessThan(1e-9 * scale);
+        expect(distance(p, q)).toBeLessThanOrEqual(distance(a, b) * (1 + 1e-12));
       }),
       { numRuns: 2000 },
     );
