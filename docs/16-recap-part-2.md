@@ -1,6 +1,6 @@
 # Step 16: Part 2 recap, the testing handbook (extended) and what comes next
 
-> **In this repo.** The registry grew `primitives` (not `segments`) and the near-queries in Step 10; see the "How this step was built in the repo" section of each step for what changed.
+> **In this repo.** The registry grew `primitives` (not `segments`) and the near-queries in Step 10; see the "How this step was built in the repo" section of each step for what changed. The browser test is `apps/web/e2e/app.e2e.ts`, run by `pnpm e2e` (Chrome or Firefox), not part of `pnpm test` ([Step 15](15-browser-test.md#how-this-step-was-built-in-the-repo)).
 
 You now have a working browser CAD editor on top of the headless core, and you never had to change the core's behaviour to get it. This page recaps the shape of the system, adds the new testing techniques to the handbook from Step 7, and sketches Part 3.
 

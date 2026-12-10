@@ -38,7 +38,7 @@ Part 2, the browser editor:
 - [x] [Step 12: editor facade](12-editor-facade.md)
 - [x] [Step 13: scene and renderer](13-scene-and-renderer.md)
 - [x] [Step 14: web app](14-web-app.md)
-- [ ] [Step 15: browser test](15-browser-test.md)
+- [x] [Step 15: browser test](15-browser-test.md)
 - [ ] [Step 16: recap](16-recap-part-2.md)
 
 ## M2 and later

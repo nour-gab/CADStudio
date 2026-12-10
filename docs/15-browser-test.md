@@ -4,6 +4,84 @@
 
 > **In this repo (after [Step 14](14-web-app.md#api-notes-for-later-steps)).** The entity count is singular for one: expect `"1 entity"`, not `"1 entities"`. `data-testid="hint"` holds the tool's prompt. This machine has Firefox but no Chrome: puppeteer can drive Firefox too, which is decided when this step is built.
 
+> **In this repo: the plan.** The idea stays: one tiny end-to-end test of the most important path, through a real browser, asserting on what the user sees. Five things change. **(1)** Chrome **or** Firefox, found automatically: CI's Ubuntu image has Chrome, this machine has Firefox 157 (a spike drove it with `puppeteer-core` in 2.5 s), so the app is proven in two engines. A missing browser skips locally but **fails in CI**, where a silent skip would look like a pass. **(2)** Test **what ships**: build and serve the production bundle in-process with Vite's API on a free port, instead of spawning a dev server on a fixed port and polling it. **(3)** Wait for what the user sees (`waitForFunction`) instead of reading right after a click. **(4)** Cover the wiring Node tests can't reach: the canvas size (`ResizeObserver`), typing `L` over the drawing (window keys), the native wheel listener, `console.error`. **(5)** A separate `pnpm e2e` keeps `pnpm check` fast and hermetic; CI runs both.
+
+```mermaid
+flowchart LR
+  T["e2e test (Node)"] --> B["vite build → temp dir<br/>(what ships)"] --> P["vite preview<br/>port 0 (free)"]
+  T --> F{"browser?"}
+  F -->|"BROWSER_PATH, or found:<br/>Chrome / Chromium / Firefox"| L["puppeteer-core launch"]
+  F -->|"none, locally"| SK["skip, with the reason"]
+  F -->|"none, in CI"| FAIL["fail"]
+  L --> PG["page: draw, zoom, undo<br/>wait for visible state<br/>no page or console errors"]
+```
+
+## How this step was built in the repo
+
+Code: [`e2e/app.e2e.ts`](../apps/web/e2e/app.e2e.ts), [`e2e/browser.ts`](../apps/web/e2e/browser.ts) (with unit tests), [`vitest.e2e.config.ts`](../apps/web/vitest.e2e.config.ts), the `e2e` step in [`ci.yml`](../.github/workflows/ci.yml).
+
+| # | Tutorial | Repo | Why it matters |
+|---|---|---|---|
+| 1 | Chrome via `CHROME_PATH`, otherwise skipped | `BROWSER_PATH` (Chrome **or** Firefox), `CHROME_PATH`, or the first browser found; **skipped locally, a failure in CI** | runs on this machine (Firefox 157) and in CI (Chrome): two engines; a CI skip can't pass for green |
+| 2 | spawns the Vite **dev** server on fixed port 4173, polls it, `stdio: "ignore"` | `vite build` to a temp dir + `vite preview` **in-process on port 0** | tests what ships; no polling loop, no port collisions, no hidden server output |
+| 3 | reads the count right after each click | `waitForFunction` on the visible text; **5 s** page timeout | no timing races; a broken app fails in seconds instead of puppeteer's 30 |
+| 4 | draw a line, undo with the command bar | the **core path**: type `L` **over the drawing**, two clicks (the first at the canvas centre must be world `0.00, 0.00`), **Select** button, click the line, **Delete**, **Ctrl+Z**; and a second test: the **wheel** zooms the drawing, the page does not scroll | covers the wiring no Node test reaches: `ResizeObserver`, window keys, toolbar, pointer up, the native wheel listener |
+| 5 | `pageerror` only | `pageerror` **and** `console.error` | React warnings and failed loads are errors too |
+| 6 | inside `pnpm test` (`*.test.ts`) | `pnpm e2e` (`*.e2e.ts`, own config); CI runs `pnpm check` and `pnpm e2e` | `pnpm check` stays fast and hermetic (no browser, no network port) |
+
+### 1 · The core path, as a user would do it
+
+```mermaid
+sequenceDiagram
+  participant T as test (puppeteer)
+  participant B as browser
+  participant A as App + Controller + Editor
+  T->>B: type "L", Enter (focus on the page, not the bar)
+  B->>A: window keydown → command bar → submit("L")
+  T->>B: click canvas centre
+  A-->>T: cursor shows 0.00, 0.00 (camera sized by ResizeObserver)
+  T->>B: click 120 px right, 60 px up
+  A-->>T: count "1 entity", one white path
+  T->>B: click "Select", click the line's middle
+  A-->>T: the path turns blue (selected on pointer up)
+  T->>B: Delete
+  A-->>T: "0 entities"
+  T->>B: Ctrl+Z
+  A-->>T: "1 entity", and no page or console errors
+```
+
+### 2 · Break it on purpose
+
+Each sabotage breaks one piece of wiring that every Node test still passes with. The first run missed one: **pointer up not forwarded**. The line tool commits on press, so drawing still worked, but clicking to select needs the release. That is why the test now selects and deletes.
+
+```mermaid
+xychart-beta
+  title "Browser-only sabotages caught (9 in total)"
+  x-axis ["first run", "after the select/delete path"]
+  y-axis "caught" 0 --> 9
+  bar [7, 9]
+```
+
+| Sabotage in `App.tsx` | Caught by |
+|---|---|
+| scene not rendered (the tutorial's) | both tests |
+| camera never sized to the canvas | the core path (cursor not at `0.00, 0.00`) |
+| typing over the drawing does nothing | the core path |
+| global shortcuts not wired | the core path (Delete, Ctrl+Z) |
+| pointer up not forwarded | the core path (nothing gets selected) |
+| toolbar buttons not wired | the core path |
+| wheel listener not attached | the wheel test |
+| a `console.error` at startup | both tests |
+| an exception in a pointer handler | the core path |
+
+Timing and stability: about **5.4 s** for build, serve, browser and both tests; **10 runs in a row, all green** in Firefox. The Chrome path is what CI runs; it is not exercised on this machine, which has no Chrome.
+
+### API notes for later steps
+
+- `pnpm e2e` runs the browser tests; set `BROWSER_PATH` to pick a browser. `CI=true` without a browser is an error, not a skip.
+- New end-to-end tests are `apps/web/e2e/*.e2e.ts`. Keep them few: one per user-visible path that Node tests cannot reach.
+- `data-testid`s: `canvas`, `hint` (the prompt), `count`, `cursor`.
+
 ## The ideas
 
 **What unit tests cannot see.** Your 289 Node tests prove the logic. They cannot prove that the pieces are _connected_ in a browser: that the right DOM event reaches the controller, that the React component re-renders, that the SVG shows up, that nothing throws at load. A bug like "I forgot to render the scene" leaves every unit test green. One **smoke test** covers that gap.
