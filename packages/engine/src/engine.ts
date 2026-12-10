@@ -138,6 +138,10 @@ export class Engine {
   get hash(): string {
     return combineHash(this.#meta, this.#sum);
   }
+  /** The entity registry the engine builds commands with. Read models (index, snapper) must use the same. */
+  get registry(): EntityRegistry {
+    return this.#registry;
+  }
   get canUndo(): boolean {
     return this.#undoStack.length > 0;
   }

@@ -80,9 +80,17 @@ export class Selection {
     this.#assign([]);
   }
 
-  /** Forget ids that no longer exist (an entity was deleted, or its creation was undone). */
+  /**
+   * Forget ids that no longer exist (deleted, creation undone) or can no longer be seen (layer
+   * hidden): a "delete selection" must never remove something the user cannot see.
+   */
   prune(doc: Drawing): void {
-    this.#assign(this.#ids.filter((id) => doc.entities[id]));
+    this.#assign(
+      this.#ids.filter((id) => {
+        const e = doc.entities[id];
+        return e !== undefined && doc.layers[e.layerId]?.visible !== false;
+      }),
+    );
   }
 
   #assign(next: readonly string[]): void {

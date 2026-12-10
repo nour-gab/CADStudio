@@ -1,6 +1,7 @@
 import type { Entity } from "@cadweb/doc-model";
 import { type Command, moveEntities } from "@cadweb/engine";
 import { anchoredTranslation, type BBox, bboxUnion, type Vec2 } from "@cadweb/geometry";
+import { editableIds } from "../editable";
 import { commandOrNull, ghostId, previewOf, runnable } from "./command-preview";
 import { NO_PREVIEW, type Tool, type ToolContext } from "./types";
 
@@ -22,16 +23,7 @@ const IDLE: MoveState = { phase: "idle" };
  */
 export const MAX_PREVIEW_ENTITIES = 2000;
 
-/**
- * The ids a move may touch: those that still exist and are not on a locked layer. Locks are an
- * interaction rule, as in AutoCAD (the engine and scripts may still edit locked entities), so the
- * tool enforces them, not the engine.
- */
-const movable = (ids: readonly string[], ctx: ToolContext): string[] =>
-  ids.filter((id) => {
-    const e = ctx.doc.entities[id];
-    return e !== undefined && ctx.doc.layers[e.layerId]?.locked !== true;
-  });
+const movable = (ids: readonly string[], ctx: ToolContext): string[] => editableIds(ids, ctx.doc);
 
 /** What a click at `to` would commit: the captured entities, base point landing exactly on `to`. */
 const commandAt = (state: MoveState, to: Vec2, ctx: ToolContext): Command | null => {

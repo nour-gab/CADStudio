@@ -1,4 +1,4 @@
-import { createLine, deleteEntities } from "@cadweb/engine";
+import { createLayer, createLine, deleteEntities, updateLayer } from "@cadweb/engine";
 import { createTestEngine } from "@cadweb/engine/testkit";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -85,6 +85,24 @@ describe("Selection", () => {
     sel.prune(engine.doc);
     expect(sel.ids).toEqual([keep]);
     expect(sel.has(gone)).toBe(false);
+  });
+
+  it("prune also forgets entities whose layer was hidden (never delete what you cannot see)", () => {
+    const engine = createTestEngine();
+    const layer = engine.execute(createLayer({ name: "walls" })).ops[0]?.op as {
+      layer: { id: string };
+    };
+    engine.execute(createLine({ a: [0, 0], b: [1, 0] }));
+    engine.execute(createLine({ a: [0, 1], b: [1, 1], layerId: layer.layer.id }));
+    const [shown, onWalls] = Object.keys(engine.doc.entities).sort() as [string, string];
+    const sel = new Selection();
+    sel.set([shown, onWalls]);
+    engine.execute(updateLayer({ id: layer.layer.id, set: { locked: true } }));
+    sel.prune(engine.doc);
+    expect(sel.ids).toEqual([shown, onWalls]); // locked is still visible: kept
+    engine.execute(updateLayer({ id: layer.layer.id, set: { visible: false } }));
+    sel.prune(engine.doc);
+    expect(sel.ids).toEqual([shown]);
   });
 
   it("select-all on 100k entities stays fast (membership is a Set, not a scan)", () => {
