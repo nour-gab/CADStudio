@@ -4,7 +4,159 @@
 
 > **Roadmap note (M2).** From M2 on, tools collect the arguments of a command declared in the command registry instead of building engine commands themselves ([ADR 0005](adr/0005-command-registry.md)). The state-machine design here stays the same.
 
-> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. `createRectangle` now rejects a zero width or height: ignore a zero-size drag in the tool.
+> **In this repo.** The code below is the original tutorial's, written for the original engine API. The repo keeps its design: a tool is a pure `reduce(state, input, ctx)`, requests instead of side effects, a `phase` in every state, the `twoClickTool` factory, and hints derived from state. It changes what matters for exact drawings, the agent and big drawings. The next section shows what changed and why. Code: [`tools/`](../packages/editor/src/tools/), [`commands.ts`](../packages/engine/src/commands.ts), [ADR 0012](adr/0012-commands-carry-picked-points.md).
+
+## How this step was built in the repo
+
+| # | Tutorial | Repo | Why it matters |
+|---|---|---|---|
+| 1 | rectangle sends `origin + width/height`; move sends `delta` | **the picked points**: `rectangle {a, b}`, `move {from, to}` ([ADR 0012](adr/0012-commands-carry-picked-points.md)) | 34% of snapped corners missed the picked point by one rounding step: hairline gaps for hatch, joins and eval checkers |
+| 2 | ghosts drawn by separate ghost code | **preview = dry run of the very command a click would commit** | the ghost cannot disagree with the result; every M2 command (trim, fillet, offset) gets a preview for free |
+| 3 | degenerate = closer than an absolute `1e-9` | **the command's own schema decides**, plus a dry run for overflow | one source of truth; no unit-dependent constant; never emits a command the engine rejects (found: a move to 1e308 overflowed to `Infinity`) |
+| 4 | everything on layer 0 | **current layer** in `ToolContext.layerId` | students draw walls, axes and dimensions on their own layers |
+| 5 | move reads the selection at the second click | **captures the entities at the base click**; skips locked layers; ends quietly if they were deleted | the commit is what the preview showed, whatever an agent, a script or an undo did meanwhile |
+| 6 | select: click or box by which `move` events arrived | **by where the pointer is released**; a press mid-gesture restarts | touch screens and the agent send `down`, `up` with nothing between; a release lost outside the window no longer kills the next click |
+| 7 | polyline: Enter, C, Esc | **+ Backspace** takes a vertex back; **a click on the start closes** (no duplicate closing vertex) | the two things students do most when a polyline goes wrong |
+| 8 | move preview of any size | **first 2,000 entities + an outline** of the whole selection | select-all on 100k entities: 87 ms → 2 ms per mouse move |
+| 9 | examples check command *names* | examples check **arguments**; properties check the **contract** of every tool against the real engine | a rectangle tool with wrong corners passed every tutorial test |
+
+### 1 · What you snap is what you get
+
+```mermaid
+flowchart LR
+  subgraph T["tutorial"]
+    direction TB
+    T1["snap opposite corner<br/>(7.684, 0)"] --> T2["width = 7.684 − 0.403"] --> T3["corner = 0.403 + width<br/>= 7.684000000000001 ❌"]
+  end
+  subgraph R["repo"]
+    direction TB
+    R1["snap opposite corner<br/>(7.684, 0)"] --> R2["rectangle { a, b }<br/>b is the click"] --> R3["corner = b<br/>= 7.684 ✅"]
+  end
+```
+
+```mermaid
+xychart-beta
+  title "Snapped points that miss the picked point (0.001 grid, |x| ≤ 1000)"
+  x-axis ["rectangle corner (tutorial)", "move base (tutorial)", "rectangle corner (repo)", "move base (repo)"]
+  y-axis "% of gestures" 0 --> 40
+  bar [34.5, 34.8, 0, 0]
+```
+
+The engine's `move` and `copy` use `anchoredTranslation(from, to)`: a coordinate equal to the base point's lands **exactly** on the destination's, every other one moves by `to − from`. With `from = [0, 0]` it is bit-identical to the old `delta`, so displacements behave as before. Nudging the offset inside the tool cannot work: no float offset exists for about one pair in five.
+
+### 2 · Previews are dry runs
+
+```mermaid
+flowchart LR
+  C["cursor"] --> Q["what would a click here commit?<br/>commandAt(state, cursor)"]
+  K["click"] --> Q
+  Q --> D["dryRun: command.build(doc)<br/>with ghost ids → entities<br/>null if rejected or not finite"]
+  D -->|mouse move| G["ghosts<br/>(drawn dashed)"]
+  D -->|click, if not null| E["engine.execute(command)"]
+```
+
+One function answers both questions, so the preview and the commit cannot drift apart. The dry run reads the ops directly (create; patch = shallow merge) instead of calling `applyOps`, which copies the entity container per op. The contract property checks every ghost against what the engine really commits.
+
+### 3 · The tools
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Select" as S {
+    [*] --> idle
+    idle --> pressed: down (pick under cursor)
+    pressed --> dragging: move beyond tolerance
+    pressed --> idle: up near press → click select
+    pressed --> idle: up far from press → box select
+    dragging --> idle: up → window (→) / crossing (←)
+    pressed --> pressed: down (lost release: restart)
+    dragging --> pressed: down (restart)
+  }
+```
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Polyline" as P {
+    [*] --> idle
+    idle --> drawing: click (first vertex)
+    drawing --> drawing: click (add) · Backspace (take back)
+    drawing --> idle: Enter (≥2, open) · C (≥3, closed)
+    drawing --> idle: click on the start (≥3) → closed
+    drawing --> idle: Esc · Backspace on the last vertex
+  }
+```
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Move" as M {
+    [*] --> idle
+    idle --> based: click, with movable entities selected (captures ids + bounds)
+    based --> idle: click → move { ids, from: base, to: click }
+    based --> based: click on the base, or where the dry run fails
+    based --> idle: Esc · everything captured was deleted
+  }
+```
+
+Line, circle and rectangle are the tutorial's `twoClickTool` (idle → armed → idle). Each prompt is one command argument, so a human's two clicks log exactly the command an agent would call with those points (property-tested).
+
+### 4 · The contract, tested for every tool
+
+```mermaid
+flowchart TB
+  G["random drawing (shared testkit sessions:<br/>layers, hide/lock, undo)"] --> P["random gestures for a random tool:<br/>grid points, entity vertices, survey coords, ±1e308,<br/>Enter · C · Backspace · Esc, click the start"]
+  P --> R["reduce with frozen state and input"]
+  R --> A1["never throws, never mutates"]
+  R --> A2["every command runs on the real engine"]
+  R --> A3["ghosts at the click point = what the engine committed"]
+  R --> A4["hints non-empty, ghosts are valid entities on existing layers"]
+  R --> A5["Escape → initial(), from any state"]
+  R --> A6["same inputs → same states, commands, selections"]
+```
+
+The first version of the generator committed only **4 polylines in 3,000 runs**: random keys rarely follow enough clicks. Whole gestures ("click 1–5 points, then a key or a click on the start") raised that to about 460, including about 90 closed by a click, each checked against its preview. 300 runs in CI, stress-tested at 3,000. The stress run is what found the move that overflowed to `Infinity`.
+
+### 5 · Big selections
+
+```mermaid
+xychart-beta
+  title "Move preview per mouse move, 100k entities selected (ms; 16.7 = one frame)"
+  x-axis ["full dry run", "2,000 + outline"]
+  y-axis "ms" 0 --> 90
+  bar [87, 2]
+```
+
+| Moment | Cost at 100k selected | Notes |
+|---|---|---|
+| base click | 23 ms | captures ids and the selection's bounds once |
+| each mouse move | 2 ms | first 2,000 entities + outline (`MAX_PREVIEW_ENTITIES`) |
+| destination click | 100 ms | full dry run: validity stays exact. The engine's commit then dominates ([known limit](05b-hardening.md#known-limit-the-entity-container-is-copied-per-commit)) |
+
+### 6 · Break it on purpose
+
+Each improvement was broken on purpose. All 16 sabotages are caught:
+
+```mermaid
+xychart-beta
+  title "Failing tests per sabotage"
+  x-axis ["anchor dropped", "rect from width", "preview uses delta", "selection at 2nd click", "locks ignored", "no dry run", "no finiteness", "factory throws", "release = click", "press ignored", "no close on start", "no Backspace", "degenerate → idle", "no Escape", "wobble = drag", "layer ignored"]
+  y-axis "failing tests" 0 --> 6
+  bar [5, 1, 1, 1, 1, 2, 2, 4, 2, 1, 2, 1, 2, 3, 1, 3]
+```
+
+"No dry run" first survived: random runs reach an overflowing move only rarely (it took 3,000 runs to find it). The example "ignores a destination whose move would overflow" now pins it.
+
+### API notes for later steps
+
+| The tutorial writes | Use instead |
+|---|---|
+| `createRectangle({ origin, width, height })` (Step 13 tests) | `createRectangle({ a, b })`, opposite corners |
+| `moveEntities({ ids, delta })` (Step 13 tests) | `moveEntities({ ids, from: [0, 0], to: delta })` |
+| Step 12 `#context()`: `hit: (p) => this.index.hit(doc, p, tolerance)` | `pick: (p) => this.index.pick(doc, p, tolerance)`, and `layerId: DEFAULT_LAYER_ID` (a current-layer setting comes with the layer panel) |
+| Step 12 `#dispatch` resets the tool when a command fails | keep it: tools never emit a failing command (property-tested), but the engine stays the judge |
+| `Preview.ghosts` ids `"ghost"`, `ghost-<id>` | `ghost:<id>` for a changed entity, `ghost:new-<n>` for a created one, `ghost:outline` for a big selection's outline |
+| Step 12 tests: `commands` checked by name | also check `args`: the points are the clicks, unchanged |
 
 ## The ideas
 

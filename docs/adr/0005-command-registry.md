@@ -26,3 +26,4 @@ Argument types: point, distance, angle, selection, keyword option, text, each wi
 - The agent can do exactly what a human can, never more, never behind.
 - A new command = one spec + one engine command + tests + one eval task.
 - The tutorial's aliases (Step 12) become the first entries.
+- Step 11 already follows "the tool collects the args": each prompt is one argument, the clicks go in unchanged ([ADR 0012](0012-commands-carry-picked-points.md)), and a tool's preview is a dry run of the command, so registry commands get previews without ghost code.

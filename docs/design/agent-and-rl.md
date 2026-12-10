@@ -20,6 +20,8 @@ flowchart LR
 - **Actions** are generated from the command registry ([ADR 0005](../adr/0005-command-registry.md)): same validation and errors as a human.
 - **Observations** are a structured text view of the drawing plus an optional image. Large drawings are summarised and queried, not dumped. Spatial queries return ids in draw order ([ADR 0011](../adr/0011-draw-order.md)), so the same drawing always gives the same observation.
 - **Every action** is logged and undoable like a human one.
+- **Human sessions are agent-shaped data.** A tool's clicks go into the command unchanged ([ADR 0012](../adr/0012-commands-carry-picked-points.md)), so a student's rectangle logs exactly the `rectangle.create {a, b}` an agent would call: human logs become SFT trajectories without translation. Commands take the points to line up (`move {from, to}`), so the agent never does the addition LLMs get wrong.
+- **Dry runs**: the same function that previews a tool gesture ([Step 11](../11-tools.md#2--previews-are-dry-runs)) can show the agent what a command *would* change before it commits.
 
 ## How the agent gets better
 

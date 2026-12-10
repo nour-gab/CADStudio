@@ -2,7 +2,7 @@
 
 **Goal:** one object, `Editor`, that the UI talks to. It owns the document engine, the selection, the spatial index, the snapper and the active tool; it adds the AutoCAD-style command bar ("type `L`, Enter, `0,0`, Enter, `@10<45`, Enter"); and we prove it survives **random user chaos** with a fuzz test.
 
-> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The `Editor`'s default `new Engine()` must become `new Engine({ ids: uuidV7Ids(), clock: systemClock })`. Spatial index: `hit` is now `pick` (nearest, then topmost), see [Step 9 API notes](09-spatial-index-and-selection.md#api-notes-for-later-steps).
+> **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. The `Editor`'s default `new Engine()` must become `new Engine({ ids: uuidV7Ids(), clock: systemClock })`. Spatial index: `hit` is now `pick` (nearest, then topmost), see [Step 9 API notes](09-spatial-index-and-selection.md#api-notes-for-later-steps). Tools: `ToolContext` has `pick` instead of `hit` and a `layerId` (pass `DEFAULT_LAYER_ID` for now); commands carry the clicked points (`rectangle {a, b}`, `move {from, to}`), see [Step 11 API notes](11-tools.md#api-notes-for-later-steps).
 
 ## The ideas
 
