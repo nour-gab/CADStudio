@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   add,
+  anchoredTranslation,
   distance,
   length,
   lerp,
@@ -91,6 +92,56 @@ describe("vec2: properties (must hold for ANY input)", () => {
       fc.property(point, point, point, (p, a, b) => {
         fc.pre(distance(a, b) > 1e-3); // skip degenerate "lines"
         expect(nearlyEqual(mirror(mirror(p, a, b), a, b), p, 1e-5)).toBe(true);
+      }),
+    );
+  });
+});
+
+describe("anchoredTranslation: the anchor lands exactly", () => {
+  // Grid points across scales, like real drawings: mm parts, metre plans, survey coordinates.
+  const gridNum = fc.oneof(
+    fc.integer({ min: -1_000_000, max: 1_000_000 }).map((n) => n / 1000),
+    fc.integer({ min: -1_000_000, max: 1_000_000 }).map((n) => 4.2e9 + n / 1000),
+    fc.integer({ min: -1_000_000, max: 1_000_000 }).map((n) => n * 1e-9),
+  );
+  const gridPoint = fc.tuple(gridNum, gridNum);
+
+  it("the naive p + (to - from) misses `to` for many pairs (why this function exists)", () => {
+    expect(add([0.403, 0], sub([7.684, 0], [0.403, 0]))[0]).toBe(7.684000000000001);
+    expect(anchoredTranslation([0.403, 0], [7.684, 0])([0.403, 0])).toEqual([7.684, 0]);
+  });
+
+  it("from lands exactly on to, at every scale", () => {
+    fc.assert(
+      fc.property(gridPoint, gridPoint, (from, to) => {
+        expect(anchoredTranslation(from, to)(from)).toEqual(to);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it("a point sharing one coordinate with the anchor lands exactly on that line", () => {
+    fc.assert(
+      fc.property(gridPoint, gridPoint, gridNum, (from, to, y) => {
+        // e.g. the other end of a vertical edge through the base point stays on the target's x
+        expect(anchoredTranslation(from, to)([from[0], y])[0]).toBe(to[0]);
+      }),
+    );
+  });
+
+  it("every other point moves by to - from, as a plain translation", () => {
+    fc.assert(
+      fc.property(gridPoint, gridPoint, gridPoint, (from, to, p) => {
+        fc.pre(p[0] !== from[0] && p[1] !== from[1]);
+        expect(anchoredTranslation(from, to)(p)).toEqual(add(p, sub(to, from)));
+      }),
+    );
+  });
+
+  it("with from = [0, 0] it is exactly a displacement by `to`", () => {
+    fc.assert(
+      fc.property(point, point, (to, p) => {
+        expect(anchoredTranslation([0, 0], to)(p)).toEqual(add(p, to));
       }),
     );
   });

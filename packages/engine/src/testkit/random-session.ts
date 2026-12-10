@@ -29,8 +29,8 @@ import { createTestEngine } from "./test-engine";
 export type Action =
   | { k: "line"; a: [number, number]; b: [number, number] }
   | { k: "circle"; c: [number, number]; r: number }
-  | { k: "rect"; o: [number, number]; w: number; h: number }
-  | { k: "move"; pick: number; dx: number; dy: number }
+  | { k: "rect"; a: [number, number]; b: [number, number] }
+  | { k: "move"; pick: number; from: [number, number]; to: [number, number] }
   | { k: "rotate"; pick: number; angle: number }
   | { k: "delete"; pick: number }
   | { k: "stretch"; a: [number, number]; b: [number, number]; b2: [number, number] }
@@ -57,11 +57,15 @@ export const arbAction: fc.Arbitrary<Action> = fc.oneof(
   }),
   fc.record({
     k: fc.constant("rect" as const),
-    o: arbVec2 as fc.Arbitrary<[number, number]>,
-    w: pos,
-    h: pos,
+    a: arbVec2 as fc.Arbitrary<[number, number]>,
+    b: arbVec2 as fc.Arbitrary<[number, number]>,
   }),
-  fc.record({ k: fc.constant("move" as const), pick: fc.nat(), dx: small, dy: small }),
+  fc.record({
+    k: fc.constant("move" as const),
+    pick: fc.nat(),
+    from: fc.tuple(small, small),
+    to: fc.tuple(small, small),
+  }),
   fc.record({
     k: fc.constant("rotate" as const),
     pick: fc.nat(),
@@ -107,6 +111,20 @@ const createThenStretch = (
 
 /** Perform one random action against the engine (skipping ones that don't apply yet). */
 export const runAction = (engine: Engine, a: Action): void => {
+  const before = engine.doc;
+  try {
+    const cmd = commandFor(engine, a);
+    if (cmd) engine.execute(cmd);
+  } catch (e) {
+    // Some random commands are SUPPOSED to fail (duplicate layer name, layer in use, layer 0, a
+    // zero-length line). A failure must be a typed OpError and must change nothing.
+    if (!(e instanceof OpError)) throw e;
+    if (engine.doc !== before) throw new Error("a failed command changed the drawing");
+  }
+};
+
+/** The command for one random action (null when it doesn't apply yet; undo/redo run directly). */
+const commandFor = (engine: Engine, a: Action): Command | null => {
   const ids = Object.keys(engine.doc.entities).sort();
   const pick = (n: number) => ids[n % ids.length] as string;
   let cmd: Command | null = null;
@@ -118,10 +136,10 @@ export const runAction = (engine: Engine, a: Action): void => {
       cmd = createCircle({ c: a.c, r: a.r });
       break;
     case "rect":
-      cmd = createRectangle({ origin: a.o, width: a.w, height: a.h });
+      cmd = createRectangle({ a: a.a, b: a.b });
       break;
     case "move":
-      if (ids.length) cmd = moveEntities({ ids: [pick(a.pick)], delta: [a.dx, a.dy] });
+      if (ids.length) cmd = moveEntities({ ids: [pick(a.pick)], from: a.from, to: a.to });
       break;
     case "rotate":
       if (ids.length) cmd = rotateEntities({ ids: [pick(a.pick)], angle: a.angle, about: [0, 0] });
@@ -159,21 +177,12 @@ export const runAction = (engine: Engine, a: Action): void => {
     }
     case "undo":
       engine.undo();
-      return;
+      return null;
     case "redo":
       engine.redo();
-      return;
+      return null;
   }
-  if (!cmd) return;
-  const before = engine.doc;
-  try {
-    engine.execute(cmd);
-  } catch (e) {
-    // Some random commands are SUPPOSED to fail (duplicate layer name, layer in use, layer 0).
-    // A failure must be a typed OpError and must change nothing.
-    if (!(e instanceof OpError)) throw e;
-    if (engine.doc !== before) throw new Error("a failed command changed the drawing");
-  }
+  return cmd;
 };
 
 export const freshEngine = () => {

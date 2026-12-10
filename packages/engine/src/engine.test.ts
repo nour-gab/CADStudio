@@ -1,6 +1,13 @@
-import { createDrawing, DEFAULT_LAYER_ID, hashDrawing, type Line } from "@cadweb/doc-model";
+import {
+  createDrawing,
+  DEFAULT_LAYER_ID,
+  hashDrawing,
+  type Line,
+  type Polyline,
+} from "@cadweb/doc-model";
 import { nearlyEqual } from "@cadweb/geometry";
 import { OpError, TransactionRecordSchema } from "@cadweb/ops";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { fixedClock, memorySink, sequentialIds } from "./adapters";
 import {
@@ -12,6 +19,7 @@ import {
   deleteEntities,
   mirrorEntities,
   moveEntities,
+  parseCommand,
   rotateEntities,
 } from "./commands";
 import { Engine } from "./engine";
@@ -46,7 +54,9 @@ describe("execute", () => {
   it("a failing command changes nothing and logs nothing", () => {
     const { engine, sink } = setup();
     const before = engine.doc;
-    expect(() => engine.execute(moveEntities({ ids: ["ghost"], delta: [1, 1] }))).toThrow(OpError);
+    expect(() =>
+      engine.execute(moveEntities({ ids: ["ghost"], from: [0, 0], to: [1, 1] })),
+    ).toThrow(OpError);
     expect(engine.doc).toBe(before); // the very same object: nothing happened
     expect(sink.records).toHaveLength(0);
     expect(engine.canUndo).toBe(false);
@@ -57,7 +67,9 @@ describe("execute", () => {
     engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
     const id = idsOf(engine)[0] as string;
     const before = engine.doc;
-    expect(() => engine.execute(moveEntities({ ids: [id, "ghost"], delta: [5, 5] }))).toThrow();
+    expect(() =>
+      engine.execute(moveEntities({ ids: [id, "ghost"], from: [0, 0], to: [5, 5] })),
+    ).toThrow();
     expect(engine.doc).toBe(before);
   });
 
@@ -147,7 +159,7 @@ describe("commands", () => {
     const { engine } = setup();
     engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
     const id = idsOf(engine)[0] as string;
-    engine.execute(moveEntities({ ids: [id], delta: [5, 3] }));
+    engine.execute(moveEntities({ ids: [id], from: [0, 0], to: [5, 3] }));
     expect(lineAt(engine, id).a).toEqual([5, 3]);
     expect(lineAt(engine, id).b).toEqual([15, 3]);
   });
@@ -174,7 +186,7 @@ describe("commands", () => {
     const { engine } = setup();
     engine.execute(createCircle({ c: [0, 0], r: 5 }));
     const original = idsOf(engine)[0] as string;
-    engine.execute(copyEntities({ ids: [original], delta: [20, 0] }));
+    engine.execute(copyEntities({ ids: [original], from: [0, 0], to: [20, 0] }));
     expect(idsOf(engine)).toHaveLength(2);
     const copyId = idsOf(engine).find((i) => i !== original) as string;
     expect(engine.doc.entities[original]).toMatchObject({ c: [0, 0], r: 5 });
@@ -183,10 +195,60 @@ describe("commands", () => {
 
   it("rectangle creates a closed 4-point polyline", () => {
     const { engine } = setup();
-    engine.execute(createRectangle({ origin: [0, 0], width: 4, height: 2 }));
+    engine.execute(createRectangle({ a: [0, 0], b: [4, 2] }));
     const rect = Object.values(engine.doc.entities)[0];
     expect(rect).toMatchObject({ type: "polyline", closed: true });
     expect((rect as { pts: unknown[] }).pts).toHaveLength(4);
+  });
+});
+
+// ADR 0012: what you pick is what you get. These cases all failed with origin + width and
+// p + delta, which miss the picked point by one rounding step for about a third of all pairs.
+describe("commands land exactly on the points they were given", () => {
+  const grid = fc.integer({ min: -1_000_000, max: 1_000_000 }).map((n) => n / 1000);
+  const pt = fc.tuple(grid, grid);
+
+  it("a rectangle's corners are exactly a, b and their mixes", () => {
+    fc.assert(
+      fc.property(pt, pt, (a, b) => {
+        fc.pre(a[0] !== b[0] && a[1] !== b[1]);
+        const { engine } = setup();
+        engine.execute(createRectangle({ a, b }));
+        const rect = Object.values(engine.doc.entities)[0] as Polyline;
+        expect(rect.pts).toEqual([a, [b[0], a[1]], b, [a[0], b[1]]]);
+      }),
+    );
+  });
+
+  it("move and copy put the base point of an entity exactly on the destination", () => {
+    fc.assert(
+      fc.property(pt, pt, pt, (a, b, to) => {
+        fc.pre(a[0] !== b[0] || a[1] !== b[1]);
+        const { engine } = setup();
+        engine.execute(createLine({ a, b }));
+        const id = idsOf(engine)[0] as string;
+        engine.execute(copyEntities({ ids: [id], from: b, to }));
+        engine.execute(moveEntities({ ids: [id], from: b, to }));
+        for (const e of Object.values(engine.doc.entities)) expect((e as Line).b).toEqual(to);
+      }),
+    );
+  });
+
+  it("from [0, 0] is a plain displacement (what the old delta argument did)", () => {
+    const { engine } = setup();
+    engine.execute(createLine({ a: [0.403, 1], b: [2, 3] }));
+    const id = idsOf(engine)[0] as string;
+    engine.execute(moveEntities({ ids: [id], from: [0, 0], to: [7.281, 0] }));
+    expect((engine.doc.entities[id] as Line).a).toEqual([0.403 + 7.281, 1]);
+  });
+
+  it("degenerate shapes are rejected with the field to fix", () => {
+    const { engine } = setup();
+    expect(() => createLine({ a: [1, 1], b: [1, 1] })).toThrow(/different points/);
+    expect(() => createRectangle({ a: [0, 0], b: [5, 0] })).toThrow(/flat/);
+    expect(() =>
+      engine.execute(parseCommand("rectangle.create", { a: [0, 0], b: [0, 9] })),
+    ).toThrow(OpError);
   });
 });
 
@@ -207,7 +269,7 @@ describe("events and replay", () => {
     engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
     engine.execute(createCircle({ c: [5, 5], r: 2 }));
     const id = idsOf(engine)[0] as string;
-    engine.execute(moveEntities({ ids: [id], delta: [1, 1] }));
+    engine.execute(moveEntities({ ids: [id], from: [0, 0], to: [1, 1] }));
     engine.undo();
     engine.redo();
     engine.execute(deleteEntities({ ids: [id] }));
@@ -229,7 +291,9 @@ describe("commit safety", () => {
     const seen: string[] = [];
     engine.subscribe((e) => seen.push(e.record.command)); // registered AFTER the crashing one
 
-    expect(() => engine.execute(moveEntities({ ids: [id], delta: [5, 0] }))).not.toThrow();
+    expect(() =>
+      engine.execute(moveEntities({ ids: [id], from: [0, 0], to: [5, 0] })),
+    ).not.toThrow();
     expect(errors).toHaveLength(1);
     expect(seen).toEqual(["move"]); // later listeners still hear about it
     engine.undo(); // must undo the MOVE, not the create
@@ -261,7 +325,7 @@ describe("the log can be verified and restored", () => {
     const { engine, sink } = setup();
     engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
     const id = idsOf(engine)[0] as string;
-    engine.execute(moveEntities({ ids: [id], delta: [1, 1] }));
+    engine.execute(moveEntities({ ids: [id], from: [0, 0], to: [1, 1] }));
     engine.execute(createCircle({ c: [5, 5], r: 2 }));
     engine.undo();
     return { engine, sink };

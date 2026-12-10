@@ -37,8 +37,10 @@ describe("arguments are validated before anything runs", () => {
   });
 
   it("rejects duplicate and empty id lists", () => {
-    expect(errorOf(() => moveEntities({ ids: ["a", "a"], delta: [1, 0] })).code).toBe("INVALID");
-    expect(errorOf(() => moveEntities({ ids: [], delta: [1, 0] })).code).toBe("INVALID");
+    expect(errorOf(() => moveEntities({ ids: ["a", "a"], from: [0, 0], to: [1, 0] })).code).toBe(
+      "INVALID",
+    );
+    expect(errorOf(() => moveEntities({ ids: [], from: [0, 0], to: [1, 0] })).code).toBe("INVALID");
   });
 
   it("records the cleaned arguments (defaults filled in) in the log", () => {

@@ -109,7 +109,7 @@ describe("Snapper: each kind", () => {
         ],
       }),
     ); // a bow tie: crosses at (5, 5)
-    engine.execute(createRectangle({ origin: [20, 0], width: 10, height: 10 }));
+    engine.execute(createRectangle({ a: [20, 0], b: [30, 10] }));
     expect(nearlyEqual(only("intersection").snap(ctx([5.2, 5.1]))?.point as Vec2, [5, 5])).toBe(
       true,
     );

@@ -25,7 +25,7 @@ export const HELP = `shorthand:
   mirror N x1 y1 x2 y2      copy N dx dy            delete N
 any registered command, with JSON arguments (the agent's form):
   <command> {json}          e.g. layer.create {"name": "walls"}
-                                 move {"ids": ["#1"], "delta": [5, 0]}
+                                 move {"ids": ["#1"], "from": [0, 0], "to": [5, 0]}
   "#N" inside JSON means entity N; angles in JSON are radians
 inspect:
   list   layers   commands   log   hash   replay   undo   redo   help   quit
@@ -165,12 +165,12 @@ export class Session {
           number,
           number,
         ];
-        return this.#exec(createRectangle({ origin: [x, y], width: w, height: h }), "rectangle");
+        return this.#exec(createRectangle({ a: [x, y], b: [x + w, y + h] }), "rectangle");
       }
       case "move": {
         const id = this.#entity(a[0], "move N dx dy");
         const [dx, dy] = this.#nums(a.slice(1), 2, "move N dx dy") as [number, number];
-        return this.#exec(moveEntities({ ids: [id], delta: [dx, dy] }), "moved");
+        return this.#exec(moveEntities({ ids: [id], from: [0, 0], to: [dx, dy] }), "moved");
       }
       case "rotate": {
         const usage = "rotate N degrees [cx cy]";
@@ -202,7 +202,7 @@ export class Session {
       case "copy": {
         const id = this.#entity(a[0], "copy N dx dy");
         const [dx, dy] = this.#nums(a.slice(1), 2, "copy N dx dy") as [number, number];
-        return this.#exec(copyEntities({ ids: [id], delta: [dx, dy] }), "copied");
+        return this.#exec(copyEntities({ ids: [id], from: [0, 0], to: [dx, dy] }), "copied");
       }
       case "delete":
         return this.#exec(deleteEntities({ ids: [this.#entity(a[0], "delete N")] }), "deleted");

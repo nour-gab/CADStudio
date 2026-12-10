@@ -130,3 +130,4 @@ flowchart LR
 | [0009](../adr/0009-agent-improvement-order.md) | Harness and evals before training |
 | [0010](../adr/0010-verifiable-log.md) | Log record v1, incremental hash, restore from the log |
 | [0011](../adr/0011-draw-order.md) | Draw order is id order (DXF-style); overrides later |
+| [0012](../adr/0012-commands-carry-picked-points.md) | Commands carry the picked points (`rectangle {a,b}`, `move/copy {from,to}`): no hairline gaps |

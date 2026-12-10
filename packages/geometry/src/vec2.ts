@@ -26,6 +26,20 @@ export const normalize = (a: Vec2): Vec2 => {
   return len < EPS ? [0, 0] : [a[0] / len, a[1] / len];
 };
 
+/**
+ * The translation that carries `from` onto `to`, with `from` landing EXACTLY on `to`.
+ * `p + (to - from)` misses `to` by one rounding step for about a third of all point pairs, so a
+ * corner snapped onto an endpoint would leave a hairline gap (hatch boundaries, joins and eval
+ * checkers then see two different points). Each coordinate equal to the anchor's lands exactly on
+ * the target's; every other one moves by `to - from` as usual. With `from` = [0, 0] this is
+ * exactly `p + to`, a plain displacement.
+ */
+export const anchoredTranslation = (from: Vec2, to: Vec2): ((p: Vec2) => Vec2) => {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  return (p) => [p[0] === from[0] ? to[0] : p[0] + dx, p[1] === from[1] ? to[1] : p[1] + dy];
+};
+
 /** Rotate `p` by `angle` radians (counter-clockwise) around `about` (default: the origin). */
 export const rotate = (p: Vec2, angle: number, about: Vec2 = [0, 0]): Vec2 => {
   const c = Math.cos(angle);

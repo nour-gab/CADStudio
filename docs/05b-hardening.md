@@ -209,6 +209,10 @@ The tutorial text from Step 6 on was written for the original API. When a step u
 | Step 9: create `packages/engine/src/testkit/index.ts` | it exists: **add** `export * from "./random-session";`, keep `createTestEngine` |
 | `record.args.undoes` | `record.undoes` |
 | `createRectangle` with width or height 0 (Step 11 tool, two clicks on one line) | rejected as `INVALID`: the tool must ignore a zero-size drag |
+| `createRectangle({ origin, width, height })` (Steps 13+) | `createRectangle({ a, b })`, opposite corners ([ADR 0012](adr/0012-commands-carry-picked-points.md), Step 11) |
+| `moveEntities` / `copyEntities` `({ ids, delta })` | `({ ids, from, to })`; a plain displacement is `from: [0, 0], to: delta` (ADR 0012) |
+| `createLine` with `a` equal to `b` | rejected as `INVALID` (ADR 0012) |
+| Step 12 `ToolContext.hit` / `index.hit` | `ctx.pick` / `index.pick` (Steps 9 and 11) |
 | hash strings in expected output | same API, different values (new algorithm) |
 
 ## Checkpoint

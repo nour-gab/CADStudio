@@ -6,7 +6,7 @@ import {
   NumSchema,
   Vec2Schema,
 } from "@cadweb/doc-model";
-import { add, distance, mirror, rotate, type Vec2 } from "@cadweb/geometry";
+import { anchoredTranslation, distance, mirror, rotate, type Vec2 } from "@cadweb/geometry";
 import { invalidFromIssues, type Op, OpError } from "@cadweb/ops";
 import { z } from "zod";
 import type { IdGenerator } from "./ports";
@@ -62,7 +62,8 @@ const ids = z
   .describe("ids of existing entities");
 const layerId = id.optional().describe("layer to draw on (default: layer 0)");
 const finite = NumSchema;
-const nonZero = z.number().refine((v) => v !== 0, "must not be zero"); // rejects -0 too
+const differentPoints = (args: { a: Vec2; b: Vec2 }) =>
+  args.a[0] !== args.b[0] || args.a[1] !== args.b[1];
 
 const requireEntity = (doc: Drawing, entityId: string): Entity => {
   const e = doc.entities[entityId];
@@ -74,7 +75,9 @@ const requireEntity = (doc: Drawing, entityId: string): Entity => {
 export const createLine = defineCommand({
   name: "line.create",
   summary: "Draw a straight line from point a to point b.",
-  args: z.strictObject({ a: Vec2Schema, b: Vec2Schema, layerId }),
+  args: z
+    .strictObject({ a: Vec2Schema, b: Vec2Schema, layerId })
+    .refine(differentPoints, { message: "a and b must be different points", path: ["b"] }),
   build: (args, _doc, { ids }) => [
     {
       t: "entity.create",
@@ -131,10 +134,18 @@ export const createPolyline = defineCommand({
 
 export const createRectangle = defineCommand({
   name: "rectangle.create",
-  summary: "Draw an axis-aligned rectangle (a closed polyline) from a corner, width and height.",
-  args: z.strictObject({ origin: Vec2Schema, width: nonZero, height: nonZero, layerId }),
+  summary:
+    "Draw an axis-aligned rectangle (a closed polyline) from corner a to the opposite corner b.",
+  args: z
+    .strictObject({ a: Vec2Schema, b: Vec2Schema, layerId })
+    .refine((r) => r.a[0] !== r.b[0] && r.a[1] !== r.b[1], {
+      message: "a and b must differ in both x and y (the rectangle would be flat)",
+      path: ["b"],
+    }),
+  // The corners are built from the given coordinates only, never by adding a width: the opposite
+  // corner is exactly the point the user picked (ADR 0012).
   build: (args, _doc, { ids }) => {
-    const [x, y] = args.origin;
+    const { a, b } = args;
     return [
       {
         t: "entity.create",
@@ -143,12 +154,7 @@ export const createRectangle = defineCommand({
           type: "polyline",
           layerId: args.layerId ?? DEFAULT_LAYER_ID,
           closed: true,
-          pts: [
-            [x, y],
-            [x + args.width, y],
-            [x + args.width, y + args.height],
-            [x, y + args.height],
-          ],
+          pts: [a, [b[0], a[1]], b, [a[0], b[1]]],
         },
       },
     ];
@@ -168,11 +174,20 @@ const transform = (
     set: registry.mapPoints(requireEntity(doc, entityId), f) as Record<string, unknown>,
   }));
 
+// Move and copy take the base point and its destination, not a vector (ADR 0012): `from` lands
+// EXACTLY on `to`, so a corner snapped onto an endpoint really touches it. To move by a vector v,
+// use from [0, 0] and to v (bit-identical to adding v).
+const fromTo = {
+  from: Vec2Schema.describe("base point (use [0, 0] to move by the vector `to`)"),
+  to: Vec2Schema.describe("where the base point lands"),
+};
+
 export const moveEntities = defineCommand({
   name: "move",
-  summary: "Move entities by the vector delta.",
-  args: z.strictObject({ ids, delta: Vec2Schema }),
-  build: (args, doc, { registry }) => transform(doc, registry, args.ids, (p) => add(p, args.delta)),
+  summary: "Move entities so that the base point from lands exactly on to.",
+  args: z.strictObject({ ids, ...fromTo }),
+  build: (args, doc, { registry }) =>
+    transform(doc, registry, args.ids, anchoredTranslation(args.from, args.to)),
 });
 
 export const rotateEntities = defineCommand({
@@ -199,17 +214,20 @@ export const mirrorEntities = defineCommand({
 // ---------- copy / delete ----------
 export const copyEntities = defineCommand({
   name: "copy",
-  summary: "Copy entities, offset by the vector delta. The originals stay where they are.",
-  args: z.strictObject({ ids, delta: Vec2Schema }),
-  build: (args, doc, { registry, ids }) =>
-    args.ids.map((entityId) => {
+  summary:
+    "Copy entities so that the copy's base point from lands exactly on to. The originals stay.",
+  args: z.strictObject({ ids, ...fromTo }),
+  build: (args, doc, { registry, ids }) => {
+    const f = anchoredTranslation(args.from, args.to);
+    return args.ids.map((entityId) => {
       const source = requireEntity(doc, entityId);
-      const moved = registry.mapPoints(source, (p) => add(p, args.delta));
+      const moved = registry.mapPoints(source, f);
       return {
         t: "entity.create" as const,
         entity: { ...source, ...moved, id: ids.next() } as Entity,
       };
-    }),
+    });
+  },
 });
 
 export const deleteEntities = defineCommand({

@@ -62,7 +62,7 @@ describe("cli session: the agent's form (any registered command, JSON args)", ()
   it("runs a command by its registry name, resolving #N to real ids", () => {
     const s = newSession();
     expect(s.run('line.create {"a": [0, 0], "b": [10, 0]}')).toBe("ok: line.create");
-    expect(s.run('move {"ids": ["#1"], "delta": [0, 5]}')).toBe("ok: move");
+    expect(s.run('move {"ids": ["#1"], "from": [0, 0], "to": [0, 5]}')).toBe("ok: move");
     expect(s.run("list")).toBe("#1  line     (0, 5) -> (10, 5)");
   });
 
@@ -99,7 +99,7 @@ describe("cli session: failures and the log", () => {
     expect(s.run("line 0 0 10")).toBe("error: usage: line x1 y1 x2 y2");
     expect(s.run("line a b c d")).toBe('error: expected a number, got "a"');
     expect(s.run("circle 0 0 -5")).toMatch(/^error: INVALID r:/);
-    expect(s.run("rect 0 0 0 3")).toMatch(/^error: INVALID width:/);
+    expect(s.run("rect 0 0 0 3")).toMatch(/^error: INVALID b: .*flat/);
     expect(s.run("mirror 1 0 0 0 0")).toBe('error: no entity "1" (try "list")');
     expect(s.run("banana")).toBe('unknown command "banana" (try "help" or "commands")');
     expect(s.run("")).toBe("");

@@ -47,7 +47,7 @@ describe("SpatialIndex: examples", () => {
     const [line, circle] = ids(engine) as [string, string];
     expect(index.search(box(-1, -1, 11, 1))).toEqual([line]);
 
-    engine.execute(moveEntities({ ids: [line], delta: [100, 100] })); // now overlaps the circle
+    engine.execute(moveEntities({ ids: [line], from: [0, 0], to: [100, 100] })); // now overlaps the circle
     expect(index.search(box(90, 90, 120, 120))).toEqual([line, circle]); // draw order, not tree order
     expect(index.search(box(-1, -1, 11, 1))).toEqual([]);
 
