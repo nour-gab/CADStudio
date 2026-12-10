@@ -6,6 +6,113 @@
 
 > **In this repo (after [Step 5½](05b-hardening.md#api-changes-for-steps-6-and-later)).** This step's code was written for the original engine API. Adapt it with the API changes table: tests use `createTestEngine`, app code passes real ids and a clock. Camera: `createCamera()` needs a size (`createCamera(800, 600)`), see [Step 8 API notes](08-camera-and-viewport.md#api-notes-for-later-steps). Draw order: skip adding `inDrawOrder` to the index; `search` already returns draw order and `inDrawOrder` comes from `@cadweb/doc-model` ([ADR 0011](adr/0011-draw-order.md)). Snap markers: add a `quadrant` case (a diamond), see [Step 10 API notes](10-snapping.md#api-notes-for-later-steps). Editor: pass an engine, `new Editor({ engine: createTestEngine(), gridSize: 0 })`, see [Step 12 API notes](12-editor-facade.md#api-notes-for-later-steps). Commands in the tests: `createRectangle({ a: [-10, -10], b: [-5, -5] })` and `moveEntities({ ids, from: [0, 0], to: [9999, 0] })`, see [Step 11 API notes](11-tools.md#api-notes-for-later-steps).
 
+> **In this repo: the plan.** The design stays: the Scene is plain data, `diffScene` uses `===`, a `Renderer` port, an SVG adapter, an adaptive grid, escaping. Two measurements on the tutorial's code changed the details. **(1)** A mouse move over 100k visible entities costs **81.7 ms** (build + diff), five frame budgets, even though nothing but the cursor moved. **(2)** Unclipped screen coordinates of a 50 m wall at 1000 px/mm are 2.5e7: browsers rasterize in float32, so the line jitters by up to **1 px** while panning. The section "How this step was built in the repo" below lists what changed and what it measured.
+
+```mermaid
+flowchart LR
+  subgraph S["scene (WHAT): plain data, world units"]
+    E["entities layer<br/>reused while doc, selection,<br/>camera are the same objects"]
+    O["overlay<br/>ghosts, box, snap<br/>(every mouse move)"]
+  end
+  E & O --> SC["screen helpers (shared by adapters)<br/>primitives → screen paths,<br/>clipped to the viewport"]
+  SC --> SVG["SVG adapter<br/>entity markup cached<br/>per (entities, camera)"]
+  SC -.M2.-> GL["WebGL adapter<br/>(ADR 0006)"]
+```
+
+## How this step was built in the repo
+
+Code: [`scene.ts`](../packages/renderer/src/scene.ts), [`screen.ts`](../packages/renderer/src/screen.ts), [`diff.ts`](../packages/renderer/src/diff.ts), [`grid.ts`](../packages/renderer/src/grid.ts), [`svg-renderer.ts`](../packages/renderer/src/svg/svg-renderer.ts), `clipSegmentToBox` in [`segment.ts`](../packages/geometry/src/segment.ts). Decision: [ADR 0014](adr/0014-scene-identity-and-screen-clipping.md).
+
+| # | Tutorial | Repo | Why it matters |
+|---|---|---|---|
+| 1 | every frame rebuilds every `SceneEntity` | **`SceneBuilder`**: the same `entities` array while drawing, selection and camera are the same objects; the same `SceneEntity` while it looks the same; `diffScene` and `SvgRenderer` skip with `===` | a mouse move at 100k entities: **78 ms → 0.001 ms**; SVG mouse-move frame **143 ms → 3.6 ms** |
+| 2 | the SVG adapter `switch`es on `entity.type` | the scene carries the registry's **primitives**; adapters draw primitives | CLAUDE.md's registry rule; M2's arc is one case in `screen.ts`, not one per adapter |
+| 3 | screen coordinates as computed (2.5e7 px for a long wall zoomed in) | **clipped to the screen** (+8 px) in shared `screen.ts`; circles over 4096 px become their **visible arc** (≤ 0.1 px off) | browsers and GPUs rasterize in float32: **1 px** jitter measured; architecture and civil drawings live at these scales |
+| 4 | colours escaped | colours **normalized** to `#rrggbb` (layer colour, then white, as fallbacks); still escaped | the SVG and WebGL adapters get the same, parseable colour; no user string reaches markup |
+| 5 | grid spacing: a loop of up to 50 steps; lines by `x += spacing` | **closed form** (`log10`); lines at **integer index × spacing**; every 10th line **major** | O(1) at any zoom, no drift, bounded line count; students read the scale from major lines |
+| 6 | snap markers: `switch` with a `default` plus | `Record<SnapKind, …>`, **quadrant diamond** included | a new snap kind is a compile error, not a silent plus |
+| 7 | `polyline`, `polygon`, `circle` elements | **one `<path>` per entity** (a circle is two half arcs) | "one element per drawn entity" is one regex in a test; clipped pieces of one entity stay one element |
+
+### 1 · A frame is mostly the same as the last one
+
+```mermaid
+flowchart TB
+  F["frame: SceneBuilder.build(sceneInput(editor, camera))"] --> Q{"doc, selection,<br/>camera, registry<br/>=== last frame?"}
+  Q -->|"yes (mouse move)"| SAME["same entities array<br/>diff: O(1), nothing to do<br/>SVG: entity markup reused"]
+  Q -->|"no (edit, click, pan)"| CULL["index.search(visible + 4 px)<br/>skip hidden layers"]
+  CULL --> EACH{"for each entity:<br/>made before for this object,<br/>same colour and highlight?"}
+  EACH -->|yes| REUSE["reuse the SceneEntity object"]
+  EACH -->|no| NEW["new SceneEntity<br/>(primitives reused if same entity)"]
+  F --> OV["overlay: ghosts (cached per preview),<br/>box, snap, grid spacing"]
+```
+
+Measured at 100k lines, all on screen (one machine; the ratios are what matter):
+
+```mermaid
+xychart-beta
+  title "ms per frame at 100k visible entities (tutorial, repo)"
+  x-axis ["mouse move: tutorial", "mouse move: repo", "pan: tutorial", "pan: repo", "SVG mouse move: tutorial", "SVG mouse move: repo"]
+  y-axis "ms" 0 --> 160
+  bar [78, 0.001, 76, 69, 143, 3.6]
+```
+
+Panning with everything on screen still costs about 69 ms, mostly the index's sorted search. That is the WebGL spike's problem in M2 (level of detail, a camera-only fast path), measured against [ADR 0006](adr/0006-webgl-renderer.md)'s 60 fps target. The cache does **not** make the scene depend on history: a builder returns exactly what a fresh `buildScene` returns, for any sequence of frames (property-tested). Agent observations rendered from a scene are therefore reproducible.
+
+### 2 · What reaches the rasterizer
+
+```mermaid
+flowchart LR
+  P["primitives (world, float64)<br/>segment a→b · circle c, r"] --> W["worldToScreen<br/>(float64)"]
+  W --> S{"segment?"}
+  S -->|yes| C["clipSegmentToBox<br/>(screen + 8 px)<br/>inside ends returned as the same numbers"]
+  C --> J["join pieces whose start === previous end<br/>closed when the run ends where it began"]
+  S -->|"circle, r ≤ 4096 px"| N["native circle"]
+  S -->|"circle, r > 4096 px"| A["visible arc only<br/>α = 2·asin(√((D² − (d − r)²) / 4rd))<br/>chords with sagitta ≤ 0.1 px"]
+  A --> C
+  J & N --> OUT["screen shapes: small numbers,<br/>exact in float32"]
+```
+
+The arc formula is the cancellation-free form of the law of cosines. The textbook form `(r² + d² − D²) / 2rd` loses every digit when r and d are 1e12 and D is 1e3; a sabotage that uses it fails the arc property. `clipSegmentToBox` lives in `@cadweb/geometry`, and `segmentIntersectsBox` (crossing selection, Step 9) is now `clipSegmentToBox(...) !== null`. What you can select with a box and what is drawn come from the same arithmetic.
+
+### 3 · What testing found
+
+| Finding | Fix |
+|---|---|
+| A per-frame `Map` by id, used to find reusable objects, made **panning 19% slower** than the tutorial (93 vs 78 ms) | one persistent `WeakMap<Entity, SceneEntity>`: pan is now 69 ms, faster than the tutorial while doing more |
+| The grid property **seemed to hang** on some seeds: it generated cameras beyond Step 8's precision limit (zoom 1e3 at x = 1e9), lines landed 1e-4 px off screen, and shrinking took minutes | the property uses `clampZoom`, so only cameras the app can have |
+| The "nudge into the window" lines after `log10` never fired in a useful way: where `log10` rounds, the answer is on the window's edge within 1e-15 either way | removed; the property checks the window with a 1e-12 margin |
+| `10 * 10 ** -6` is `0.000009999999999999999` | small spacings are divided (`10 / 10 ** 6`), pinned by an example |
+| 6 of 24 sabotages survived the first run (ghost cache, camera fast path, major lines, grid cache, spacing form) | 5 sharper tests; the sixth sabotage targeted the removed nudge |
+
+### 4 · Break it on purpose
+
+24 sabotages, each run against the renderer and geometry tests:
+
+```mermaid
+xychart-beta
+  title "Sabotages caught (24 in total)"
+  x-axis ["scene + cache", "diff", "grid", "screen + clip", "SVG"]
+  y-axis "caught" 0 --> 8
+  bar [7, 2, 4, 8, 3]
+```
+
+| Area | Sabotages (all caught) |
+|---|---|
+| scene + cache | hidden layers drawn; list reused across camera / selection changes; `SceneEntity` reused after a highlight / colour change; colours not normalized; ghosts reused across previews |
+| diff | blind to colour (the tutorial's own); fast path forgets the camera |
+| grid | rounds the wrong way; spacing by multiplication only; major every 5th; lines accumulate |
+| screen + clip | no clipping; huge circles native; cancelling arc formula; chords too long; segments never joined; closed outlines left open; clip not clamped; inside ends recomputed |
+| SVG | no escaping; markup reused across cameras; grid reused across spacings |
+
+Tests: `@cadweb/renderer` **56** (the tutorial's 34 plus clipping, arcs, cache and grid properties), `@cadweb/geometry` 58 → 62. Ten repeated runs with fresh seeds: all green.
+
+### API notes for later steps
+
+- **Frame loop (Step 14).** Keep **one** `SceneBuilder` in the session and call `builder.build(sceneInput(editor, viewport.camera))` each frame. `buildScene(...)` still works, but rebuilds everything. `sceneInput` fills `doc`, `registry`, `index`, `selection`, `preview`, `snap`, `camera`, `gridSize` from the editor.
+- **SVG.** Use `new SvgRenderer()` and read `renderer.last` after `renderer.render(scene)`; its output is byte-for-byte `renderSvg(scene)`, but a mouse move only re-renders the overlay. Every entity is one `<path>`.
+- **Scene shape.** `SceneEntity` has `primitives`; `Scene.ghosts` is a list of primitive lists, not entities. `COLORS` adds `fallback`, `crossing` and `gridMajor`.
+- **Adapters (M2 WebGL, PDF export).** Draw `toScreen(camera, primitives)` from `screen.ts` and `gridLines(camera, spacing)` from `grid.ts`; never switch on `entity.type`.
+
 ## The ideas
 
 **Separate WHAT from HOW.** A screen has two questions with very different answers. _What_ should be visible? (these entities, this selection, that snap marker, grid lines this far apart.) _How_ is that drawn? (WebGL, SVG, canvas, PDF.) If one function answers both, you can only test it by looking at a screen. So we split them:

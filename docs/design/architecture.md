@@ -132,3 +132,4 @@ flowchart LR
 | [0011](../adr/0011-draw-order.md) | Draw order is id order (DXF-style); overrides later |
 | [0012](../adr/0012-commands-carry-picked-points.md) | Commands carry the picked points (`rectangle {a,b}`, `move/copy {from,to}`): no hairline gaps |
 | [0013](../adr/0013-log-how-points-were-picked.md) | The log records how each point was picked (snap kind + source entities, typed, free) |
+| [0014](../adr/0014-scene-identity-and-screen-clipping.md) | Renderers draw registry primitives clipped in screen space; the scene is reused by identity |

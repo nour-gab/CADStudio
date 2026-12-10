@@ -214,6 +214,8 @@ The tutorial text from Step 6 on was written for the original API. When a step u
 | `createLine` with `a` equal to `b` | rejected as `INVALID` (ADR 0012) |
 | Step 12 `ToolContext.hit` / `index.hit` | `ctx.pick` / `index.pick` (Steps 9 and 11) |
 | `new Editor()` / `new Editor({ gridSize })` (Steps 13, 14) | `new Editor({ engine, … })`: the engine is required (Step 12) |
+| `buildScene({ doc, index, selection, … })` every frame (Step 14) | one `SceneBuilder`, `builder.build(sceneInput(editor, camera))`; the input also carries `registry` (Step 13, [ADR 0014](adr/0014-scene-identity-and-screen-clipping.md)) |
+| `renderSvg(scene)` every frame; `<polyline>` / `<polygon>` / `<circle>` in tests | one `SvgRenderer` and `renderer.last`; every entity is one `<path>` (Step 13) |
 | hash strings in expected output | same API, different values (new algorithm) |
 
 ## Checkpoint

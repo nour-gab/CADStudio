@@ -23,6 +23,7 @@ flowchart LR
 - **Human sessions are agent-shaped data.** A tool's clicks go into the command unchanged ([ADR 0012](../adr/0012-commands-carry-picked-points.md)), so a student's rectangle logs exactly the `rectangle.create {a, b}` an agent would call: human logs become SFT trajectories without translation. Commands take the points to line up (`move {from, to}`), so the agent never does the addition LLMs get wrong.
 - **Picks** ([ADR 0013](../adr/0013-log-how-points-were-picked.md)): every record says how each point argument was obtained (snapped to an endpoint of `id-7`, typed, free). Human trajectories carry intent, not just coordinates, and an agent's actions can carry picks too.
 - **Reproducible episodes**: the Editor fuzz checks that the same input events give the same log, hash for hash ([Step 12](../12-editor-facade.md#4--what-the-full-length-fuzz-found)).
+- **Image observations** are `renderSvg(buildScene(...))`: a pure function of the state, never of how the user got there (the scene cache is invisible, property-tested), with coordinates clipped to the screen at any scale ([ADR 0014](../adr/0014-scene-identity-and-screen-clipping.md)). Same state, same bytes.
 - **Dry runs**: the same function that previews a tool gesture ([Step 11](../11-tools.md#2--previews-are-dry-runs)) can show the agent what a command *would* change before it commits.
 
 ## How the agent gets better

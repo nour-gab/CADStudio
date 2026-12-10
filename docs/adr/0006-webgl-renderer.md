@@ -20,4 +20,4 @@ flowchart LR
 
 ## Consequences
 
-Editor and scene code don't change. The WebGL adapter needs its own browser test.
+Editor and scene code don't change. The WebGL adapter needs its own browser test. It draws through the shared screen helpers and skips unchanged entities with `===` ([ADR 0014](0014-scene-identity-and-screen-clipping.md)); the spike must beat 69 ms for a 100k-entity pan, the current cost of rebuilding the scene's entity list.
