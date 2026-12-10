@@ -121,6 +121,13 @@ export class Editor {
   get phase(): string {
     return this.#state.phase;
   }
+  /**
+   * Is a gesture in progress (a polyline's vertices, a line's first point)? The UI routes keys by
+   * it: Backspace takes back a vertex while busy and deletes the selection when not.
+   */
+  get busy(): boolean {
+    return this.#midGesture();
+  }
   /** The layer new entities go on. Falls back to layer 0 if it disappears (undo, agent). */
   get layerId(): string {
     return this.engine.doc.layers[this.#layerId] ? this.#layerId : DEFAULT_LAYER_ID;

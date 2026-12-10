@@ -1,0 +1,442 @@
+import { Editor } from "@cadweb/editor";
+import { createLayer, memorySink, updateLayer } from "@cadweb/engine";
+import { createTestEngine } from "@cadweb/engine/testkit";
+import { createCamera, screenToWorld, Viewport } from "@cadweb/view";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import {
+  Controller,
+  opensCommandBar,
+  WHEEL_LINE_PX,
+  WHEEL_MAX_PX,
+  wheelFactor,
+} from "./controller";
+
+// 800 x 600 screen, zoom 1, world origin at pixel (400, 300). One pixel = one world unit.
+const make = () => {
+  const sink = memorySink();
+  const editor = new Editor({ engine: createTestEngine({ sink }), gridSize: 0 });
+  const viewport = new Viewport(createCamera(800, 600));
+  return { editor, viewport, sink, c: new Controller(editor, viewport) };
+};
+const click = (c: Controller, x: number, y: number, button = 0) => {
+  c.pointerMove(x, y);
+  c.pointerDown(x, y, button);
+  c.pointerUp(x, y, button);
+};
+const count = (e: Editor) => Object.keys(e.engine.doc.entities).length;
+
+describe("Controller: the tutorial's behaviour", () => {
+  it("two clicks with the line tool draw a line in WORLD coordinates (y flipped)", () => {
+    const { editor, c } = make();
+    editor.setTool("line");
+    click(c, 400, 300); // world (0, 0)
+    click(c, 500, 200); // world (100, 100): up on screen is up in the world
+    const [line] = Object.values(editor.engine.doc.entities);
+    expect(line).toMatchObject({ type: "line", a: [0, 0], b: [100, 100] });
+  });
+
+  it("the middle button pans instead of drawing", () => {
+    const { editor, viewport, c } = make();
+    editor.setTool("line");
+    c.pointerDown(100, 100, 1);
+    c.pointerMove(150, 130);
+    c.pointerUp(150, 130, 1);
+    expect(count(editor)).toBe(0);
+    // dragging right/down moved the picture right/down: the camera centre moved left/up in the world
+    expect(viewport.camera.cx).toBe(-50);
+    expect(viewport.camera.cy).toBe(30);
+  });
+
+  it("the wheel zooms around the cursor: the world point under it does not move", () => {
+    const { viewport, c } = make();
+    const cursor: [number, number] = [650, 120];
+    const before = screenToWorld(viewport.camera, cursor);
+    c.wheel(cursor[0], cursor[1], -300);
+    expect(viewport.camera.zoom).toBeGreaterThan(1);
+    const after = screenToWorld(viewport.camera, cursor);
+    expect(after[0]).toBeCloseTo(before[0], 9);
+    expect(after[1]).toBeCloseTo(before[1], 9);
+  });
+
+  it("keyboard shortcuts: Ctrl+Z undoes, Ctrl+Shift+Z redoes, Delete erases the selection", () => {
+    const { editor, c } = make();
+    editor.setTool("line");
+    click(c, 400, 300);
+    click(c, 500, 300);
+    expect(count(editor)).toBe(1);
+
+    expect(c.key({ key: "z", ctrl: true })).toBe(true);
+    expect(count(editor)).toBe(0);
+    expect(c.key({ key: "Z", ctrl: true, shift: true })).toBe(true);
+    expect(count(editor)).toBe(1);
+
+    editor.setTool("select");
+    click(c, 450, 300); // click on the line
+    expect(editor.selection.ids).toHaveLength(1);
+    c.key({ key: "Delete" });
+    expect(count(editor)).toBe(0);
+  });
+
+  it("unknown keys are not handled (so the browser keeps its own shortcuts)", () => {
+    expect(make().c.key({ key: "F5" })).toBe(false);
+  });
+
+  it("fitAll frames the drawing; an empty drawing leaves the camera alone", () => {
+    const { editor, viewport, c } = make();
+    const start = viewport.camera;
+    c.fitAll();
+    expect(viewport.camera).toBe(start);
+
+    editor.setTool("rect");
+    click(c, 400, 300);
+    click(c, 440, 330);
+    c.fitAll();
+    expect(viewport.camera.zoom).toBeGreaterThan(5);
+  });
+
+  it("frame() contains what was drawn, plus the live preview while a tool is mid-gesture", () => {
+    const { editor, c } = make();
+    editor.setTool("line");
+    c.pointerMove(400, 300);
+    c.pointerDown(400, 300);
+    c.pointerMove(480, 300);
+    expect(c.frame().scene.entities).toHaveLength(0);
+    expect(c.frame().scene.ghosts).toHaveLength(1);
+    c.pointerDown(480, 300);
+    expect(c.frame().scene.entities).toHaveLength(1);
+    expect(c.frame().scene.ghosts).toHaveLength(0);
+    expect(c.frame().svg).toContain('<path d="M400,300L480,300"');
+  });
+
+  it("frame() reuses the scene's entity list while only the cursor moves (Step 13 caches)", () => {
+    const { editor, c } = make();
+    editor.setTool("line");
+    click(c, 400, 300);
+    click(c, 480, 300);
+    const a = c.frame();
+    c.pointerMove(300, 200);
+    const b = c.frame();
+    expect(b.scene.entities).toBe(a.scene.entities);
+  });
+});
+
+describe("Controller: keys routed by what the user is doing", () => {
+  it("Backspace mid-polyline takes back the last vertex; idle, it deletes the selection", () => {
+    const { editor, c } = make();
+    editor.setTool("line");
+    click(c, 400, 300);
+    click(c, 500, 300); // a wall
+    editor.setTool("select");
+    click(c, 450, 300); // selected
+
+    editor.setTool("polyline");
+    click(c, 400, 400);
+    click(c, 500, 400);
+    click(c, 500, 500);
+    expect(c.key({ key: "Backspace" })).toBe(true);
+    expect(count(editor)).toBe(1); // the wall survives
+    c.key({ key: "Enter" });
+    expect(Object.values(editor.engine.doc.entities)[1]).toMatchObject({
+      type: "polyline",
+      pts: [
+        [0, -100],
+        [100, -100],
+      ],
+    });
+
+    editor.setTool("select");
+    click(c, 450, 300);
+    c.key({ key: "Backspace" });
+    expect(count(editor)).toBe(1); // idle: the wall was deleted, the polyline stays
+  });
+
+  it("right click is Enter: it finishes a polyline (AutoCAD's habit)", () => {
+    const { editor, c } = make();
+    editor.setTool("polyline");
+    click(c, 400, 300);
+    click(c, 500, 300);
+    click(c, 500, 200);
+    click(c, 0, 0, 2);
+    expect(Object.values(editor.engine.doc.entities)[0]).toMatchObject({
+      type: "polyline",
+      closed: false,
+    });
+    expect(editor.busy).toBe(false);
+  });
+
+  it("an empty command bar Enter is Enter; text is a point or a command", () => {
+    const { editor, c } = make();
+    c.submit("pl");
+    c.submit("0,0");
+    c.submit("@10,0");
+    c.submit("   ");
+    expect(Object.values(editor.engine.doc.entities)[0]).toMatchObject({
+      pts: [
+        [0, 0],
+        [10, 0],
+      ],
+    });
+  });
+
+  it("printable keys over the drawing start a command, shortcuts and Space don't", () => {
+    expect(opensCommandBar({ key: "L" })).toBe(true);
+    expect(opensCommandBar({ key: "@" })).toBe(true);
+    expect(opensCommandBar({ key: "5" })).toBe(true);
+    expect(opensCommandBar({ key: " " })).toBe(false);
+    expect(opensCommandBar({ key: "z", ctrl: true })).toBe(false);
+    expect(opensCommandBar({ key: "Enter" })).toBe(false);
+    expect(opensCommandBar({ key: "F5" })).toBe(false);
+  });
+});
+
+describe("Controller: navigation on a laptop", () => {
+  it("Space + left drag pans and draws nothing; releasing Space draws again", () => {
+    const { editor, viewport, c } = make();
+    editor.setTool("line");
+    expect(c.key({ key: " " })).toBe(true); // handled: the page must not scroll
+    c.pointerDown(100, 100);
+    c.pointerMove(160, 100);
+    c.pointerUp(160, 100);
+    expect(viewport.camera.cx).toBe(-60);
+    expect(editor.busy).toBe(false); // no first point was placed
+    c.keyUp({ key: " " });
+    click(c, 400, 300);
+    expect(editor.busy).toBe(true);
+  });
+
+  it("while panning, the editor sees nothing: no moves, no release", () => {
+    const { editor, c } = make();
+    c.pointerMove(400, 300);
+    const cursor = editor.cursor;
+    const version = editor.version;
+    for (const space of [false, true]) {
+      if (space) c.key({ key: " " });
+      const button = space ? 0 : 1; // middle drag, or Space + left drag
+      c.pointerDown(400, 300, button);
+      c.pointerMove(450, 320);
+      c.pointerUp(450, 320, button);
+      c.keyUp({ key: " " });
+      expect(editor.cursor).toBe(cursor);
+      expect(editor.version).toBe(version);
+    }
+  });
+
+  it("a cancelled pointer never leaves a pan stuck on", () => {
+    const { viewport, c } = make();
+    c.pointerDown(100, 100, 1);
+    c.pointerCancel();
+    const cam = viewport.camera;
+    c.pointerMove(300, 300);
+    expect(viewport.camera).toBe(cam);
+  });
+
+  it("Firefox's line deltas zoom like pixel deltas; one event's zoom is capped", () => {
+    expect(wheelFactor(3, 1)).toBeCloseTo(wheelFactor(3 * WHEEL_LINE_PX, 0), 12);
+    expect(wheelFactor(3, 1)).toBeLessThan(0.9); // a real zoom step, not 0.45%
+    expect(wheelFactor(1e6)).toBe(wheelFactor(WHEEL_MAX_PX));
+    expect(wheelFactor(Number.NaN)).toBe(1);
+  });
+});
+
+describe("Controller: the status line", () => {
+  it("shows the tool's prompt from the start (the tutorial showed an empty string)", () => {
+    const { c } = make();
+    expect(c.status()).toMatchObject({
+      prompt: expect.any(String),
+      message: null,
+      count: "0 entities",
+    });
+    expect(c.status().prompt.length).toBeGreaterThan(0);
+  });
+
+  it("an answer that only repeats the prompt is not shown twice", () => {
+    const { c } = make();
+    c.submit("l"); // the editor answers with the Line tool's prompt
+    expect(c.status().message).toBeNull();
+    expect(c.status().prompt).toMatch(/LINE/i);
+  });
+
+  it("a command's answer is shown until the next click or key", () => {
+    const { c } = make();
+    c.submit("banana");
+    expect(c.status().message).toBe('unknown command "banana"');
+    c.pointerMove(10, 10);
+    expect(c.status().message).toBe('unknown command "banana"'); // a mouse move does not erase it
+    click(c, 10, 10);
+    expect(c.status().message).toBeNull();
+  });
+
+  it("Delete says what it did, locks included; the count is singular for one", () => {
+    const { editor, c } = make();
+    editor.setTool("line");
+    click(c, 400, 300);
+    click(c, 500, 300);
+    expect(c.status().count).toBe("1 entity");
+    c.key({ key: "Delete" });
+    expect(c.status().message).toBe("nothing selected");
+    editor.selection.set(Object.keys(editor.engine.doc.entities));
+    editor.engine.execute(updateLayer({ id: editor.layerId, set: { locked: true } }));
+    c.key({ key: "Delete" });
+    expect(c.status().message).toBe("deleted 0 (1 on locked layers kept)");
+  });
+});
+
+// ---- properties ----
+
+type Nav =
+  | { k: "wheel"; x: number; y: number; d: number; mode: number }
+  | { k: "drag"; x: number; y: number; dx: number; dy: number; space: boolean }
+  | { k: "resize"; w: number; h: number }
+  | { k: "fit" };
+const px = fc.integer({ min: 0, max: 800 });
+const arbNav: fc.Arbitrary<Nav> = fc.oneof(
+  fc.record({
+    k: fc.constant("wheel" as const),
+    x: px,
+    y: px,
+    d: fc.integer({ min: -2000, max: 2000 }),
+    mode: fc.constantFrom(0, 1, 2),
+  }),
+  fc.record({
+    k: fc.constant("drag" as const),
+    x: px,
+    y: px,
+    dx: fc.integer({ min: -500, max: 500 }),
+    dy: fc.integer({ min: -500, max: 500 }),
+    space: fc.boolean(),
+  }),
+  fc.record({
+    k: fc.constant("resize" as const),
+    w: fc.integer({ min: 1, max: 3000 }),
+    h: fc.integer({ min: 1, max: 3000 }),
+  }),
+  fc.record({ k: fc.constant("fit" as const) }),
+);
+const nav = (c: Controller, v: Nav) => {
+  if (v.k === "wheel") c.wheel(v.x, v.y, v.d, v.mode);
+  if (v.k === "resize") c.viewport.setSize(v.w, v.h);
+  if (v.k === "fit") c.fitAll();
+  if (v.k === "drag") {
+    if (v.space) c.key({ key: " " });
+    const button = v.space ? 0 : 1;
+    c.pointerDown(v.x, v.y, button);
+    c.pointerMove(v.x + v.dx, v.y + v.dy);
+    c.pointerUp(v.x + v.dx, v.y + v.dy, button);
+    if (v.space) c.keyUp({ key: " " });
+  }
+};
+
+describe("Controller: properties", () => {
+  it("navigating never edits: no record, no change, whatever the user does with the view", () => {
+    fc.assert(
+      fc.property(fc.array(arbNav, { maxLength: 40, size: "max" }), (moves) => {
+        const { editor, sink, c } = make();
+        editor.setTool("line"); // the most dangerous tool to leak a click into
+        c.submit("0,0");
+        c.submit("10,0");
+        const doc = editor.engine.doc;
+        const records = sink.records.length;
+        for (const m of moves) nav(c, m);
+        expect(sink.records.length).toBe(records); // panning is not an edit (and not RL data)
+        expect(editor.engine.doc).toBe(doc);
+        expect(editor.busy).toBe(false);
+        expect(() => c.frame()).not.toThrow();
+      }),
+    );
+  });
+
+  it("zooming in then out by the same wheel steps returns to the same zoom", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: -600, max: 600 }), { maxLength: 20 }),
+        px,
+        px,
+        (deltas, x, y) => {
+          const { viewport, c } = make();
+          for (const d of deltas) c.wheel(x, y, d);
+          for (const d of [...deltas].reverse()) c.wheel(x, y, -d);
+          expect(viewport.camera.zoom).toBeCloseTo(1, 9);
+        },
+      ),
+    );
+  });
+
+  it("any mix of drawing and navigation keeps the frame and the status consistent", () => {
+    type Ev =
+      | Nav
+      | { k: "click"; x: number; y: number; b: number }
+      | { k: "key"; key: string; ctrl: boolean }
+      | { k: "text"; t: string }
+      | { k: "tool"; t: "select" | "line" | "polyline" | "rect" | "move" }
+      | { k: "layer" };
+    const arbEv: fc.Arbitrary<Ev> = fc.oneof(
+      { weight: 2, arbitrary: arbNav },
+      {
+        weight: 6,
+        arbitrary: fc.record({
+          k: fc.constant("click" as const),
+          x: px,
+          y: px,
+          b: fc.constantFrom(0, 0, 0, 1, 2),
+        }),
+      },
+      {
+        weight: 2,
+        arbitrary: fc.record({
+          k: fc.constant("key" as const),
+          key: fc.constantFrom("Backspace", "Delete", "Escape", "Enter", "z", "y", " "),
+          ctrl: fc.boolean(),
+        }),
+      },
+      {
+        weight: 1,
+        arbitrary: fc.record({
+          k: fc.constant("text" as const),
+          t: fc.constantFrom("", "l", "pl", "@10,0", "u", "erase", "?"),
+        }),
+      },
+      {
+        weight: 1,
+        arbitrary: fc.record({
+          k: fc.constant("tool" as const),
+          t: fc.constantFrom(
+            "select" as const,
+            "line" as const,
+            "polyline" as const,
+            "rect" as const,
+            "move" as const,
+          ),
+        }),
+      },
+      { weight: 1, arbitrary: fc.constant({ k: "layer" as const }) },
+    );
+    fc.assert(
+      fc.property(fc.array(arbEv, { maxLength: 80, size: "max" }), (events) => {
+        const { editor, c } = make();
+        for (const ev of events) {
+          if (ev.k === "click") click(c, ev.x, ev.y, ev.b);
+          else if (ev.k === "key") {
+            c.key({ key: ev.key, ctrl: ev.ctrl });
+            c.keyUp({ key: ev.key });
+          } else if (ev.k === "text") c.submit(ev.t);
+          else if (ev.k === "tool") editor.setTool(ev.t);
+          else if (ev.k === "layer") {
+            try {
+              editor.engine.execute(createLayer({ name: "walls" }));
+            } catch {
+              /* duplicate name: fine */
+            }
+          } else nav(c, ev);
+          expect(editor.error).toBeNull(); // nothing a user does reaches an engine error
+          const { scene, svg } = c.frame();
+          const n = Object.keys(editor.engine.doc.entities).length;
+          expect(c.status().count).toBe(`${n} ${n === 1 ? "entity" : "entities"}`);
+          expect(scene.entities.length).toBeLessThanOrEqual(n);
+          expect(svg.startsWith("<svg")).toBe(true);
+        }
+      }),
+      { numRuns: 150 },
+    );
+  });
+});

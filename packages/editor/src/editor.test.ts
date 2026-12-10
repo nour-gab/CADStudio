@@ -383,6 +383,21 @@ describe("undo inside a gesture steps back the gesture, not the drawing", () => 
     expect(editor.undo()).toBe("nothing");
     expect(editor.typed("u")).toEqual({ ok: false, message: "nothing to undo" });
   });
+
+  it("busy says whether a gesture is in progress, for every tool", () => {
+    const { editor } = make();
+    expect(editor.busy).toBe(false);
+    editor.typed("pl");
+    editor.typed("0,0");
+    expect(editor.busy).toBe(true);
+    editor.key("Escape");
+    expect(editor.busy).toBe(false);
+    editor.setTool("select");
+    at(editor, "down", [50, 50]);
+    expect(editor.busy).toBe(true); // a press that may become a box
+    at(editor, "up", [50, 50]);
+    expect(editor.busy).toBe(false);
+  });
 });
 
 describe("the command bar", () => {
