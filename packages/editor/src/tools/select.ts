@@ -96,8 +96,6 @@ export const selectTool: Tool<SelectState> = {
       box: { ...boxOf(state.start, cursor), mode: modeOf(state.start, cursor) },
     };
   },
-  hint: (state) =>
-    state.phase === "idle"
-      ? "SELECT: click an entity, or drag a box (left-to-right encloses, right-to-left touches)"
-      : "SELECT: release to finish (Esc cancels)",
+  // The reference's prompts: `Command:` at rest, `Specify opposite corner:` while a box is dragged.
+  hint: (state) => (state.phase === "idle" ? "Command:" : "Specify opposite corner:"),
 };

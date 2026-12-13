@@ -285,7 +285,11 @@ export class Editor {
       } else if (this.runtime.started) {
         this.runtime.cancel();
         what = "gesture";
-      } else if (this.engine.canUndo && this.#guard(() => this.engine.undo())) {
+      } else if (this.engine.canUndo) {
+        // Ctrl+Z is the reference's `^C^C_u`: cancel a command still at its first prompt, then U
+        // (a whole command, echoed by name).
+        this.runtime.cancel();
+        this.runtime.submit("_U");
         what = "drawing";
       }
       this.#changed();
@@ -294,7 +298,13 @@ export class Editor {
   }
 
   redo(): void {
-    this.#batch(() => this.#guard(() => this.engine.redo()));
+    this.#batch(() => {
+      if (this.engine.redoTop !== undefined) {
+        this.runtime.cancel();
+        this.runtime.submit("_REDO");
+      }
+      this.#changed();
+    });
   }
 
   /** Deletes the selected entities that may be edited (not on locked layers). Returns how many. */

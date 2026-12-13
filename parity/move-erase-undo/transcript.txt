@@ -18,5 +18,7 @@ Select objects: ALL
 1 found
 Select objects:
 Command: U
+ERASE
 Command: U
+MOVE
 Command: REDO

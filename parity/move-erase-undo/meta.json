@@ -1,4 +1,4 @@
 {
   "provisional": true,
-  "notes": "The reference echoes the undone command after U (e.g. ERASE); ours prints nothing yet."
+  "notes": "U prints the name of the command it took back (ERASE, MOVE), from memory of the reference; to confirm with a recording."
 }

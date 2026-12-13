@@ -589,7 +589,7 @@ describe("notifications", () => {
 
   it("hint changes as the gesture progresses", () => {
     const { editor } = make();
-    expect(editor.hint).toMatch(/select/i); // at Command:, the select tool's hint
+    expect(editor.hint).toBe("Command:"); // at rest, as in the reference
     editor.setTool("circle");
     expect(editor.hint).toBe("Specify center point for circle or [3P/2P]:");
     click(editor, [0, 0]);

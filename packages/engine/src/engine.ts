@@ -142,6 +142,15 @@ export class Engine {
   get registry(): EntityRegistry {
     return this.#registry;
   }
+  /** The txId that undo would take back next (the runtime groups a command's transactions by it). */
+  get undoTop(): string | undefined {
+    return this.#undoStack.at(-1)?.txId;
+  }
+  /** The txId that redo would bring back next. */
+  get redoTop(): string | undefined {
+    return this.#redoStack.at(-1)?.txId;
+  }
+
   get canUndo(): boolean {
     return this.#undoStack.length > 0;
   }

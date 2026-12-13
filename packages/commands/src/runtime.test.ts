@@ -182,6 +182,34 @@ describe("the command line", () => {
     expect(engine.doc.entities[id]).toMatchObject({ a: [0, 0] });
   });
 
+  it("objects picked at one Select objects: are not carried into the next one", () => {
+    const engine = createTestEngine();
+    engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    const seen: number[] = [];
+    // Two selections in one command, as TRIM (edges, then objects) will have in Step 27.
+    const TWICE: CommandDef = {
+      name: "TWICE",
+      aliases: [],
+      summary: "test",
+      *script() {
+        for (let i = 0; i < 2; i++) {
+          const a = yield* ask({ kind: "selection", prompt: "Select objects" });
+          seen.push(a.kind === "selection" ? a.ids.length : -1);
+        }
+      },
+    };
+    const host = {
+      engine,
+      vars: new Vars(),
+      layerId: () => "0",
+      selection: () => [],
+      tolerance: () => 0,
+    };
+    const rt = new Runtime(host, createRegistry([...COMMANDS, TWICE]));
+    for (const t of ["TWICE", "ALL", "", ""]) rt.submit(t);
+    expect(seen).toEqual([1, 0]);
+  });
+
   it("ERASE, U, UNDO n, REDO", () => {
     let selected: string[] = [];
     const { type, ents, rt } = setup(() => selected);
@@ -192,10 +220,14 @@ describe("the command line", () => {
     expect(ents()).toHaveLength(2);
     type("U");
     expect(ents()).toHaveLength(3);
-    type("UNDO", "2");
-    expect(ents()).toHaveLength(1);
-    type("REDO");
-    expect(ents()).toHaveLength(2);
+    expect(rt.history.at(-1)).toBe("ERASE"); // U names what it took back
+    type("U"); // the whole LINE: three segments, one command
+    expect(ents()).toHaveLength(0);
+    expect(rt.history.at(-1)).toBe("LINE");
+    type("REDO"); // and back as a whole
+    expect(ents()).toHaveLength(3);
+    type("L", "5,5", "6,5", "", "UNDO", "2");
+    expect(ents()).toHaveLength(0);
     type("UNDO", "99");
     expect(rt.message).toBe("Everything has been undone");
   });

@@ -126,7 +126,10 @@ type Frame = {
   picked: string[];
   commits: number;
   answers: number;
+  /** This command run, once it has committed: U takes back all of its transactions at once. */
+  run?: Run;
 };
+type Run = { readonly name: string };
 
 const NUMBER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
 
@@ -157,6 +160,8 @@ export class Runtime {
   readonly #ctx: ScriptContext;
   readonly #stack: Frame[] = [];
   readonly #history: string[] = [];
+  /** Which command run committed each transaction. shortcut: grows with the session like the engine's undo stack; trim both together when Step 20 caps history. */
+  readonly #runOf = new Map<string, Run>();
   readonly #listeners = new Set<() => void>();
   #message: string | null = null;
   #failure: string | null = null;
@@ -523,7 +528,9 @@ export class Runtime {
     switch (e.kind) {
       case "commit":
         try {
-          engine.execute(e.command, { picks: this.#picksFor(frame, e.command) });
+          const record = engine.execute(e.command, { picks: this.#picksFor(frame, e.command) });
+          frame.run ??= { name: frame.def.name };
+          this.#runOf.set(record.txId, frame.run);
           frame.commits++;
           return true;
         } catch (err) {
@@ -537,13 +544,29 @@ export class Runtime {
         frame.commits--;
         return true;
       case "undo":
-        return engine.undo() !== null;
+        return this.#group("undo");
       case "redo":
-        return engine.redo() !== null;
+        return this.#group("redo");
       case "message":
         this.#say(e.text);
         return true;
     }
+  }
+
+  /**
+   * U and REDO work per command, as in the reference: a LINE of three segments is three
+   * transactions and one U. U then prints the name of the command it took back.
+   */
+  #group(kind: "undo" | "redo"): boolean {
+    const { engine } = this.#host;
+    const top = () => (kind === "undo" ? engine.undoTop : engine.redoTop);
+    const first = top();
+    if (first === undefined) return false;
+    const run = this.#runOf.get(first);
+    do engine[kind]();
+    while (run && top() !== undefined && this.#runOf.get(top() as string) === run);
+    if (run && kind === "undo") this.#say(run.name);
+    return true;
   }
 
   /** The picks of this command run that fill a point argument, by exact equality (last wins). */

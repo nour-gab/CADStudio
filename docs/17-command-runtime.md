@@ -180,7 +180,7 @@ flowchart LR
 
 **Measurements** (headless, this laptop): a prompt-only answer 0.002 ms; the preview command at the cursor 0.0014 ms; a LINE segment 0.14 ms over the engine's own commit (it includes the dry run that checks each commit), flat from 1k to 4k segments. The engine's commit itself grows with the drawing (see Step 19's start box).
 
-**Parity and evals.** `parity/` holds three sessions (`line-undo-close`, `circle-options`, `move-erase-undo`), all `provisional: true`; known difference: the reference echoes the undone command after `U`. `PARITY_WRITE=1` regenerates them (review the diff). `packages/evals` has six tasks (four train, two held-out), one `shapes` checker and a reference solution per task, which must pass.
+**Parity and evals.** `parity/` holds three sessions (`line-undo-close`, `circle-options`, `move-erase-undo`), all `provisional: true`. *Follow-up (before Step 18):* `U` now takes back a whole command run (a three-segment LINE is one `U`) and prints its name, as the reference does; Ctrl+Z and Ctrl+Y type `_U` and `_REDO` after cancelling a waiting command; the idle prompt is `Command:` and a box drag shows `Specify opposite corner:`; a fourth session, `line-u-whole-command`, pins the grouping. `PARITY_WRITE=1` regenerates them (review the diff). `packages/evals` has six tasks (four train, two held-out), one `shapes` checker and a reference solution per task, which must pass.
 
 | Sabotage | Caught by |
 |---|---|
@@ -189,6 +189,7 @@ flowchart LR
 | an alias shadows a command | registry test |
 | the checker ignores extra entities | 2 eval sabotage tests (copy instead of move, lines instead of a polyline) |
 | a typed point picks the bottom-most object | Select objects test, erase-task sabotage |
+| objects picked at one `Select objects:` never cleared (follow-up) | two-selections runtime test |
 | no `preventDefault` on wheel, a broken doc anchor, a line-leading `Scale` state (prep) | e2e, `docs:check` |
 
 **API notes for later steps.**
@@ -197,6 +198,7 @@ flowchart LR
 - Scripts only `ask`, `commit` (checked with `accepted`), `say`, and use `undoOwn`; they never touch the engine.
 - Clients call `submit(text)`, `point(p, via, refs)`, `select(ids)`, `cancel()`, `dismiss()`; they read `prompt`, `request`, `history`, `message`, `failure`.
 - `PointRequest.defaultText` shows `<…>` for Enter.
+- U and REDO group by command run: the runtime maps each txId to its run, using `engine.undoTop` / `engine.redoTop`. A commit made outside the runtime is undone alone.
 - `completions(registry, prefix)` feeds autocomplete; the ribbon (21) reads `registry.all`.
 
 ## When the step is built
