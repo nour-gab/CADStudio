@@ -142,7 +142,20 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
       before,
     );
     expect(await length()).toBeGreaterThan(before * 1.2);
-    expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
+    // The page can't scroll here anyway, so assert the cause: the wheel listener cancels the event
+    // (a ctrl+wheel is the browser's own page zoom on a trackpad pinch).
+    const prevented = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="canvas"]') as HTMLElement;
+      const ev = new WheelEvent("wheel", {
+        deltaY: -40,
+        ctrlKey: true,
+        cancelable: true,
+        bubbles: true,
+      });
+      el.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+    expect(prevented).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });

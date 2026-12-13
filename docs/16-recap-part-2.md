@@ -147,7 +147,7 @@ The rule never changes: a test you have not seen fail is a test you cannot trust
 ## Known limits (honest list)
 
 - **Crossing selection uses bounding boxes.** An entity whose box overlaps the crossing window counts as touched, even if the shape itself only passes near a corner of its box. Exact shape-vs-rectangle tests are a possible refinement; the approximation is documented in Step 9.
-- **No layer panel yet.** Layer _operations_ do not exist (Exercise 3 in Step 7). The renderer already respects layer visibility and colour; the UI to change them waits for the operations.
+- **No layer panel yet.** Layer _operations_ do not exist (Exercise 3 in Step 7). _In this repo they do: `layer.create/update/delete/assign` since Step 5½; the panel is [Step 22](22-layers-and-properties.md)._ The renderer already respects layer visibility and colour; the UI to change them waits for the operations.
 - **The SVG renderer rebuilds the whole picture on every change.** It is perfect for thousands of entities and for tests, and it is the wrong tool for tens of thousands. That is exactly what the `Renderer` port and `diffScene` are for.
 - **Everything is in memory.** Refreshing the page loses the drawing. Persistence is Part 3.
 

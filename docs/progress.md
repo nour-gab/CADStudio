@@ -39,7 +39,7 @@ Part 2, the browser editor:
 - [x] [Step 13: scene and renderer](13-scene-and-renderer.md)
 - [x] [Step 14: web app](14-web-app.md)
 - [x] [Step 15: browser test](15-browser-test.md)
-- [ ] [Step 16: recap](16-recap-part-2.md)
+- [x] [Step 16: recap](16-recap-part-2.md)
 
 ## M2: Part 3, a behavioural replica of desktop CAD drafting
 

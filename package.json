@@ -17,7 +17,8 @@
     "arch": "depcruise apps packages --config .dependency-cruiser.cjs",
     "cli": "pnpm --filter @cadweb/cli start",
     "check": "pnpm lint && pnpm arch && pnpm typecheck && pnpm test",
-    "e2e": "pnpm --filter @cadweb/web e2e"
+    "e2e": "pnpm --filter @cadweb/web e2e",
+    "docs:check": "pnpm --filter @cadweb/web exec vitest run --config vitest.e2e.config.ts e2e/docs.e2e.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
