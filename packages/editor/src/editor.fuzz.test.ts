@@ -85,11 +85,17 @@ const arbEvent: fc.Arbitrary<Ev> = fc.oneof(
         "rec",
         "pl",
         "m",
-        "s",
         "u",
         "redo",
         "e",
-        "esc",
+        "undo",
+        "3",
+        "d",
+        "2p",
+        "close",
+        "'setvar",
+        "osmode",
+        "_line",
         "garbage",
         "@@",
         "1,",
@@ -194,9 +200,10 @@ const play = (events: Ev[], gridSize: number) => {
     const calls = apply(editor, ev); // must not throw
     // one notification per call, whatever the call did (commit, prune, re-index, tool state)
     expect(notes).toBeLessThanOrEqual(calls);
-    // nothing a user does through the editor ever hits an engine error: tools only emit commands
-    // that run (Step 11), delete only touches editable entities, undo and redo only what exists
-    expect(editor.error).toBeNull();
+    // nothing a user does through the editor ever hits an engine error: commands only commit what
+    // runs (Step 17's dry run), delete only touches editable entities, undo and redo only what
+    // exists. Refused input ("Unknown command") is feedback, not a failure.
+    expect(editor.failure).toBeNull();
   }
   return { editor, sink, initial };
 };
@@ -269,8 +276,7 @@ describe("Editor fuzzing: random user chaos", () => {
     fc.assert(
       fc.property(fc.array(arbEvent, { maxLength: 100, size: "max" }), (events) => {
         const { editor, initial } = play(events, 5);
-        for (let i = 0; i < 10_000 && (editor.engine.canUndo || editor.phase !== "idle"); i++)
-          editor.undo();
+        for (let i = 0; i < 10_000 && (editor.engine.canUndo || editor.busy); i++) editor.undo();
         expect(editor.engine.canUndo).toBe(false);
         expect(hashDrawing(editor.engine.doc)).toBe(hashDrawing(initial));
       }),

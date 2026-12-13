@@ -1,34 +1,32 @@
+import { defaultCommands, headlessRuntime, type Runtime } from "@cadweb/commands";
 import { createDrawing, type Drawing, type Entity, hashDrawing } from "@cadweb/doc-model";
 import {
   type Clock,
   type Command,
   commandSpecs,
   copyEntities,
-  createCircle,
-  createLine,
-  createRectangle,
-  deleteEntities,
   Engine,
   type IdGenerator,
   memorySink,
   mirrorEntities,
-  moveEntities,
   parseCommand,
   replay,
   rotateEntities,
 } from "@cadweb/engine";
 import { formatOpError, OpError } from "@cadweb/ops";
 
-export const HELP = `shorthand:
-  line x1 y1 x2 y2          circle x y r            rect x y width height
-  move N dx dy              rotate N degrees [cx cy]
-  mirror N x1 y1 x2 y2      copy N dx dy            delete N
+export const HELP = `the command line, as in the editor (each space or line end is Enter, a blank line is Enter):
+  LINE 0,0 10,0 @0,5        then a blank line ends LINE
+  C 5,5 2   REC 0,0 4,3   PL 0,0 5,0 5,5 C   U   REDO   SETVAR OSMODE 0
+  #1 #2 M 0,0 5,0           #N picks entity N: noun-verb, or at "Select objects:"
+shorthand until those commands exist (Step 27):
+  rotate N degrees [cx cy]  mirror N x1 y1 x2 y2    copy N dx dy
 any registered command, with JSON arguments (the agent's form):
   <command> {json}          e.g. layer.create {"name": "walls"}
                                  move {"ids": ["#1"], "from": [0, 0], "to": [5, 0]}
   "#N" inside JSON means entity N; angles in JSON are radians
 inspect:
-  list   layers   commands   log   hash   replay   undo   redo   help   quit
+  list   layers   commands   log   hash   replay   help   quit  (at Command: only)
 (N is the entity number shown by "list", e.g. 1 or #1)`;
 
 const fmt = (n: number): string => String(Number(n.toFixed(3)));
@@ -64,6 +62,9 @@ export class Session {
   readonly #sink = memorySink();
   readonly #aliasToId = new Map<number, string>();
   readonly #idToAlias = new Map<string, number>();
+  /** The "#N" picks: the selection the commands see (PICKFIRST, then `Select objects:`). */
+  #picked: string[] = [];
+  readonly runtime: Runtime;
 
   constructor(opts: SessionOptions) {
     this.#opts = opts;
@@ -71,6 +72,7 @@ export class Session {
     this.engine = new Engine({ ...opts, drawing: this.#initial, sink: this.#sink, source: "cli" });
     // A short number for every entity, the first time it is created. Undoing a delete re-creates
     // the SAME id, so the number is stable.
+    this.runtime = headlessRuntime(this.engine, { selection: () => this.#picked });
     this.engine.subscribe(({ record }) => {
       for (const { op } of record.ops) {
         if (op.t === "entity.create" && !this.#idToAlias.has(op.entity.id)) {
@@ -82,18 +84,43 @@ export class Session {
     });
   }
 
-  /** Run one line of input and return what to print. Never throws. */
+  /**
+   * Run one line of input and return what to print (the transcript it added, then the prompt
+   * waiting for an answer). Never throws.
+   */
   run(input: string): string {
     const line = input.trim();
-    const name = line.split(/\s+/, 1)[0];
-    if (!name) return "";
+    const name = line.split(/\s+/, 1)[0] ?? "";
     const rest = line.slice(name.length).trim();
     try {
-      if (rest.startsWith("{")) return this.#json(name, rest);
-      return this.#dispatch(name.toLowerCase(), rest ? rest.split(/\s+/) : []);
+      if (name && rest.startsWith("{")) return this.#json(name, rest);
+      if (!this.runtime.running) {
+        const out = this.#meta(name.toLowerCase(), rest ? rest.split(/\s+/) : []);
+        if (out !== null) return out;
+      }
+      return this.#type(line);
     } catch (e) {
       return formatError(e);
     }
+  }
+
+  /** The command line: every token is one Enter, a blank line is Enter; "#N" picks entity N. */
+  #type(line: string): string {
+    const from = this.runtime.history.length;
+    let ran = false;
+    for (const token of line ? line.split(/\s+/) : [""]) {
+      if (/^#\d+$/.test(token)) {
+        const id = this.#entity(token, token);
+        if (!this.#picked.includes(id)) this.#picked = [...this.#picked, id];
+      } else {
+        this.runtime.submit(token);
+        ran = true;
+      }
+    }
+    if (ran && !this.runtime.running) this.#picked = []; // a finished command used its selection
+    const out = this.runtime.history.slice(from).map((l) => l.trimEnd());
+    if (this.runtime.running) out.push(this.runtime.prompt.trimEnd());
+    return out.join("\n");
   }
 
   // ---------- the agent's form: any registered command, JSON arguments ----------
@@ -140,35 +167,10 @@ export class Session {
     return `ok: ${label}`;
   }
 
-  #dispatch(name: string, a: string[]): string {
+  /** The session's own commands, and the shorthand for commands not built yet. Null: not one. */
+  #meta(name: string, a: string[]): string | null {
     switch (name) {
-      case "line": {
-        const [x1, y1, x2, y2] = this.#nums(a, 4, "line x1 y1 x2 y2") as [
-          number,
-          number,
-          number,
-          number,
-        ];
-        return this.#exec(createLine({ a: [x1, y1], b: [x2, y2] }), "line");
-      }
-      case "circle": {
-        const [x, y, r] = this.#nums(a, 3, "circle x y r") as [number, number, number];
-        return this.#exec(createCircle({ c: [x, y], r }), "circle");
-      }
-      case "rect": {
-        const [x, y, w, h] = this.#nums(a, 4, "rect x y width height") as [
-          number,
-          number,
-          number,
-          number,
-        ];
-        return this.#exec(createRectangle({ a: [x, y], b: [x + w, y + h] }), "rectangle");
-      }
-      case "move": {
-        const id = this.#entity(a[0], "move N dx dy");
-        const [dx, dy] = this.#nums(a.slice(1), 2, "move N dx dy") as [number, number];
-        return this.#exec(moveEntities({ ids: [id], from: [0, 0], to: [dx, dy] }), "moved");
-      }
+      // shortcut: rotate, mirror and copy keep the Part 2 shorthand, until Step 27 adds ROTATE, MIRROR, COPY.
       case "rotate": {
         const usage = "rotate N degrees [cx cy]";
         const id = this.#entity(a[0], usage);
@@ -201,12 +203,6 @@ export class Session {
         const [dx, dy] = this.#nums(a.slice(1), 2, "copy N dx dy") as [number, number];
         return this.#exec(copyEntities({ ids: [id], from: [0, 0], to: [dx, dy] }), "copied");
       }
-      case "delete":
-        return this.#exec(deleteEntities({ ids: [this.#entity(a[0], "delete N")] }), "deleted");
-      case "undo":
-        return this.engine.undo() ? "ok: undone" : "nothing to undo";
-      case "redo":
-        return this.engine.redo() ? "ok: redone" : "nothing to redo";
       case "list":
         return this.#list();
       case "layers": {
@@ -221,7 +217,13 @@ export class Session {
           .join("\n");
       }
       case "commands":
-        return commandSpecs.map((s) => `${s.name.padEnd(17)} ${s.summary}`).join("\n");
+        return [
+          ...defaultCommands.all.map(
+            (c) => `${[c.name, ...c.aliases].join(" ").padEnd(24)} ${c.summary}`,
+          ),
+          "agent form (JSON arguments):",
+          ...commandSpecs.map((s) => `  ${s.name.padEnd(17)} ${s.summary}`),
+        ].join("\n");
       case "log":
         return this.#sink.records.length
           ? this.#sink.records
@@ -238,7 +240,7 @@ export class Session {
       case "help":
         return HELP;
       default:
-        return `unknown command "${name}" (try "help" or "commands")`;
+        return null;
     }
   }
 

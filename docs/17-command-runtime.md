@@ -133,12 +133,71 @@ Runtime step (answer → next request → preview command) ≤ 0.1 ms; the previ
 
 ## Exit criteria
 
-- [ ] The six tools run as scripts; their Part 2 tests pass against the runtime; the reducers are deleted.
-- [ ] `C` ↵ `2P` and `L` ↵ … `U` behave as the transcripts say.
-- [ ] 30 system variables settable by name and by `SETVAR`; user scope survives a reload, drawing scope is undoable.
-- [ ] The parity harness and the eval runner run in `pnpm check`.
-- [ ] The CLI and the web command line produce the same transcript for the same input.
+- [x] The six tools run as scripts; their Part 2 tests pass against the runtime; the reducers are deleted.
+- [x] `C` ↵ `2P` and `L` ↵ … `U` behave as the transcripts say.
+- [x] System variables settable by name and by `SETVAR`; user scope survives a reload (9 of the 30 now, drawing scope undoable in Step 19: see the table above).
+- [x] The parity harness and the eval runner run in `pnpm check`.
+- [x] The CLI and the web command line produce the same transcript for the same input.
 
+
+## How this step was built in the repo
+
+```mermaid
+flowchart LR
+  subgraph clients[Every client types into the same runtime]
+    W["web: command line,<br/>clicks, Space, options"]
+    E["editor: pointer → point,<br/>Select objects → selection"]
+    CLI["CLI: one token = one Enter"]
+    SCR[".scr: parity sessions,<br/>eval solutions"]
+  end
+  W --> E --> RT
+  CLI --> RT
+  SCR --> RT
+  RT["Runtime<br/>(stack of script frames)"] -->|"commit (dry-run checked)"| EN[Engine]
+  RT --> V["Vars<br/>user · drawing · session"]
+  V -->|user scope| P[(Preferences:<br/>localStorage)]
+  EN --> CH["checkers<br/>(evals)"]
+  RT --> TR["transcript<br/>(parity)"]
+```
+
+**What was built.** `@cadweb/commands` holds the runtime, the registry (10 commands: `LINE CIRCLE RECTANG PLINE MOVE ERASE U UNDO REDO SETVAR`, with the reference's aliases), prompts and keywords, typed input, `Vars`, the `.scr` runner and `headlessRuntime`. The editor hosts the runtime: at a point or distance request the pointer is snapped (by `OSMODE`/`SNAPMODE`) and answers it; at `Command:` and `Select objects:` it drives the select tool. The Part 2 reducers for line, circle, rectangle, polyline and move are deleted; only `selectTool` stays. The CLI and `packages/evals` run on `headlessRuntime`, so a CLI line, a parity session and an eval solution are the same code path.
+
+| Plan | Built | Why |
+|---|---|---|
+| 30 system variables | 9 (`OSMODE SNAPMODE SNAPUNIT GRIDUNIT PICKFIRST PICKBOX LUPREC LASTPOINT CIRCLERAD`) | a variable nothing reads is a setting that lies; each step adds the ones it reads (`ORTHOMODE`/`POLARMODE` in 24, `CLAYER` in 22) |
+| drawing scope undoable | in memory, `shortcut:` | needs the drawing's `vars` record and `var.set` op: Step 19 |
+| `UNDO` options (Mark, Back, …) | `UNDO n` only, `shortcut:` | marks need the log to carry them; with Step 20 |
+| `'ZOOM`, `'PAN` | wheel, middle drag, Space drag, Fit button | the view commands come with the workspace shell (21) |
+| defaults as the reference | `OSMODE 55`, `SNAPMODE 1`, `PICKBOX 8` kept from Part 2 | the students' snapping stays as it was; a template (28) can set the reference's values |
+| — | `MOVE` has `[Displacement]` | the parity transcript showed it missing |
+| — | `Select objects:` takes a typed point (topmost object there) and `ALL`, each with `n found` | scripts, the CLI and the agent had no way to select; the reference accepts both |
+| — | `Space` tap is Enter, a Space hold still pans | the reference's muscle memory, without losing Part 2's trackpad pan |
+| — | the old aliases `s`, `esc`, `rect` and typed points at `Command:` are gone | they are not the reference's; `REC`, Esc and a running command replace them |
+
+**Command line (web).** The prompt with clickable `[options]`, the last three transcript lines (fixed height, so the drawing never jumps), ↑/↓ recall, autocomplete by prefix (commands, aliases, variables; Tab accepts), F2 for the whole transcript, Space submits. User-scope variables persist in `localStorage`, validated by schema when read back.
+
+**Fuzzing found two bugs.** A click on a non-finite snap point (the midpoint of a ±1e308 line) crashed `LASTPOINT`: refused now as "coordinates out of range". `OSMODE` then `0,0` threw an engine error from `SETVAR`: now "Requires numeric value." and the prompt again, as in the reference. To keep the fuzz rule "a user never reaches an engine error" while refusals are normal feedback, the runtime separates `message` (feedback) from `failure` (an `OpError`, always a bug).
+
+**Measurements** (headless, this laptop): a prompt-only answer 0.002 ms; the preview command at the cursor 0.0014 ms; a LINE segment 0.14 ms over the engine's own commit (it includes the dry run that checks each commit), flat from 1k to 4k segments. The engine's commit itself grows with the drawing (see Step 19's start box).
+
+**Parity and evals.** `parity/` holds three sessions (`line-undo-close`, `circle-options`, `move-erase-undo`), all `provisional: true`; known difference: the reference echoes the undone command after `U`. `PARITY_WRITE=1` regenerates them (review the diff). `packages/evals` has six tasks (four train, two held-out), one `shapes` checker and a reference solution per task, which must pass.
+
+| Sabotage | Caught by |
+|---|---|
+| keywords matched case-sensitively | 7 tests (prompts, LINE, CIRCLE, editor) |
+| Enter drops the default | CIRCLE default test |
+| an alias shadows a command | registry test |
+| the checker ignores extra entities | 2 eval sabotage tests (copy instead of move, lines instead of a polyline) |
+| a typed point picks the bottom-most object | Select objects test, erase-task sabotage |
+| no `preventDefault` on wheel, a broken doc anchor, a line-leading `Scale` state (prep) | e2e, `docs:check` |
+
+**API notes for later steps.**
+
+- A new command is a `CommandDef` in `packages/commands/src/commands/`, added to `COMMANDS`, plus an eval task in `packages/evals/src/tasks.ts` and, when its prompts matter, a `parity/` session.
+- Scripts only `ask`, `commit` (checked with `accepted`), `say`, and use `undoOwn`; they never touch the engine.
+- Clients call `submit(text)`, `point(p, via, refs)`, `select(ids)`, `cancel()`, `dismiss()`; they read `prompt`, `request`, `history`, `message`, `failure`.
+- `PointRequest.defaultText` shows `<…>` for Enter.
+- `completions(registry, prefix)` feeds autocomplete; the ribbon (21) reads `registry.all`.
 
 ## When the step is built
 

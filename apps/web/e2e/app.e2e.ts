@@ -89,7 +89,7 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     // AutoCAD habit: type the command over the drawing, no click on the command bar first.
     await page.keyboard.type("L");
     await page.keyboard.press("Enter");
-    await shows(page, "hint", /line/i);
+    await shows(page, "hint", "Specify first point:");
 
     await page.mouse.click(centre.x, centre.y);
     // The camera has the canvas's real size (ResizeObserver): its centre is the world origin.
@@ -115,12 +115,31 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     await page.close();
   });
 
+  it("C, the 2P option clicked, two clicks; Space repeats CIRCLE; F2 shows the history", async () => {
+    const { page, errors, centre } = await open();
+    await page.keyboard.type("C");
+    await page.keyboard.press("Enter");
+    await shows(page, "hint", "Specify center point for circle or [3P/2P]:");
+    await page.click('button[title="Choose 2P"]');
+    await shows(page, "hint", "Specify first end point of circle's diameter:");
+    await page.mouse.click(centre.x, centre.y);
+    await page.mouse.click(centre.x + 100, centre.y);
+    await shows(page, "count", "1 entity");
+    await page.focus('[data-testid="canvas"]');
+    await page.keyboard.press("Space");
+    await shows(page, "hint", "Specify center point for circle or [3P/2P]:");
+    await page.keyboard.press("F2");
+    await shows(page, "history-window", /Command: C\n[\s\S]*2P[\s\S]*Command: CIRCLE/);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
   it("the wheel zooms the drawing around the cursor, and the page itself does not move", async () => {
     const { page, errors, centre } = await open();
-    const bar = 'input[aria-label="command bar"]';
-    for (const cmd of ["L", "0,0", "100,0", "esc"]) {
+    const bar = 'input[aria-label="command line"]';
+    for (const cmd of ["L", "0,0", "100,0", ""]) {
       await page.type(bar, cmd);
-      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter"); // the last, alone, ends LINE
     }
     await shows(page, "count", "1 entity");
     const length = async () => {

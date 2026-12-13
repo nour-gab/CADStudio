@@ -38,6 +38,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@cadweb/commands':
+        specifier: workspace:*
+        version: link:../../packages/commands
       '@cadweb/doc-model':
         specifier: workspace:*
         version: link:../../packages/doc-model
@@ -53,6 +56,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@cadweb/commands':
+        specifier: workspace:*
+        version: link:../../packages/commands
       '@cadweb/doc-model':
         specifier: workspace:*
         version: link:../../packages/doc-model
@@ -100,6 +106,31 @@ importers:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)
 
+  packages/commands:
+    dependencies:
+      '@cadweb/doc-model':
+        specifier: workspace:*
+        version: link:../doc-model
+      '@cadweb/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@cadweb/geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@cadweb/ops':
+        specifier: workspace:*
+        version: link:../ops
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@cadweb/testing':
+        specifier: workspace:*
+        version: link:../testing
+      fast-check:
+        specifier: ^4.10.2
+        version: 4.10.2
+
   packages/doc-model:
     dependencies:
       '@cadweb/geometry':
@@ -111,6 +142,9 @@ importers:
 
   packages/editor:
     dependencies:
+      '@cadweb/commands':
+        specifier: workspace:*
+        version: link:../commands
       '@cadweb/doc-model':
         specifier: workspace:*
         version: link:../doc-model
@@ -161,6 +195,24 @@ importers:
       fast-check:
         specifier: ^4.10.2
         version: 4.10.2
+
+  packages/evals:
+    dependencies:
+      '@cadweb/commands':
+        specifier: workspace:*
+        version: link:../commands
+      '@cadweb/doc-model':
+        specifier: workspace:*
+        version: link:../doc-model
+      '@cadweb/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@cadweb/geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/geometry: {}
 

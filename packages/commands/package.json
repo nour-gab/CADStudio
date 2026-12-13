@@ -1,0 +1,25 @@
+{
+  "name": "@cadweb/commands",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Command registry and runtime: commands as input scripts, prompts, options, system variables.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cadweb/doc-model": "workspace:*",
+    "@cadweb/engine": "workspace:*",
+    "@cadweb/geometry": "workspace:*",
+    "@cadweb/ops": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cadweb/testing": "workspace:*",
+    "fast-check": "^4.10.2"
+  }
+}

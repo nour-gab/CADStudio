@@ -1,0 +1,8 @@
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 100,0
+Specify next point or [Undo]: @0,50
+Specify next point or [Close/Undo]: U
+Specify next point or [Undo]: @0,60
+Specify next point or [Close/Undo]: @-100,0
+Specify next point or [Close/Undo]: C

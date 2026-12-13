@@ -1,0 +1,564 @@
+import { type Drawing, type Entity, type EntityRegistry, inDrawOrder } from "@cadweb/doc-model";
+import type { Command, Engine } from "@cadweb/engine";
+import { type BBox, distance, type Vec2 } from "@cadweb/geometry";
+import { formatOpError, OpError, type Pick, type PickVia } from "@cadweb/ops";
+import { formatNumber, formatPrompt, type Keyword, matchKeyword } from "./prompt";
+import { parseTypedPoint } from "./typed-input";
+import { type Vars, varDef } from "./vars";
+
+// ---------- what a script asks for (ADR 0016) ----------
+
+export type PointRequest = {
+  readonly kind: "point";
+  readonly prompt: string;
+  readonly keywords?: readonly Keyword[];
+  /** Enter (empty input) is an answer: the script gets `none` (LINE: continue from the last point). */
+  readonly allowNone?: boolean;
+  /** Shown as `<...>`: what Enter means here (MOVE: `<Displacement>`). Needs `allowNone`. */
+  readonly defaultText?: string;
+  /** Rubber band from here while the cursor moves. */
+  readonly base?: Vec2;
+  /** What a click at `p` would commit: dry-run for the ghost (Step 11). */
+  readonly preview?: (p: Vec2) => Command | null;
+  /** The outline of a selection too big to preview in full, at cursor `p`. */
+  readonly outline?: (p: Vec2) => BBox | null;
+};
+export type DistanceRequest = {
+  readonly kind: "distance";
+  readonly prompt: string;
+  readonly keywords?: readonly Keyword[];
+  /** A click or a typed point answers with its distance from here. */
+  readonly base: Vec2;
+  readonly default?: number;
+  readonly preview?: (p: Vec2) => Command | null;
+};
+export type KeywordRequest = {
+  readonly kind: "keyword";
+  readonly prompt: string;
+  readonly keywords: readonly Keyword[];
+  readonly default?: string;
+};
+export type SelectionRequest = { readonly kind: "selection"; readonly prompt: string };
+export type TextRequest = {
+  readonly kind: "text";
+  readonly prompt: string;
+  readonly default?: string;
+};
+export type Request =
+  | PointRequest
+  | DistanceRequest
+  | KeywordRequest
+  | SelectionRequest
+  | TextRequest;
+
+export type Answer =
+  | { readonly kind: "point"; readonly p: Vec2 }
+  | { readonly kind: "number"; readonly n: number }
+  | { readonly kind: "keyword"; readonly name: string }
+  | { readonly kind: "selection"; readonly ids: readonly string[] }
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "none" };
+
+/** What a script asks the runtime to DO. Scripts never touch the engine themselves. */
+export type Effect =
+  | { readonly kind: "commit"; readonly command: Command }
+  /** Take back this command's own last commit (`Undo` inside LINE). */
+  | { readonly kind: "undoOwn" }
+  | { readonly kind: "undo" | "redo" }
+  | { readonly kind: "message"; readonly text: string };
+
+export type Reply = Answer | { readonly kind: "done"; readonly ok: boolean };
+export type Step = Request | Effect;
+
+/** Read-only facts a script may look at, live (they change as the script commits). */
+export type ScriptContext = {
+  readonly vars: Vars;
+  readonly registry: EntityRegistry;
+  doc(): Drawing;
+  layerId(): string;
+  /** The current selection (noun-verb: PICKFIRST). */
+  selection(): readonly string[];
+  /** One pick tolerance, in drawing units. */
+  tolerance(): number;
+};
+export type Script = (ctx: ScriptContext) => Generator<Step, void, Reply>;
+
+export type CommandDef = {
+  readonly name: string;
+  readonly aliases: readonly string[];
+  readonly summary: string;
+  /** May run in the middle of another command (`'SETVAR`). Must not change the drawing. */
+  readonly transparent?: boolean;
+  readonly script: Script;
+};
+
+/** Where a command finds its commands: name/alias lookup (registry.ts). */
+export interface CommandLookup {
+  find(name: string): CommandDef | undefined;
+}
+
+export interface RuntimeHost {
+  readonly engine: Engine;
+  readonly vars: Vars;
+  layerId(): string;
+  selection(): readonly string[];
+  tolerance(): number;
+}
+
+// ---------- the runtime ----------
+
+type Picked = { readonly point: Vec2; readonly via: PickVia; readonly refs: readonly string[] };
+type Frame = {
+  readonly def: CommandDef;
+  readonly gen: Generator<Step, void, Reply>;
+  request: Request | null;
+  readonly points: Picked[];
+  /** Objects picked at `Select objects:` by a typed point or ALL, until Enter ends the selection. */
+  picked: string[];
+  commits: number;
+  answers: number;
+};
+
+const NUMBER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+/** Every [x, y] inside command args, with its path: where picks attach (ADR 0013). */
+const pointPaths = (
+  v: unknown,
+  path: (string | number)[] = [],
+): Array<[(string | number)[], Vec2]> => {
+  if (Array.isArray(v)) {
+    if (v.length === 2 && typeof v[0] === "number" && typeof v[1] === "number")
+      return [[path, v as unknown as Vec2]];
+    return v.flatMap((x, i) => pointPaths(x, [...path, i]));
+  }
+  if (v !== null && typeof v === "object")
+    return Object.entries(v).flatMap(([k, x]) => pointPaths(x, [...path, k]));
+  return [];
+};
+
+/**
+ * Runs command scripts (ADR 0016). Input comes from any source (command line text, clicks, a
+ * `.scr` file, the agent) and is turned into answers to the current request; the script commits
+ * through `commit` effects. The command line's whole behaviour lives here, once: prompts with
+ * options and defaults, Enter and Space, Esc, repeat-last, transparent commands, the transcript.
+ */
+export class Runtime {
+  readonly #host: RuntimeHost;
+  readonly #commands: CommandLookup;
+  readonly #ctx: ScriptContext;
+  readonly #stack: Frame[] = [];
+  readonly #history: string[] = [];
+  readonly #listeners = new Set<() => void>();
+  #message: string | null = null;
+  #failure: string | null = null;
+  #last: string | null = null;
+
+  constructor(host: RuntimeHost, commands: CommandLookup) {
+    this.#host = host;
+    this.#commands = commands;
+    this.#ctx = {
+      vars: host.vars,
+      registry: host.engine.registry,
+      doc: () => host.engine.doc,
+      layerId: () => host.layerId(),
+      selection: () => host.selection(),
+      tolerance: () => host.tolerance(),
+    };
+  }
+
+  // ---- read side ----
+  get running(): boolean {
+    return this.#stack.length > 0;
+  }
+  /** The command waiting for input (the innermost one, when a transparent command runs). */
+  get command(): string | null {
+    return this.#stack.at(-1)?.def.name ?? null;
+  }
+  /** The command the user started (not a transparent one on top of it). */
+  get mainCommand(): string | null {
+    return this.#stack[0]?.def.name ?? null;
+  }
+  /** Has the running command been given any input yet? (Ctrl+Z then cancels it instead of undoing.) */
+  get started(): boolean {
+    return this.#stack.some((f) => f.answers > 0);
+  }
+  get request(): Request | null {
+    return this.#stack.at(-1)?.request ?? null;
+  }
+  get prompt(): string {
+    const r = this.request;
+    if (!r) return "Command: ";
+    const prec = this.#host.vars.num("LUPREC");
+    switch (r.kind) {
+      case "distance":
+        return formatPrompt({
+          ...r,
+          defaultText: r.default !== undefined ? formatNumber(r.default, prec) : undefined,
+        });
+      case "keyword":
+        return formatPrompt({ ...r, defaultText: r.default, keywordOnly: true });
+      case "text":
+        return formatPrompt({ prompt: r.prompt, defaultText: r.default });
+      default:
+        return formatPrompt(r);
+    }
+  }
+  /** The command-line transcript: what the user would read in the history window (F2). */
+  get history(): readonly string[] {
+    return this.#history;
+  }
+  /** The last complaint ("Point or option keyword required."), until the next input. */
+  get message(): string | null {
+    return this.#message;
+  }
+  /**
+   * The engine refused a command (an OpError), until the next input. Unlike `message` this is
+   * never the user's mistake: a script that commits something the engine rejects is a bug.
+   */
+  get failure(): string | null {
+    return this.#failure;
+  }
+  /** The UI showed `message`/`failure` and the user moved on (a click, a key): forget them. */
+  dismiss(): void {
+    if (this.#message === null && this.#failure === null) return;
+    this.#message = null;
+    this.#failure = null;
+    this.#notify();
+  }
+  get lastCommand(): string | null {
+    return this.#last;
+  }
+  /** Does the current request accept this keyword? (The UI maps Backspace to `Undo`.) */
+  offers(keyword: string): boolean {
+    const r = this.request;
+    return (
+      !!r &&
+      "keywords" in r &&
+      !!r.keywords?.some((k) => k.name.toUpperCase() === keyword.toUpperCase())
+    );
+  }
+
+  /** What the current request would commit if the cursor were clicked at `p` (for the ghost). */
+  previewAt(p: Vec2): Command | null {
+    const r = this.request;
+    return r && (r.kind === "point" || r.kind === "distance") && r.preview ? r.preview(p) : null;
+  }
+  outlineAt(p: Vec2): BBox | null {
+    const r = this.request;
+    return r?.kind === "point" && r.outline ? r.outline(p) : null;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  // ---- write side ----
+
+  /**
+   * One line of command-line input, ended by Enter or Space. Idle: a command name, alias or
+   * system variable; empty repeats the last command. Running: an answer to the current request,
+   * or `'NAME` for a transparent command. Returns false when the input was refused.
+   */
+  submit(text: string): boolean {
+    const raw = text.trim();
+    this.#message = null;
+    this.#failure = null;
+    try {
+      if (!this.running) {
+        if (!raw) return this.#last ? this.#start(this.#last, "") : true;
+        return this.#start(raw, raw);
+      }
+      if (raw.startsWith("'")) return this.#start(raw.slice(1), raw);
+      return this.#answerText(raw);
+    } finally {
+      this.#notify();
+    }
+  }
+
+  /** A click (or a snapped point) at a point or distance request. */
+  point(p: Vec2, via: PickVia = "free", refs: readonly string[] = []): boolean {
+    const frame = this.#stack.at(-1);
+    const r = frame?.request;
+    this.#message = null;
+    this.#failure = null;
+    try {
+      if (!frame || !r) return false;
+      // A snap point of a huge entity can overflow (the midpoint of ±1e308): refused like typed input.
+      if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]))
+        return this.#refuse("coordinates out of range");
+      if (r.kind === "point")
+        return this.#answer(frame, { kind: "point", p }, "", { point: p, via, refs });
+      if (r.kind === "distance")
+        return this.#answer(frame, { kind: "number", n: distance(r.base, p) }, "");
+      return false;
+    } finally {
+      this.#notify();
+    }
+  }
+
+  /** The end of an object selection (Enter at `Select objects:`), with what was selected. */
+  select(ids: readonly string[]): boolean {
+    const frame = this.#stack.at(-1);
+    this.#message = null;
+    this.#failure = null;
+    try {
+      if (frame?.request?.kind !== "selection") return false;
+      return this.#answer(frame, { kind: "selection", ids: [...ids] }, "");
+    } finally {
+      this.#notify();
+    }
+  }
+
+  /** Esc: every running command stops; what they already committed stays (as in the reference). */
+  cancel(): void {
+    if (!this.running) return;
+    while (this.#stack.length) this.#stack.pop()?.gen.return();
+    this.#history.push("*Cancel*");
+    this.#message = null;
+    this.#failure = null;
+    this.#notify();
+  }
+
+  // ---- internals ----
+
+  #start(name: string, echo: string): boolean {
+    const def = this.#commands.find(name);
+    if (!def) {
+      const v = varDef(name);
+      const setvar = v && this.#commands.find("SETVAR");
+      if (!setvar) {
+        this.#say(`Unknown command "${name.toUpperCase()}". Type HELP for a list of commands.`);
+        return false;
+      }
+      return this.#push(setvar, `${this.prompt}${echo}`, { kind: "text", text: v.name });
+    }
+    if (this.running && !def.transparent) {
+      this.#say("** That command may not be invoked transparently **");
+      return false;
+    }
+    if (!this.running) this.#last = def.name;
+    return this.#push(def, `${this.prompt}${echo || def.name}`);
+  }
+
+  #push(def: CommandDef, echoLine: string, firstAnswer?: Answer): boolean {
+    this.#history.push(echoLine);
+    const frame: Frame = {
+      def,
+      gen: def.script(this.#ctx),
+      request: null,
+      points: [],
+      picked: [],
+      commits: 0,
+      answers: 0,
+    };
+    this.#stack.push(frame);
+    this.#advance(frame, undefined);
+    if (firstAnswer && frame.request && this.#stack.at(-1) === frame)
+      this.#advance(frame, firstAnswer);
+    return true;
+  }
+
+  #answerText(raw: string): boolean {
+    const frame = this.#stack.at(-1) as Frame;
+    const r = frame.request as Request;
+    const keyword = (): Answer | null => {
+      if (!("keywords" in r) || !r.keywords) return null;
+      const m = matchKeyword(raw, r.keywords);
+      if (m.ok) return { kind: "keyword", name: m.keyword.name };
+      if (m.reason === "ambiguous") this.#say("Ambiguous response, please clarify...");
+      return null;
+    };
+    const last = this.#host.vars.get("LASTPOINT") as Vec2;
+    switch (r.kind) {
+      case "point": {
+        if (!raw)
+          return r.allowNone
+            ? this.#answer(frame, { kind: "none" }, raw)
+            : this.#refuse("Point or option keyword required.");
+        const typed = parseTypedPoint(raw, last);
+        if (typed?.ok)
+          return this.#answer(frame, { kind: "point", p: typed.point }, raw, {
+            point: typed.point,
+            via: "typed",
+            refs: [],
+          });
+        if (typed) return this.#refuse(typed.message);
+        const k = keyword();
+        return k
+          ? this.#answer(frame, k, raw)
+          : this.#refuse(this.#message ?? "Point or option keyword required.");
+      }
+      case "distance": {
+        if (!raw)
+          return r.default !== undefined
+            ? this.#answer(frame, { kind: "number", n: r.default }, raw)
+            : this.#refuse("Requires numeric distance, second point, or option keyword.");
+        if (NUMBER.test(raw) && Number.isFinite(Number(raw)))
+          return this.#answer(frame, { kind: "number", n: Number(raw) }, raw);
+        const typed = parseTypedPoint(raw, last);
+        if (typed?.ok)
+          return this.#answer(frame, { kind: "number", n: distance(r.base, typed.point) }, raw);
+        const k = keyword();
+        return k
+          ? this.#answer(frame, k, raw)
+          : this.#refuse(
+              this.#message ?? "Requires numeric distance, second point, or option keyword.",
+            );
+      }
+      case "keyword": {
+        if (!raw)
+          return r.default !== undefined
+            ? this.#answer(frame, { kind: "keyword", name: r.default }, raw)
+            : this.#refuse("Invalid option keyword.");
+        const k = keyword();
+        return k
+          ? this.#answer(frame, k, raw)
+          : this.#refuse(this.#message ?? "Invalid option keyword.");
+      }
+      case "selection":
+        return this.#selectionInput(frame, raw);
+      case "text":
+        return this.#answer(frame, { kind: "text", text: raw || (r.default ?? "") }, raw);
+    }
+  }
+
+  /**
+   * `Select objects:` from the keyboard, as in the reference: a point picks the topmost object
+   * there, ALL picks every visible object, each reported as "n found"; Enter ends the selection.
+   * This is how scripts, the CLI and the agent select (a mouse adds through the host's selection).
+   */
+  #selectionInput(frame: Frame, raw: string): boolean {
+    if (!raw) {
+      const ids = [...new Set([...this.#host.selection(), ...frame.picked])];
+      frame.picked = [];
+      return this.#answer(frame, { kind: "selection", ids }, raw);
+    }
+    const doc = this.#host.engine.doc;
+    const visible = inDrawOrder(Object.keys(doc.entities)).filter((id) => {
+      const e = doc.entities[id];
+      return !!e && doc.layers[e.layerId]?.visible === true;
+    });
+    let found: string[];
+    if (raw.toUpperCase() === "ALL") found = visible;
+    else {
+      const typed = parseTypedPoint(raw, this.#host.vars.get("LASTPOINT") as Vec2);
+      if (!typed?.ok) return this.#refuse(typed?.message ?? "*Invalid selection*");
+      const tol = this.#host.tolerance();
+      const reg = this.#host.engine.registry;
+      // the topmost: last in draw order (lib is ES2022, so no findLast)
+      const hit = [...visible]
+        .reverse()
+        .find((id) => reg.distance(doc.entities[id] as Entity, typed.point) <= tol);
+      found = hit ? [hit] : [];
+    }
+    this.#history.push(`${this.prompt}${raw}`);
+    const fresh = found.filter((id) => !frame.picked.includes(id));
+    frame.picked.push(...fresh);
+    this.#say(
+      `${found.length} found${found.length > fresh.length ? ` (${found.length - fresh.length} duplicate)` : ""}`,
+    );
+    return true;
+  }
+
+  #refuse(message: string): false {
+    this.#say(message);
+    return false;
+  }
+
+  #answer(frame: Frame, answer: Answer, echo: string, picked?: Picked): boolean {
+    this.#history.push(`${this.prompt}${echo}`);
+    frame.answers++;
+    if (picked) {
+      frame.points.push(picked);
+      this.#host.vars.set("LASTPOINT", picked.point);
+    }
+    this.#advance(frame, answer);
+    return true;
+  }
+
+  #advance(frame: Frame, first: Reply | undefined): void {
+    let reply = first;
+    for (;;) {
+      let step: IteratorResult<Step, void>;
+      try {
+        step = reply === undefined ? frame.gen.next() : frame.gen.next(reply);
+      } catch (e) {
+        if (!(e instanceof OpError)) throw e;
+        this.#fail(e);
+        this.#pop(frame);
+        return;
+      }
+      if (step.done) {
+        this.#pop(frame);
+        return;
+      }
+      const v = step.value;
+      if ("prompt" in v) {
+        frame.request = v;
+        return;
+      }
+      reply = { kind: "done", ok: this.#effect(frame, v) };
+    }
+  }
+
+  #pop(frame: Frame): void {
+    const i = this.#stack.indexOf(frame);
+    if (i >= 0) this.#stack.splice(i, 1);
+    const outer = this.#stack.at(-1);
+    if (outer) this.#history.push(`Resuming ${outer.def.name} command.`);
+  }
+
+  #effect(frame: Frame, e: Effect): boolean {
+    const { engine } = this.#host;
+    switch (e.kind) {
+      case "commit":
+        try {
+          engine.execute(e.command, { picks: this.#picksFor(frame, e.command) });
+          frame.commits++;
+          return true;
+        } catch (err) {
+          if (!(err instanceof OpError)) throw err;
+          this.#fail(err);
+          return false;
+        }
+      case "undoOwn":
+        if (frame.commits === 0 || !engine.canUndo) return false;
+        engine.undo();
+        frame.commits--;
+        return true;
+      case "undo":
+        return engine.undo() !== null;
+      case "redo":
+        return engine.redo() !== null;
+      case "message":
+        this.#say(e.text);
+        return true;
+    }
+  }
+
+  /** The picks of this command run that fill a point argument, by exact equality (last wins). */
+  #picksFor(frame: Frame, command: Command): Pick[] {
+    const out: Pick[] = [];
+    for (const [path, p] of pointPaths(command.args)) {
+      let pick: Picked | undefined;
+      for (const g of frame.points) if (g.point[0] === p[0] && g.point[1] === p[1]) pick = g;
+      if (pick) out.push({ path, via: pick.via, refs: [...pick.refs] });
+    }
+    return out;
+  }
+
+  #fail(e: OpError): void {
+    this.#say(formatOpError(e));
+    this.#failure = this.#message;
+  }
+
+  #say(text: string): void {
+    this.#message = text;
+    this.#history.push(text);
+  }
+
+  #notify(): void {
+    for (const l of this.#listeners) l();
+  }
+}

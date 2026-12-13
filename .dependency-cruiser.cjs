@@ -20,7 +20,9 @@ const LAYERS = {
   engine: ["ops", "doc-model", "geometry"],
   testing: ["engine", "ops", "doc-model", "geometry"],
   view: ["geometry"],
-  editor: ["engine", "ops", "doc-model", "geometry", "view"],
+  commands: ["engine", "ops", "doc-model", "geometry"],
+  evals: ["commands", "engine", "ops", "doc-model", "geometry"],
+  editor: ["commands", "engine", "ops", "doc-model", "geometry", "view"],
   renderer: ["editor", "view", "doc-model", "geometry"],
 };
 

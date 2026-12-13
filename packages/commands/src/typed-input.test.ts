@@ -1,7 +1,6 @@
 import { distance, type Vec2 } from "@cadweb/geometry";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { resolveAlias } from "./aliases";
 import { directionDeg, parseTypedPoint } from "./typed-input";
 
 const point = (text: string, last: Vec2 = [100, 50]) => {
@@ -110,20 +109,5 @@ describe("parseTypedPoint: properties", () => {
         },
       ),
     );
-  });
-});
-
-describe("resolveAlias", () => {
-  it("maps short and long names, ignoring case and spaces", () => {
-    expect(resolveAlias("L")).toEqual({ kind: "tool", id: "line" });
-    expect(resolveAlias(" REC ")).toEqual({ kind: "tool", id: "rect" });
-    expect(resolveAlias("Undo")).toEqual({ kind: "undo" });
-    expect(resolveAlias("erase")).toEqual({ kind: "delete" });
-  });
-  it("returns null for unknown names", () => {
-    expect(resolveAlias("banana")).toBeNull();
-    expect(resolveAlias("constructor")).toBeNull(); // not an inherited property of the table
-    expect(resolveAlias("toString")).toBeNull();
-    expect(resolveAlias("__proto__")).toBeNull();
   });
 });

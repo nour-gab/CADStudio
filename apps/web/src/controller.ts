@@ -1,3 +1,4 @@
+import { completions } from "@cadweb/commands";
 import type { Editor } from "@cadweb/editor";
 import { type BBox, bboxUnion } from "@cadweb/geometry";
 import { type Scene, SceneBuilder, SvgRenderer, sceneInput } from "@cadweb/renderer";
@@ -17,7 +18,14 @@ export type Status = {
   readonly cursor: string;
   readonly snap: string | null;
   readonly count: string;
+  /** The prompt's `[options]`, clickable. */
+  readonly options: readonly string[];
+  /** The last lines of the command-line transcript (F2 shows all of `editor.history`). */
+  readonly history: readonly string[];
 };
+
+/** How many transcript lines the command line shows above the prompt. */
+export const HISTORY_LINES = 3;
 
 /** Wheel deltas come in pixels, lines (Firefox with a mouse) or pages: convert to pixels. */
 export const WHEEL_LINE_PX = 40;
@@ -39,8 +47,8 @@ export const wheelFactor = (deltaY: number, deltaMode = 0): number => {
 
 /**
  * Does this key, pressed over the drawing, start typing a command? Printable characters do, as in
- * AutoCAD: type `L` Enter without clicking the command bar first. Space doesn't (it holds pan),
- * and neither do shortcuts with Ctrl or Alt.
+ * the reference: type `L` Enter without clicking the command bar first. Space doesn't (a tap is
+ * Enter, a hold pans), and neither do shortcuts with Ctrl or Alt.
  */
 export const opensCommandBar = (k: KeyInput): boolean =>
   k.key.length === 1 && k.key !== " " && !k.ctrl && !k.alt;
@@ -55,6 +63,8 @@ export class Controller {
   /** A pan in progress: the last pointer position and the button that started it. */
   #pan: { x: number; y: number; button: Button } | null = null;
   #spaceHeld = false;
+  /** Did the Space hold pan? Then its release is not Enter. */
+  #spacePanned = false;
   #message: string | null = null;
   readonly #builder = new SceneBuilder();
   readonly #renderer = new SvgRenderer();
@@ -70,6 +80,7 @@ export class Controller {
     // Middle button, or Space + left (trackpads have no middle button): pan, never draw.
     if (button === 1 || (button === 0 && this.#spaceHeld)) {
       this.#pan = { x, y, button };
+      if (button === 0) this.#spacePanned = true;
       return;
     }
     this.#message = null;
@@ -112,7 +123,9 @@ export class Controller {
   key(k: KeyInput): boolean {
     const lower = k.key.toLowerCase();
     if (k.key === " ") {
-      this.#spaceHeld = true; // held: left-drag pans (and the page must not scroll)
+      // held: left-drag pans (and the page must not scroll); a tap is Enter, on release
+      if (!this.#spaceHeld) this.#spacePanned = false;
+      this.#spaceHeld = true;
       return true;
     }
     if (k.ctrl && lower === "z") {
@@ -127,12 +140,12 @@ export class Controller {
       return true;
     }
     if (k.key === "Delete" || (k.key === "Backspace" && !this.editor.busy)) {
-      // The command bar's "erase" gives the student feedback: "deleted 3 (1 on locked layers kept)".
-      this.#message = this.editor.typed("erase").message;
+      // Feedback for the student: "deleted 3 (1 on locked layers kept)".
+      this.#message = this.editor.eraseSelection();
       return true;
     }
     if (k.key === "Escape" || k.key === "Enter" || k.key === "Backspace") {
-      // Backspace while busy: take back the last polyline vertex (Step 11), not delete walls.
+      // Backspace while busy: the command's Undo (the last segment or vertex), not delete walls.
       this.#message = null;
       this.editor.key(k.key);
       return true;
@@ -141,20 +154,24 @@ export class Controller {
   }
 
   keyUp(k: KeyInput): void {
-    if (k.key === " ") this.#spaceHeld = false;
+    if (k.key !== " " || !this.#spaceHeld) return;
+    this.#spaceHeld = false;
+    // Space is Enter, as in the reference: finish, accept the default, repeat the last command.
+    if (!this.#spacePanned) this.submit("");
   }
 
   /**
-   * The command bar. Empty Enter is Enter (finish the polyline), as in AutoCAD; anything else is a
-   * point or a command, and its answer is shown until the next click or key.
+   * The command line, and a click on one of its `[options]`. Empty is Enter (finish, accept the
+   * default, or repeat the last command); anything else is a command, a point, a value or an
+   * option, and its answer is shown until the next click or key.
    */
   submit(text: string): void {
-    if (!text.trim()) {
-      this.#message = null;
-      this.editor.key("Enter");
-      return;
-    }
     this.#message = this.editor.typed(text).message;
+  }
+
+  /** Autocomplete for the command line: the commands and variables `text` is the start of. */
+  complete(text: string): string[] {
+    return this.editor.busy ? [] : completions(this.editor.commands, text);
   }
 
   // ---- view ----
@@ -190,6 +207,8 @@ export class Controller {
       cursor: e.cursor ? `${e.cursor[0].toFixed(2)}, ${e.cursor[1].toFixed(2)}` : "-",
       snap: e.snap ? `snap: ${e.snap.kind}` : null,
       count: `${n} ${n === 1 ? "entity" : "entities"}`,
+      options: e.options,
+      history: e.history.slice(-HISTORY_LINES),
     };
   }
 

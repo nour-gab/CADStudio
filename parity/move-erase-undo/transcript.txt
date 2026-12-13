@@ -1,0 +1,22 @@
+Command: RECTANG
+Specify first corner point: 0,0
+Specify other corner point: 10,10
+Command: MOVE
+Select objects: 0,5
+1 found
+Select objects:
+Specify base point or [Displacement] <Displacement>: 0,0
+Specify second point or <use first point as displacement>: @20,0
+Command: MOVE
+Select objects: 20,5
+1 found
+Select objects:
+Specify base point or [Displacement] <Displacement>: D
+Specify displacement <0.0000,0.0000>: 0,-5
+Command: ERASE
+Select objects: ALL
+1 found
+Select objects:
+Command: U
+Command: U
+Command: REDO

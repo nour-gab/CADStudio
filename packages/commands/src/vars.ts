@@ -1,0 +1,155 @@
+import { NumSchema, Vec2Schema } from "@cadweb/doc-model";
+import { OpError } from "@cadweb/ops";
+import { z } from "zod";
+
+/**
+ * System variables (ADR 0017): every setting has a name, a type, a default and a scope.
+ * - drawing: travels with the drawing (units, precision, snap spacing);
+ * - user: the person's preferences (running snaps, pickfirst), never changed by opening a file;
+ * - session: forgotten on reload (last point, last radius).
+ * `SETVAR`, typing a name at the command line, the status bar and the agent all use this one table.
+ */
+export type VarScope = "drawing" | "user" | "session";
+export type VarDef = {
+  readonly name: string;
+  readonly scope: VarScope;
+  readonly schema: z.ZodType;
+  readonly default: unknown;
+  readonly summary: string;
+};
+
+const flag = z.union([z.literal(0), z.literal(1)]);
+const int = (min: number, max: number) => z.number().int().min(min).max(max);
+
+/** Object snap bits, as `OSMODE` stores them. Only the kinds the snapper has today are listed. */
+export const OSNAP_BITS = { endpoint: 1, midpoint: 2, center: 4, quadrant: 16, intersection: 32 };
+
+// Defaults keep Part 2's behaviour where it differs from the reference (listed in the parity
+// report): OSMODE also snaps midpoints and quadrants, SNAPMODE is on, PICKBOX is 8 px.
+export const VARS: readonly VarDef[] = [
+  {
+    name: "OSMODE",
+    scope: "user",
+    schema: int(0, 16383),
+    default: 55,
+    summary: "running object snaps, as bits: 1 end, 2 mid, 4 center, 16 quadrant, 32 intersection",
+  },
+  {
+    name: "SNAPMODE",
+    scope: "drawing",
+    schema: flag,
+    default: 1,
+    summary: "snap to the snap grid (F9)",
+  },
+  {
+    name: "SNAPUNIT",
+    scope: "drawing",
+    schema: NumSchema.pipe(z.number().nonnegative()),
+    default: 10,
+    summary: "snap grid spacing",
+  },
+  {
+    name: "GRIDUNIT",
+    scope: "drawing",
+    schema: NumSchema.pipe(z.number().nonnegative()),
+    default: 10,
+    summary: "displayed grid spacing (0: adaptive)",
+  },
+  {
+    name: "PICKFIRST",
+    scope: "user",
+    schema: flag,
+    default: 1,
+    summary: "select first, then the command",
+  },
+  {
+    name: "PICKBOX",
+    scope: "user",
+    schema: int(0, 50),
+    default: 8,
+    summary: "pick and snap distance, in pixels",
+  },
+  {
+    name: "LUPREC",
+    scope: "drawing",
+    schema: int(0, 8),
+    default: 4,
+    summary: "decimal places shown for lengths",
+  },
+  {
+    name: "LASTPOINT",
+    scope: "session",
+    schema: Vec2Schema,
+    default: [0, 0],
+    summary: "the last point entered",
+  },
+  {
+    name: "CIRCLERAD",
+    scope: "session",
+    schema: NumSchema.pipe(z.number().nonnegative()),
+    default: 0,
+    summary: "default radius for CIRCLE (0: none)",
+  },
+];
+
+/** Where user-scope values are kept between sessions: localStorage in the app, memory in tests. */
+export interface Preferences {
+  load(name: string): unknown;
+  save(name: string, value: unknown): void;
+}
+export const memoryPreferences = (): Preferences => {
+  const m = new Map<string, unknown>();
+  return { load: (n) => m.get(n), save: (n, v) => void m.set(n, v) };
+};
+
+const BY_NAME = new Map(VARS.map((v) => [v.name, v]));
+export const varDef = (name: string): VarDef | undefined => BY_NAME.get(name.trim().toUpperCase());
+
+export class Vars {
+  readonly #values = new Map<string, unknown>();
+  readonly #prefs: Preferences;
+  readonly #listeners = new Set<() => void>();
+
+  constructor(prefs: Preferences = memoryPreferences(), initial: Record<string, unknown> = {}) {
+    this.#prefs = prefs;
+    for (const def of VARS) {
+      const saved = def.scope === "user" ? def.schema.safeParse(prefs.load(def.name)) : null;
+      this.#values.set(def.name, saved?.success ? saved.data : def.default);
+    }
+    for (const [name, value] of Object.entries(initial)) this.set(name, value);
+  }
+
+  get(name: string): unknown {
+    const def = varDef(name);
+    if (!def) throw new OpError("NOT_FOUND", `system variable ${name}`, { path: [name] });
+    return this.#values.get(def.name);
+  }
+  num(name: string): number {
+    return this.get(name) as number;
+  }
+
+  /** Validates by the variable's schema; an invalid value is an OpError and changes nothing. */
+  set(name: string, value: unknown): void {
+    const def = varDef(name);
+    if (!def) throw new OpError("NOT_FOUND", `system variable ${name}`, { path: [name] });
+    const parsed = def.schema.safeParse(value);
+    if (!parsed.success)
+      throw new OpError(
+        "INVALID",
+        `${def.name}: ${parsed.error.issues[0]?.message ?? "invalid value"}`,
+        {
+          path: [def.name],
+        },
+      );
+    // shortcut: drawing-scope values live here until Step 19 adds `vars` to the drawing (then
+    // they change through an undoable op and travel with the file).
+    this.#values.set(def.name, parsed.data);
+    if (def.scope === "user") this.#prefs.save(def.name, parsed.data);
+    for (const l of this.#listeners) l();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+}

@@ -30,6 +30,13 @@ const drag = (editor: Editor, from: Vec2, to: Vec2) => {
   at(editor, "move", to);
   at(editor, "up", to);
 };
+/** LINE from a to b, then Enter: one line, back at `Command:`. */
+const drawLine = (editor: Editor, a: Vec2, b: Vec2) => {
+  editor.setTool("line");
+  click(editor, a);
+  click(editor, b);
+  editor.key("Enter");
+};
 const entities = (e: Editor) => Object.values(e.engine.doc.entities);
 const ids = (e: Editor) => Object.keys(e.engine.doc.entities);
 const line = (e: Editor, i = 0) => entities(e)[i] as Line;
@@ -37,15 +44,23 @@ const lastRecord = (sink: { records: TransactionRecord[] }) =>
   sink.records.at(-1) as TransactionRecord;
 
 describe("drawing with the mouse", () => {
-  it("draws a line with two clicks", () => {
+  it("LINE draws a segment per click and keeps going until Enter", () => {
     const { editor } = make();
     editor.setTool("line");
+    expect(editor.hint).toBe("Specify first point:");
     click(editor, [0, 0]);
-    expect(editor.phase).toBe("armed");
+    expect(editor.hint).toBe("Specify next point or [Undo]:");
     click(editor, [100, 0]);
-    expect(editor.phase).toBe("idle");
-    expect(entities(editor)).toHaveLength(1);
     expect(line(editor)).toMatchObject({ type: "line", a: [0, 0], b: [100, 0] });
+    expect(editor.hint).toBe("Specify next point or [Undo]:");
+    click(editor, [100, 50]);
+    expect(editor.hint).toBe("Specify next point or [Close/Undo]:"); // from two segments on
+    click(editor, [0, 50]);
+    expect(editor.command).toBe("LINE");
+    editor.key("Enter");
+    expect(editor.busy).toBe(false);
+    expect(entities(editor)).toHaveLength(3);
+    expect(line(editor, 1)).toMatchObject({ a: [100, 0], b: [100, 50] });
   });
 
   it("shows a ghost while the second point is still to be picked, and no entity yet", () => {
@@ -62,7 +77,8 @@ describe("drawing with the mouse", () => {
     editor.setTool("line");
     click(editor, [0, 0]);
     editor.key("Escape");
-    expect(editor.phase).toBe("idle");
+    expect(editor.busy).toBe(false);
+    expect(editor.history.at(-1)).toBe("*Cancel*");
     expect(sink.records).toHaveLength(0);
   });
 
@@ -78,7 +94,8 @@ describe("drawing with the mouse", () => {
     click(editor, [200, 0]);
     click(editor, [250, 0]);
     click(editor, [250, 50]);
-    editor.key("c");
+    editor.typed("c"); // the Close option
+    expect(editor.busy).toBe(false);
     expect(entities(editor).map((e) => e.type)).toEqual(["circle", "polyline", "polyline"]);
     expect(entities(editor)[0]).toMatchObject({ c: [0, 0], r: 50 });
     expect(entities(editor)[2]).toMatchObject({ closed: true });
@@ -86,9 +103,7 @@ describe("drawing with the mouse", () => {
 
   it("each drawn entity is ONE undo step recorded in the log with source 'canvas'", () => {
     const { editor, sink } = make();
-    editor.setTool("line");
-    click(editor, [0, 0]);
-    click(editor, [10, 0]);
+    drawLine(editor, [0, 0], [10, 0]);
     expect(sink.records.map((r) => [r.command, r.source])).toEqual([["line.create", "canvas"]]);
     editor.undo();
     expect(entities(editor)).toHaveLength(0);
@@ -101,9 +116,7 @@ describe("drawing with the mouse", () => {
     };
     expect(editor.setLayer("nope")).toBe(false);
     expect(editor.setLayer(walls.layer.id)).toBe(true);
-    editor.setTool("line");
-    click(editor, [0, 0]);
-    click(editor, [10, 0]);
+    drawLine(editor, [0, 0], [10, 0]);
     expect(line(editor).layerId).toBe(walls.layer.id);
     editor.undo();
     editor.undo(); // the layer's creation
@@ -114,10 +127,9 @@ describe("drawing with the mouse", () => {
 describe("the log says how each point was picked (ADR 0013)", () => {
   it("snapped, free and typed points", () => {
     const { editor, sink } = make();
-    editor.setTool("line");
-    click(editor, [0, 0]);
-    click(editor, [100, 0]);
+    drawLine(editor, [0, 0], [100, 0]);
     const first = ids(editor)[0];
+    editor.setTool("line");
     click(editor, [101, 1]); // snaps to the endpoint of the first line
     editor.typed("@0,80");
     expect(lastRecord(sink).picks).toEqual([
@@ -147,7 +159,7 @@ describe("the log says how each point was picked (ADR 0013)", () => {
     editor.typed("200,0");
     click(editor, [250, 0]);
     editor.typed("@0,50");
-    editor.key("Backspace"); // taken back: no pick for it
+    editor.key("Backspace"); // PLINE's Undo: taken back, no pick for it
     editor.typed("@10,10");
     editor.key("Enter");
     expect(lastRecord(sink).picks?.map((p) => [p.path, p.via])).toEqual([
@@ -159,11 +171,11 @@ describe("the log says how each point was picked (ADR 0013)", () => {
 
   it("move logs where the base and the destination came from", () => {
     const { editor, sink } = make();
-    editor.setTool("line");
-    click(editor, [0, 0]);
-    click(editor, [100, 0]);
+    drawLine(editor, [0, 0], [100, 0]);
+    editor.typed("line");
     editor.typed("200,0");
     editor.typed("@0,50");
+    editor.typed(""); // Enter ends LINE
     const [first, second] = ids(editor);
     editor.setTool("select");
     click(editor, [50, 0]);
@@ -189,9 +201,8 @@ describe("snapping", () => {
 
   it("snaps a new line's start exactly onto an existing endpoint", () => {
     const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
     editor.setTool("line");
-    click(editor, [0, 0]);
-    click(editor, [100, 0]);
     click(editor, [102.5, 1.5]); // close, but not exact
     expect(editor.snap?.kind).toBe("endpoint");
     click(editor, [100, 80]);
@@ -220,12 +231,8 @@ describe("snapping", () => {
 describe("selecting", () => {
   const withTwoLines = () => {
     const ctx = make();
-    ctx.editor.setTool("line");
-    click(ctx.editor, [0, 0]);
-    click(ctx.editor, [100, 0]);
-    click(ctx.editor, [0, 50]);
-    click(ctx.editor, [100, 50]);
-    ctx.editor.setTool("select");
+    drawLine(ctx.editor, [0, 0], [100, 0]);
+    drawLine(ctx.editor, [0, 50], [100, 50]);
     return ctx;
   };
 
@@ -316,7 +323,7 @@ describe("selecting", () => {
     editor.engine.execute(createLine({ a: [0, 5], b: [10, 5], layerId: layer.layer.id }));
     editor.selection.set(ids(editor));
     editor.engine.execute(updateLayer({ id: layer.layer.id, set: { locked: true } }));
-    expect(editor.typed("e")).toEqual({ ok: true, message: "deleted 1 (1 on locked layers kept)" });
+    expect(editor.eraseSelection()).toBe("deleted 1 (1 on locked layers kept)");
     editor.selection.set(ids(editor));
     editor.engine.execute(updateLayer({ id: layer.layer.id, set: { visible: false } }));
     expect(editor.selection.ids).toEqual([]);
@@ -326,12 +333,10 @@ describe("selecting", () => {
 describe("moving", () => {
   it("moves the selection: base point, then destination, with a ghost in between", () => {
     const { editor } = make();
-    editor.setTool("line");
-    click(editor, [0, 0]);
-    click(editor, [100, 0]);
-    editor.setTool("select");
+    drawLine(editor, [0, 0], [100, 0]);
     click(editor, [50, 0]);
-    editor.setTool("move");
+    editor.setTool("move"); // noun-verb: the selection is used (PICKFIRST)
+    expect(editor.hint).toBe("Specify base point or [Displacement] <Displacement>:");
     click(editor, [0, 0]);
     at(editor, "move", [20, 30]);
     expect(editor.preview.ghosts).toMatchObject([{ a: [20, 30], b: [120, 30] }]);
@@ -343,10 +348,33 @@ describe("moving", () => {
     expect(line(editor)).toMatchObject({ a: [0, 0], b: [100, 0] });
   });
 
-  it("explains itself when nothing is selected", () => {
+  it("verb-noun: with nothing selected it asks, clicks add to the set, Enter ends it", () => {
     const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
+    drawLine(editor, [0, 50], [100, 50]);
     editor.setTool("move");
-    expect(editor.hint).toMatch(/select entities first/);
+    expect(editor.hint).toBe("Select objects:");
+    click(editor, [50, 0]);
+    click(editor, [50, 25]); // a miss keeps what was picked
+    click(editor, [50, 50]); // a click adds, it does not replace
+    expect(editor.selection.ids).toHaveLength(2);
+    editor.key("Enter");
+    expect(editor.hint).toBe("Specify base point or [Displacement] <Displacement>:");
+    editor.typed("0,0");
+    editor.typed("0,10");
+    expect(entities(editor).map((e) => (e as Line).a)).toEqual([
+      [0, 10],
+      [0, 60],
+    ]);
+  });
+
+  it("ERASE with a selection erases it and says what stayed on locked layers", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
+    editor.selection.set(ids(editor));
+    editor.typed("e");
+    expect(entities(editor)).toHaveLength(0);
+    expect(editor.busy).toBe(false);
   });
 });
 
@@ -356,11 +384,13 @@ describe("undo inside a gesture steps back the gesture, not the drawing", () => 
     editor.typed("l");
     editor.typed("0,0");
     editor.typed("10,0");
+    editor.typed("");
     editor.typed("pl");
     editor.typed("0,10");
     editor.typed("@10,0");
     editor.typed("@0,10");
-    expect(editor.typed("u")).toEqual({ ok: true, message: "stepped back" });
+    expect(editor.typed("u").ok).toBe(true); // PLINE's own Undo option
+    expect(editor.hint).toBe("Specify next point or [Undo]:");
     editor.key("Enter");
     expect(entities(editor)).toHaveLength(2);
     expect((entities(editor)[1] as Polyline).pts).toEqual([
@@ -369,19 +399,30 @@ describe("undo inside a gesture steps back the gesture, not the drawing", () => 
     ]);
   });
 
-  it("armed line: undo drops the first point; idle: undo undoes the drawing", () => {
+  it("inside LINE undo takes back a segment; at Command: it undoes the drawing", () => {
     const { editor } = make();
     editor.typed("l");
     editor.typed("0,0");
     editor.typed("10,0");
-    editor.typed("5,5"); // armed again
+    editor.typed("@0,10");
     expect(editor.undo()).toBe("gesture");
-    expect(editor.phase).toBe("idle");
     expect(entities(editor)).toHaveLength(1);
+    expect(editor.busy).toBe(true); // still in LINE, from 10,0
+    editor.key("Escape");
     expect(editor.undo()).toBe("drawing");
     expect(entities(editor)).toHaveLength(0);
     expect(editor.undo()).toBe("nothing");
-    expect(editor.typed("u")).toEqual({ ok: false, message: "nothing to undo" });
+    expect(editor.typed("u").message).toBe("Everything has been undone");
+  });
+
+  it("a started command with no Undo option is cancelled, not the drawing undone", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [10, 0]);
+    editor.setTool("rect");
+    click(editor, [0, 0]);
+    expect(editor.undo()).toBe("gesture");
+    expect(editor.busy).toBe(false);
+    expect(entities(editor)).toHaveLength(1);
   });
 
   it("busy says whether a gesture is in progress, for every tool", () => {
@@ -391,11 +432,6 @@ describe("undo inside a gesture steps back the gesture, not the drawing", () => 
     editor.typed("0,0");
     expect(editor.busy).toBe(true);
     editor.key("Escape");
-    expect(editor.busy).toBe(false);
-    editor.setTool("select");
-    at(editor, "down", [50, 50]);
-    expect(editor.busy).toBe(true); // a press that may become a box
-    at(editor, "up", [50, 50]);
     expect(editor.busy).toBe(false);
   });
 });
@@ -416,13 +452,14 @@ describe("the command bar", () => {
     editor.typed("@0,40");
     editor.typed("@10<0");
     editor.typed("@10<90");
-    expect(line(editor, 1)).toMatchObject({ a: [20, 50], b: [20, 60] });
+    expect(line(editor, 2)).toMatchObject({ a: [20, 50], b: [20, 60] });
   });
 
   it("aliases switch tools and run commands", () => {
     const { editor } = make();
     editor.typed("c");
     expect(editor.toolId).toBe("circle");
+    editor.key("Escape");
     editor.typed("pl");
     editor.typed("0,0");
     editor.typed("5,0");
@@ -431,26 +468,32 @@ describe("the command bar", () => {
     expect(entities(editor)).toHaveLength(1);
     editor.typed("u");
     expect(entities(editor)).toHaveLength(0);
-    expect(editor.typed("redo")).toEqual({ ok: true, message: "redone" });
+    editor.typed("redo");
     expect(entities(editor)).toHaveLength(1);
-    expect(editor.typed("redo")).toEqual({ ok: false, message: "nothing to redo" });
+    expect(editor.typed("redo").message).toBe("Everything has been redone");
+    editor.typed(""); // Enter at Command: repeats the last command
+    expect(editor.history.at(-1)).toBe("Everything has been redone");
   });
 
   it("gives clear feedback for mistakes instead of throwing", () => {
     const { editor } = make();
-    expect(editor.typed("")).toMatchObject({ ok: false });
-    expect(editor.typed("banana")).toEqual({ ok: false, message: 'unknown command "banana"' });
-    expect(editor.typed("constructor")).toEqual({
+    const unknown = (name: string) => ({
       ok: false,
-      message: 'unknown command "constructor"',
+      message: `Unknown command "${name}". Type HELP for a list of commands.`,
     });
-    expect(editor.typed("5,5")).toMatchObject({
-      ok: false,
-      message: expect.stringMatching(/drawing tool first/),
-    });
+    expect(editor.typed("banana")).toEqual(unknown("BANANA"));
+    expect(editor.typed("constructor")).toEqual(unknown("CONSTRUCTOR"));
+    expect(editor.typed("5,5")).toEqual(unknown("5,5"));
     editor.typed("l");
     expect(editor.typed("1e999,0")).toEqual({ ok: false, message: "coordinates out of range" });
-    expect(editor.typed("e")).toEqual({ ok: false, message: "nothing selected" });
+    expect(editor.typed("banana")).toEqual({
+      ok: false,
+      message: "Point or option keyword required.",
+    });
+    expect(editor.failure).toBeNull(); // the user's mistakes are feedback, not failures
+    editor.key("Escape");
+    editor.typed("e");
+    expect(editor.hint).toBe("Select objects:");
   });
 });
 
@@ -466,12 +509,14 @@ describe("errors", () => {
     click(editor, [0, 0]);
     click(editor, [10, 0]);
     expect(editor.error).toBe("INVALID sink: log is full");
+    expect(editor.failure).toBe("INVALID sink: log is full");
     at(editor, "move", [20, 20]); // still readable after the mouse moves on
     expect(editor.error).toBe("INVALID sink: log is full");
-    expect(editor.phase).toBe("idle");
     expect(entities(editor)).toHaveLength(0);
-    at(editor, "down", [20, 20]); // gone at the next deliberate action
+    expect(editor.hint).toBe("Specify next point or [Undo]:"); // the segment was not drawn
+    editor.key("Escape"); // gone at the next deliberate action
     expect(editor.error).toBeNull();
+    expect(editor.busy).toBe(false);
   });
 
   it("anything else is a bug and is NOT swallowed", () => {
@@ -511,7 +556,7 @@ describe("notifications", () => {
     at(editor, "down", [0, 0]);
     calls = 0;
     const v = editor.version;
-    at(editor, "down", [10, 0]); // tool state + commit + index + selection prune
+    at(editor, "down", [10, 0]); // runtime state + commit + index + selection prune
     expect(calls).toBe(1);
     expect(editor.version).toBe(v + 1);
     calls = 0;
@@ -544,9 +589,10 @@ describe("notifications", () => {
 
   it("hint changes as the gesture progresses", () => {
     const { editor } = make();
-    editor.setTool("line");
-    expect(editor.hint).toMatch(/start point/);
+    expect(editor.hint).toMatch(/select/i); // at Command:, the select tool's hint
+    editor.setTool("circle");
+    expect(editor.hint).toBe("Specify center point for circle or [3P/2P]:");
     click(editor, [0, 0]);
-    expect(editor.hint).toMatch(/end point/);
+    expect(editor.hint).toMatch(/^Specify radius of circle or \[Diameter\]/);
   });
 });

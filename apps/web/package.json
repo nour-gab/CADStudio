@@ -22,6 +22,7 @@
     "vite": "^8.4.1"
   },
   "dependencies": {
+    "@cadweb/commands": "workspace:*",
     "@cadweb/doc-model": "workspace:*",
     "@cadweb/editor": "workspace:*",
     "@cadweb/engine": "workspace:*",

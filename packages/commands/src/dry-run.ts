@@ -1,7 +1,9 @@
-import type { Entity } from "@cadweb/doc-model";
+import type { Drawing, Entity, EntityRegistry } from "@cadweb/doc-model";
 import type { Command } from "@cadweb/engine";
 import { OpError } from "@cadweb/ops";
-import { NO_PREVIEW, type Preview, type ToolContext } from "./types";
+
+/** What a dry run needs: the drawing it runs against and the registry its command builds with. */
+export type DocContext = { readonly doc: Drawing; readonly registry: EntityRegistry };
 
 /**
  * The command for some arguments, or null when the command rejects them (a degenerate gesture:
@@ -44,7 +46,7 @@ const allFinite = (x: unknown): boolean => {
  * `applyOps`, which copies the whole entity container per op and would make a 100k-entity move
  * preview quadratic. tools.prop.test.ts checks every ghost against what the engine really commits.
  */
-export const dryRun = (command: Command, ctx: ToolContext): Entity[] | null => {
+export const dryRun = (command: Command, ctx: DocContext): Entity[] | null => {
   let n = 0;
   let ops: ReturnType<Command["build"]>;
   try {
@@ -74,14 +76,5 @@ export const dryRun = (command: Command, ctx: ToolContext): Entity[] | null => {
 };
 
 /** A command, if a dry run says the engine will accept it; null for a gesture to ignore. */
-export const runnable = (command: Command | null, ctx: ToolContext): Command | null =>
+export const runnable = (command: Command | null, ctx: DocContext): Command | null =>
   command && dryRun(command, ctx) ? command : null;
-
-/**
- * The preview of a command: its dry run. The ghost cannot disagree with the committed result, and
- * every later command (trim, fillet, offset in M2) gets a preview without writing ghost code.
- */
-export const previewOf = (command: Command | null, ctx: ToolContext): Preview => {
-  const ghosts = command && dryRun(command, ctx);
-  return ghosts ? { ghosts } : NO_PREVIEW;
-};

@@ -1,0 +1,324 @@
+import type { Circle, Line, Polyline } from "@cadweb/doc-model";
+import { createLine, deleteEntities, memorySink } from "@cadweb/engine";
+import { createTestEngine } from "@cadweb/engine/testkit";
+import type { TransactionRecord } from "@cadweb/ops";
+import { describe, expect, it } from "vitest";
+import { formatNumber, formatPrompt, kw, matchKeyword } from "./prompt";
+import { COMMANDS, completions, createRegistry, defaultCommands } from "./registry";
+import { type CommandDef, Runtime } from "./runtime";
+import { headlessRuntime, runScript, scriptInputs } from "./scr";
+import { ask, commit } from "./script";
+import { Vars } from "./vars";
+
+const setup = (selection: () => readonly string[] = () => []) => {
+  const sink = memorySink();
+  const engine = createTestEngine({ sink });
+  const vars = new Vars();
+  const rt = headlessRuntime(engine, { vars, selection });
+  const type = (...inputs: string[]) => {
+    for (const i of inputs) rt.submit(i);
+  };
+  const ents = () => Object.values(engine.doc.entities);
+  return { engine, vars, rt, type, ents, sink };
+};
+
+describe("prompts and keywords", () => {
+  it("formats options and defaults the way every command will", () => {
+    expect(
+      formatPrompt({ prompt: "Specify next point", keywords: [kw("Close"), kw("Undo")] }),
+    ).toBe("Specify next point or [Close/Undo]: ");
+    expect(
+      formatPrompt({
+        prompt: "Specify radius of circle",
+        keywords: [kw("Diameter")],
+        defaultText: "5.0000",
+      }),
+    ).toBe("Specify radius of circle or [Diameter] <5.0000>: ");
+    expect(
+      formatPrompt({
+        prompt: "Enter an option",
+        keywords: [kw("Yes"), kw("No")],
+        keywordOnly: true,
+      }),
+    ).toBe("Enter an option [Yes/No]: ");
+    expect(formatNumber(-0.00001, 4)).toBe("0.0000");
+  });
+
+  it("a keyword matches its capital letters, its name, or an unambiguous prefix, in any case", () => {
+    const ks = [kw("cuTting edges"), kw("eRase"), kw("Undo"), kw("3P")];
+    const name = (t: string) => {
+      const m = matchKeyword(t, ks);
+      return m.ok ? m.keyword.name : m.reason;
+    };
+    expect(name("t")).toBe("cuTting edges");
+    expect(name("R")).toBe("eRase");
+    expect(name("erase")).toBe("eRase");
+    expect(name("un")).toBe("Undo");
+    expect(name("3p")).toBe("3P");
+    expect(name("x")).toBe("none");
+    expect(matchKeyword("c", [kw("CEnter"), kw("CLose")])).toEqual({
+      ok: false,
+      reason: "ambiguous",
+    });
+    expect(matchKeyword("cl", [kw("CEnter"), kw("CLose")])).toMatchObject({ ok: true });
+  });
+
+  it("a script file: every space or line break is one Enter", () => {
+    expect(scriptInputs("LINE 0,0 10,0  ")).toEqual(["LINE", "0,0", "10,0", ""]);
+    expect(scriptInputs("CIRCLE\n5,5\n2\n")).toEqual(["CIRCLE", "5,5", "2"]);
+    expect(scriptInputs("no enter")).toEqual(["no"]);
+  });
+});
+
+describe("the command line", () => {
+  it("LINE draws one line per segment, Close joins the start, and the transcript reads like the reference", () => {
+    const { rt, type, ents } = setup();
+    type("L", "0,0", "10,0", "10,10", "c");
+    expect(ents()).toHaveLength(3);
+    expect((ents()[2] as Line).b).toEqual([0, 0]);
+    expect(rt.running).toBe(false);
+    expect(rt.history).toEqual([
+      "Command: L",
+      "Specify first point: 0,0",
+      "Specify next point or [Undo]: 10,0",
+      "Specify next point or [Undo]: 10,10",
+      "Specify next point or [Close/Undo]: c",
+    ]);
+  });
+
+  it("Undo inside LINE takes back a segment; before any segment it drops the first point", () => {
+    const { rt, type, ents } = setup();
+    type("LINE", "0,0", "10,0", "u");
+    expect(ents()).toHaveLength(0);
+    expect(rt.prompt).toBe("Specify next point or [Undo]: ");
+    type("u");
+    expect(rt.prompt).toBe("Specify first point: ");
+    type("5,5", "6,6", "");
+    expect(ents()).toMatchObject([{ a: [5, 5], b: [6, 6] }]);
+  });
+
+  it("Esc stops the command and keeps what it already committed; Enter at Command: repeats it", () => {
+    const { rt, type, ents } = setup();
+    type("l", "0,0", "1,0", "2,0");
+    rt.cancel();
+    expect(ents()).toHaveLength(2);
+    expect(rt.history.at(-1)).toBe("*Cancel*");
+    type("", "5,5", "6,6", "");
+    expect(ents()).toHaveLength(3);
+    expect(rt.history).toContain("Command: LINE");
+  });
+
+  it("CIRCLE: radius, Diameter, 2P, 3P, and the remembered radius as the default", () => {
+    const { rt, type, ents, vars } = setup();
+    type("C", "0,0", "5");
+    expect(vars.get("CIRCLERAD")).toBe(5);
+    type("C", "10,0", "d", "4");
+    type("C", "20,0");
+    expect(rt.prompt).toBe("Specify radius of circle or [Diameter] <2.0000>: "); // the last radius
+    type("");
+    type("C", "2p", "0,10", "4,10");
+    type("C", "3p", "0,0", "2,0", "1,0"); // collinear: refused, asks again
+    expect(rt.message).toBe("Circle does not exist.");
+    type("0,2");
+    expect(ents().map((e) => [(e as Circle).c, (e as Circle).r])).toEqual([
+      [[0, 0], 5],
+      [[10, 0], 2],
+      [[20, 0], 2],
+      [[2, 10], 2],
+      [[1, 1], Math.SQRT2],
+    ]);
+  });
+
+  it("refuses bad input with the reference's messages and keeps waiting", () => {
+    const { rt, type } = setup();
+    type("banana");
+    expect(rt.message).toBe('Unknown command "BANANA". Type HELP for a list of commands.');
+    type("C", "0,0", "-1");
+    expect(rt.message).toBe("Value must be positive and nonzero.");
+    type("zz");
+    expect(rt.message).toBe("Requires numeric distance, second point, or option keyword.");
+    expect(rt.command).toBe("CIRCLE");
+  });
+
+  it("PLINE: vertices, Undo, Close; Enter with one point draws nothing", () => {
+    const { type, ents } = setup();
+    type("PL", "0,0", "");
+    expect(ents()).toHaveLength(0);
+    type("PL", "0,0", "10,0", "10,10", "5,5", "u", "0,10", "c");
+    expect(ents()).toMatchObject([
+      {
+        type: "polyline",
+        closed: true,
+        pts: [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+          [0, 10],
+        ],
+      },
+    ]);
+    expect((ents()[0] as Polyline).pts).toHaveLength(4);
+  });
+
+  it("MOVE uses the selection (PICKFIRST) or asks for objects; Enter at the second point is a displacement", () => {
+    let selected: string[] = [];
+    const { rt, type, ents, engine } = setup(() => selected);
+    type("L", "0,0", "10,0", "");
+    const id = (ents()[0] as Line).id;
+    type("M");
+    expect(rt.prompt).toBe("Select objects: ");
+    rt.select([id]);
+    type("0,0", "5,5");
+    expect(engine.doc.entities[id]).toMatchObject({ a: [5, 5], b: [15, 5] });
+    selected = [id];
+    type("MOVE", "1,1", "");
+    expect(engine.doc.entities[id]).toMatchObject({ a: [6, 6] });
+    type("MOVE");
+    expect(rt.prompt).toBe("Specify base point or [Displacement] <Displacement>: ");
+    type("", "-6,-6"); // Enter = Displacement: the point typed is the offset
+    expect(engine.doc.entities[id]).toMatchObject({ a: [0, 0] });
+    type("M", "D", "");
+    expect(rt.running).toBe(false); // Enter at the displacement: no move
+    expect(engine.doc.entities[id]).toMatchObject({ a: [0, 0] });
+  });
+
+  it("ERASE, U, UNDO n, REDO", () => {
+    let selected: string[] = [];
+    const { type, ents, rt } = setup(() => selected);
+    type("L", "0,0", "1,0", "2,0", "3,0", "");
+    expect(ents()).toHaveLength(3);
+    selected = [(ents()[0] as Line).id];
+    type("E");
+    expect(ents()).toHaveLength(2);
+    type("U");
+    expect(ents()).toHaveLength(3);
+    type("UNDO", "2");
+    expect(ents()).toHaveLength(1);
+    type("REDO");
+    expect(ents()).toHaveLength(2);
+    type("UNDO", "99");
+    expect(rt.message).toBe("Everything has been undone");
+  });
+
+  it("system variables: by SETVAR, by typing the name, transparently mid-command; bad values refused", () => {
+    const { rt, type, vars } = setup();
+    type("SETVAR", "luprec", "2");
+    expect(vars.get("LUPREC")).toBe(2);
+    type("CIRCLERAD", "3");
+    expect(vars.get("CIRCLERAD")).toBe(3);
+    type("L", "0,0", "'SETVAR", "PICKFIRST", "0");
+    expect(vars.get("PICKFIRST")).toBe(0);
+    expect(rt.history).toContain("Resuming LINE command.");
+    expect(rt.prompt).toBe("Specify next point or [Undo]: ");
+    type("'CIRCLE");
+    expect(rt.message).toBe("** That command may not be invoked transparently **");
+    rt.cancel();
+    type("PICKFIRST", "7");
+    expect(rt.message).toBe("Invalid value for PICKFIRST.");
+    expect(rt.prompt).toBe("Enter new value for PICKFIRST <0>: "); // asked again, like the reference
+    type("0,0");
+    expect(rt.message).toBe("Requires numeric value.");
+    type("1");
+    expect(vars.get("PICKFIRST")).toBe(1);
+    expect(rt.running).toBe(false);
+    expect(rt.failure).toBeNull(); // a bad value is the user's mistake, never an engine failure
+  });
+
+  it("a click at a point that is not finite is refused, not passed to the command", () => {
+    const { rt, type, ents } = setup();
+    type("L", "0,0");
+    expect(rt.point([Number.POSITIVE_INFINITY, 0], "midpoint", [])).toBe(false);
+    expect(rt.message).toBe("coordinates out of range");
+    expect(rt.prompt).toBe("Specify next point or [Undo]: ");
+    expect(ents()).toHaveLength(0);
+  });
+
+  it("clicks log how the point was picked (ADR 0013); typed points log 'typed'", () => {
+    const { rt, type, sink } = setup();
+    type("L");
+    rt.point([0, 0], "endpoint", ["e1"]);
+    type("10,0", "");
+    const r = sink.records.at(-1) as TransactionRecord;
+    expect(r.picks).toEqual([
+      { path: ["a"], via: "endpoint", refs: ["e1"] },
+      { path: ["b"], via: "typed", refs: [] },
+    ]);
+  });
+
+  it("names and aliases are unique, and include the reference's default aliases (parity L1)", () => {
+    const reference: Record<string, string[]> = {
+      LINE: ["L"],
+      CIRCLE: ["C"],
+      RECTANG: ["REC"],
+      PLINE: ["PL"],
+      MOVE: ["M"],
+      ERASE: ["E"],
+      SETVAR: ["SET"],
+    };
+    const reg = createRegistry();
+    for (const [name, aliases] of Object.entries(reference))
+      for (const a of aliases) expect(reg.find(a)?.name).toBe(name);
+    expect(reg.find("_line")?.name).toBe("LINE"); // the global name, as buttons and scripts send it
+    expect(reg.find("constructor")).toBeUndefined();
+    expect(() =>
+      createRegistry([...COMMANDS, { ...COMMANDS[0], name: "X", aliases: ["C"] } as CommandDef]),
+    ).toThrow();
+  });
+});
+
+describe("spike: the hardest P0 prompt flow fits the runtime", () => {
+  // TRIM's shape: a loop of picks, each its own commit, with Undo and an option, until Enter.
+  const TRIMLIKE: CommandDef = {
+    name: "TRIMLIKE",
+    aliases: [],
+    summary: "test",
+    *script(ctx) {
+      const done: string[] = [];
+      for (;;) {
+        const a = yield* ask({
+          kind: "point",
+          prompt: "Select object to trim",
+          keywords: [kw("eRase"), kw("Undo")],
+          allowNone: true,
+        });
+        if (a.kind === "none") return;
+        if (a.kind === "keyword" && a.name === "Undo") {
+          if (done.pop()) yield { kind: "undoOwn" };
+          continue;
+        }
+        if (a.kind !== "point") continue;
+        const hit = Object.values(ctx.doc().entities).find(
+          (e) => e.type === "line" && Math.abs(e.a[1] - a.p[1]) < 1e-9,
+        );
+        if (hit && (yield* commit(deleteEntities({ ids: [hit.id] })))) done.push(hit.id);
+      }
+    },
+  };
+
+  it("picks commit one by one, Undo walks back, Enter ends", () => {
+    const engine = createTestEngine();
+    for (const y of [0, 1, 2]) engine.execute(createLine({ a: [0, y], b: [10, y] }));
+    const rt = new Runtime(
+      {
+        engine,
+        vars: new Vars(),
+        layerId: () => "layer-0",
+        selection: () => [],
+        tolerance: () => 0,
+      },
+      createRegistry([TRIMLIKE]),
+    );
+    runScript(rt, "TRIMLIKE 5,0 5,1 U 5,2  ");
+    expect(Object.values(engine.doc.entities).map((e) => (e as Line).a[1])).toEqual([1]);
+    expect(rt.running).toBe(false);
+  });
+});
+
+describe("autocomplete", () => {
+  it("by prefix of a name or alias, commands before system variables, each once", () => {
+    expect(completions(defaultCommands, "c")).toEqual(["CIRCLE", "CIRCLERAD"]);
+    expect(completions(defaultCommands, "pl")).toEqual(["PLINE"]); // PL and POLYLINE both lead here
+    expect(completions(defaultCommands, "'set")).toEqual(["SETVAR"]);
+    expect(completions(defaultCommands, " ")).toEqual([]);
+  });
+});

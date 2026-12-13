@@ -61,6 +61,10 @@ export function App() {
   const canvas = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [command, setCommand] = useState("");
+  const [showHistory, setShowHistory] = useState(false); // F2
+  // What the user typed, for ↑/↓ recall (most recent last), and where the recall is.
+  const typed = useRef<string[]>([]);
+  const recall = useRef(0);
   const { editor, viewport } = session;
 
   const local = (e: { clientX: number; clientY: number }) => localTo(canvas.current, e);
@@ -94,6 +98,11 @@ export function App() {
   // command in the command bar (type `L` Enter, as in AutoCAD). The command bar's own keys stay its.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F2") {
+        e.preventDefault();
+        setShowHistory((v) => !v);
+        return;
+      }
       if (e.target instanceof HTMLInputElement) return;
       const k = keyOf(e);
       if (opensCommandBar(k)) {
@@ -118,6 +127,14 @@ export function App() {
 
   const { svg } = session.frame();
   const status = session.status();
+  const suggestions = session.complete(command);
+
+  const send = (text: string) => {
+    if (text.trim()) typed.current = [...typed.current.filter((t) => t !== text), text].slice(-50);
+    recall.current = typed.current.length;
+    session.submit(text);
+    setCommand("");
+  };
 
   return (
     <div className="app">
@@ -175,32 +192,88 @@ export function App() {
         dangerouslySetInnerHTML={{ __html: svg }}
       />
 
-      <form
-        className="commandbar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          session.submit(command);
-          setCommand("");
-        }}
-      >
-        <input
-          ref={input}
-          value={command}
-          onChange={(e) => setCommand(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            // Escape cancels like in AutoCAD: clear the text, cancel the tool, back to the drawing.
-            setCommand("");
-            session.key({ key: "Escape" });
-            canvas.current?.focus();
+      <div className="commandbar">
+        {showHistory && (
+          <pre
+            className="history-window"
+            data-testid="history-window"
+            role="log"
+            aria-label="command history"
+          >
+            {editor.history.join("\n")}
+          </pre>
+        )}
+        <div className="history" data-testid="history">
+          {status.history.map((line, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the lines are a sliding window of text
+            <div key={i}>{line}</div>
+          ))}
+        </div>
+        <form
+          className="prompt-line"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(command);
           }}
-          placeholder="Command or point: L, C, REC, PL, U, 10,20, @5,0, @10<45 (Enter alone finishes)"
-          aria-label="command bar"
-        />
-      </form>
+        >
+          <span className="prompt" data-testid="hint">
+            {status.prompt}
+          </span>
+          {status.options.map((name) => (
+            <button
+              key={name}
+              type="button"
+              className="option"
+              onClick={() => send(name)}
+              title={`Choose ${name}`}
+            >
+              {name}
+            </button>
+          ))}
+          <input
+            ref={input}
+            value={command}
+            onChange={(e) => setCommand(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                // Escape cancels: clear the text, cancel the command, back to the drawing.
+                e.preventDefault();
+                setCommand("");
+                session.key({ key: "Escape" });
+                canvas.current?.focus();
+              } else if (e.key === " ") {
+                e.preventDefault(); // Space is Enter on the command line, as in the reference
+                send(command);
+              } else if (e.key === "Tab" && suggestions[0]) {
+                e.preventDefault();
+                setCommand(suggestions[0]);
+              } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                e.preventDefault();
+                const n = typed.current.length;
+                recall.current = Math.max(
+                  0,
+                  Math.min(n, recall.current + (e.key === "ArrowUp" ? -1 : 1)),
+                );
+                setCommand(typed.current[recall.current] ?? "");
+              }
+            }}
+            placeholder="Type a command: L, C, REC, PL, M, E, U (Space or Enter repeats the last)"
+            aria-label="command line"
+            aria-autocomplete="list"
+          />
+        </form>
+        {suggestions.length > 0 && (
+          <div className="suggestions" data-testid="suggestions">
+            {suggestions.map((name) => (
+              <button key={name} type="button" onClick={() => send(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="statusbar">
-        <span data-testid="hint">{status.prompt}</span>
         {status.message && <span className="message">{status.message}</span>}
         <span className="spacer" />
         <span data-testid="cursor">{status.cursor}</span>

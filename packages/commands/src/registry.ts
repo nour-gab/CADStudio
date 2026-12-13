@@ -1,0 +1,65 @@
+import { CIRCLE, LINE, PLINE, RECTANG } from "./commands/draw";
+import { ERASE, MOVE } from "./commands/modify";
+import { REDO, SETVAR, U, UNDO } from "./commands/utility";
+import type { CommandDef, CommandLookup } from "./runtime";
+import { VARS } from "./vars";
+
+/** Every command, declared once (ADR 0005). The command line, the ribbon (Step 21), help and the agent read this. */
+export const COMMANDS: readonly CommandDef[] = [
+  LINE,
+  CIRCLE,
+  RECTANG,
+  PLINE,
+  MOVE,
+  ERASE,
+  U,
+  UNDO,
+  REDO,
+  SETVAR,
+];
+
+export type CommandRegistry = CommandLookup & { readonly all: readonly CommandDef[] };
+
+/**
+ * Lookup by name or alias, any case. A leading `_` (the global, language-independent name, as
+ * ribbon buttons and scripts use) or `.` (the built-in, never redefined) is accepted and ignored.
+ */
+export const createRegistry = (defs: readonly CommandDef[] = COMMANDS): CommandRegistry => {
+  const byName = new Map<string, CommandDef>();
+  const add = (key: string, def: CommandDef) => {
+    const k = key.toUpperCase();
+    if (byName.has(k)) throw new Error(`command name or alias used twice: ${k}`);
+    byName.set(k, def);
+  };
+  for (const d of defs) add(d.name, d);
+  for (const d of defs) for (const a of d.aliases) add(a, d);
+  return {
+    all: defs,
+    find: (name) =>
+      byName.get(
+        name
+          .trim()
+          .replace(/^[_.]+/, "")
+          .toUpperCase(),
+      ),
+  };
+};
+
+export const defaultCommands = createRegistry();
+
+/**
+ * Command-line autocomplete: commands whose name or an alias starts with `prefix`, then system
+ * variables, each listed by its full name once. Empty prefix: nothing (the list would be noise).
+ */
+export const completions = (registry: CommandRegistry, prefix: string, limit = 8): string[] => {
+  const p = prefix
+    .trim()
+    .replace(/^['_.]+/, "")
+    .toUpperCase();
+  if (!p) return [];
+  const out = new Set<string>();
+  for (const d of registry.all)
+    if ([d.name, ...d.aliases].some((n) => n.startsWith(p))) out.add(d.name);
+  for (const v of VARS) if (v.name.startsWith(p)) out.add(v.name);
+  return [...out].slice(0, limit);
+};

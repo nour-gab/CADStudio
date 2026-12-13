@@ -1,3 +1,4 @@
+import { headlessRuntime } from "@cadweb/commands";
 import { Editor } from "@cadweb/editor";
 import { createLayer, memorySink, updateLayer } from "@cadweb/engine";
 import { createTestEngine } from "@cadweb/engine/testkit";
@@ -199,10 +200,23 @@ describe("Controller: navigation on a laptop", () => {
     c.pointerMove(160, 100);
     c.pointerUp(160, 100);
     expect(viewport.camera.cx).toBe(-60);
-    expect(editor.busy).toBe(false); // no first point was placed
-    c.keyUp({ key: " " });
+    expect(editor.runtime.started).toBe(false); // no first point was placed
+    c.keyUp({ key: " " }); // a hold that panned is not Enter
+    expect(editor.command).toBe("LINE");
     click(c, 400, 300);
-    expect(editor.busy).toBe(true);
+    expect(editor.runtime.started).toBe(true);
+  });
+
+  it("a Space tap is Enter: it finishes a command, and at Command: repeats the last one", () => {
+    const { editor, c } = make();
+    c.submit("c");
+    click(c, 400, 300);
+    click(c, 410, 300); // a circle; CIRCLE ends
+    expect(editor.busy).toBe(false);
+    c.key({ key: " " });
+    c.keyUp({ key: " " });
+    expect(editor.command).toBe("CIRCLE");
+    expect(c.status().prompt).toBe("Specify center point for circle or [3P/2P]:");
   });
 
   it("while panning, the editor sees nothing: no moves, no release", () => {
@@ -252,17 +266,30 @@ describe("Controller: the status line", () => {
 
   it("an answer that only repeats the prompt is not shown twice", () => {
     const { c } = make();
-    c.submit("l"); // the editor answers with the Line tool's prompt
+    c.submit("l"); // the editor answers with LINE's prompt
     expect(c.status().message).toBeNull();
-    expect(c.status().prompt).toMatch(/LINE/i);
+    expect(c.status().prompt).toBe("Specify first point:");
+  });
+
+  it("shows the prompt's options to click, the last transcript lines, and autocompletes", () => {
+    const { c } = make();
+    expect(c.complete("c")).toEqual(["CIRCLE", "CIRCLERAD"]);
+    c.submit("c");
+    expect(c.status().options).toEqual(["3P", "2P"]);
+    expect(c.complete("c")).toEqual([]); // mid-command, text is an answer, not a command
+    c.submit("2P"); // what clicking the option does
+    expect(c.status().prompt).toBe("Specify first end point of circle's diameter:");
+    expect(c.status().history.length).toBeGreaterThan(0);
+    expect(c.status().history.length).toBeLessThanOrEqual(3);
   });
 
   it("a command's answer is shown until the next click or key", () => {
     const { c } = make();
     c.submit("banana");
-    expect(c.status().message).toBe('unknown command "banana"');
+    const unknown = 'Unknown command "BANANA". Type HELP for a list of commands.';
+    expect(c.status().message).toBe(unknown);
     c.pointerMove(10, 10);
-    expect(c.status().message).toBe('unknown command "banana"'); // a mouse move does not erase it
+    expect(c.status().message).toBe(unknown); // a mouse move does not erase it
     click(c, 10, 10);
     expect(c.status().message).toBeNull();
   });
@@ -335,6 +362,7 @@ describe("Controller: properties", () => {
         editor.setTool("line"); // the most dangerous tool to leak a click into
         c.submit("0,0");
         c.submit("10,0");
+        c.submit(""); // Enter ends LINE
         const doc = editor.engine.doc;
         const records = sink.records.length;
         for (const m of moves) nav(c, m);
@@ -428,7 +456,7 @@ describe("Controller: properties", () => {
               /* duplicate name: fine */
             }
           } else nav(c, ev);
-          expect(editor.error).toBeNull(); // nothing a user does reaches an engine error
+          expect(editor.failure).toBeNull(); // nothing a user does reaches an engine error
           const { scene, svg } = c.frame();
           const n = Object.keys(editor.engine.doc.entities).length;
           expect(c.status().count).toBe(`${n} ${n === 1 ? "entity" : "entities"}`);
@@ -438,5 +466,35 @@ describe("Controller: properties", () => {
       }),
       { numRuns: 150 },
     );
+  });
+});
+
+describe("Controller: one runtime for every client", () => {
+  it("the web command line and a headless runtime (CLI, parity, evals) write the same transcript", () => {
+    const inputs = [
+      "L",
+      "0,0",
+      "10,0",
+      "@0,5",
+      "U",
+      "",
+      "C",
+      "D",
+      "2P",
+      "0,0",
+      "4,0",
+      "banana",
+      "REC",
+      "0,0",
+      "3,3",
+    ];
+    const { editor, c } = make();
+    const headless = headlessRuntime(createTestEngine());
+    for (const i of inputs) {
+      c.submit(i);
+      headless.submit(i);
+    }
+    expect(editor.history).toEqual(headless.history);
+    expect(editor.history.length).toBeGreaterThan(10);
   });
 });

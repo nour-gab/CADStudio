@@ -7,14 +7,19 @@ const newSession = () => new Session({ ids: sequentialIds(), clock: fixedClock()
 /** Run several lines and return the outputs, so a whole "user session" reads like a script. */
 const script = (s: Session, ...lines: string[]) => lines.map((l) => s.run(l));
 
-describe("cli session: shorthand", () => {
-  it("draws and lists entities", () => {
+describe("cli session: the command line, as in the editor", () => {
+  it("draws with the reference's commands and shows the transcript", () => {
     const s = newSession();
-    expect(script(s, "line 0 0 10 0", "circle 5 5 2", "rect 0 0 4 3")).toEqual([
-      "ok: line",
-      "ok: circle",
-      "ok: rectangle",
-    ]);
+    expect(s.run("LINE 0,0 10,0")).toBe(
+      [
+        "Command: LINE",
+        "Specify first point: 0,0",
+        "Specify next point or [Undo]: 10,0",
+        "Specify next point or [Undo]:",
+      ].join("\n"),
+    );
+    expect(s.run("")).toBe("Specify next point or [Undo]:"); // a blank line is Enter: LINE ends
+    script(s, "c 5,5 2", "rec 0,0 4,3");
     expect(s.run("list")).toBe(
       [
         "#1  line     (0, 0) -> (10, 0)",
@@ -24,34 +29,40 @@ describe("cli session: shorthand", () => {
     );
   });
 
-  it("moves, undoes and redoes", () => {
+  it("#N picks: noun-verb (then the command), or answering Select objects", () => {
     const s = newSession();
-    script(s, "line 0 0 10 0", "move 1 5 5");
-    expect(s.run("list")).toBe("#1  line     (5, 5) -> (15, 5)");
-    expect(s.run("undo")).toBe("ok: undone");
-    expect(s.run("list")).toBe("#1  line     (0, 0) -> (10, 0)");
-    expect(s.run("redo")).toBe("ok: redone");
-    expect(s.run("list")).toBe("#1  line     (5, 5) -> (15, 5)");
-    expect(script(s, "redo")).toEqual(["nothing to redo"]);
+    script(s, "c 0,0 1", "c 10,0 1");
+    s.run("#1 m 0,0 5,0");
+    expect(s.run("list").split("\n")[0]).toBe("#1  circle   centre (5, 0) r=1");
+    expect(s.run("e")).toMatch(/Select objects:$/); // the picks were used up by MOVE
+    s.run("#2");
+    s.run(""); // Enter ends the selection
+    expect(s.run("list")).toBe("#1  circle   centre (5, 0) r=1");
+    expect(s.run("#9")).toBe('error: no entity "#9" (try "list")');
   });
 
-  it("accepts #N as well as N", () => {
+  it("U, UNDO n and REDO; a stable number when a delete is undone", () => {
     const s = newSession();
-    s.run("circle 0 0 1");
-    expect(s.run("move #1 2 0")).toBe("ok: moved");
+    script(s, "c 0,0 1", "c 5,0 1", "#1 e");
+    expect(s.run("list")).toBe("#2  circle   centre (5, 0) r=1");
+    s.run("u");
+    expect(s.run("list").split("\n")[0]).toBe("#1  circle   centre (0, 0) r=1");
+    s.run("undo 2");
+    expect(s.run("list")).toBe("(empty drawing)");
+    s.run("redo");
+    expect(s.run("list")).toBe("#1  circle   centre (0, 0) r=1");
   });
 
-  it("keeps a stable number when a delete is undone", () => {
+  it("meta commands answer only at Command: (mid-command, the text is an answer)", () => {
     const s = newSession();
-    script(s, "line 0 0 1 1", "circle 0 0 1", "delete 1");
-    expect(s.run("list")).toBe("#2  circle   centre (0, 0) r=1");
-    s.run("undo");
-    expect(s.run("list").split("\n")[0]).toBe("#1  line     (0, 0) -> (1, 1)");
+    expect(s.run("L 0,0 list")).toMatch(
+      /Point or option keyword required\.\nSpecify next point or \[Undo\]:$/,
+    );
   });
 
-  it("rotates in degrees about the origin or a given centre", () => {
+  it("rotates in degrees about the origin or a given centre (shorthand until Step 27)", () => {
     const s = newSession();
-    script(s, "line 1 0 2 0", "rotate 1 90");
+    script(s, "L 1,0 2,0", "", "rotate 1 90");
     expect(s.run("list")).toBe("#1  line     (0, 1) -> (0, 2)");
     script(s, "rotate 1 180 0 1");
     expect(s.run("list")).toBe("#1  line     (0, 1) -> (0, 0)");
@@ -86,38 +97,39 @@ describe("cli session: the agent's form (any registered command, JSON args)", ()
     expect(s.run('delete {"ids": ["#9"]}')).toBe('error: no entity "#9" (try "list")');
   });
 
-  it("lists every registered command with its summary", () => {
+  it("lists the command line's commands with their aliases, then the agent's", () => {
     const out = newSession().run("commands").split("\n");
-    expect(out).toHaveLength(13);
-    expect(out[0]).toMatch(/^line\.create +Draw a straight line/);
+    expect(out[0]).toMatch(/^LINE L +Draw straight line segments/);
+    expect(out).toContain("agent form (JSON arguments):");
+    expect(out.at(-13)).toMatch(/^ {2}line\.create +Draw a straight line/);
   });
 });
 
 describe("cli session: failures and the log", () => {
   it("reports friendly errors instead of crashing", () => {
     const s = newSession();
-    expect(s.run("line 0 0 10")).toBe("error: usage: line x1 y1 x2 y2");
-    expect(s.run("line a b c d")).toBe('error: expected a number, got "a"');
-    expect(s.run("circle 0 0 -5")).toMatch(/^error: INVALID r:/);
-    expect(s.run("rect 0 0 0 3")).toMatch(/^error: INVALID b: .*flat/);
-    expect(s.run("mirror 1 0 0 0 0")).toBe('error: no entity "1" (try "list")');
-    expect(s.run("banana")).toBe('unknown command "banana" (try "help" or "commands")');
-    expect(s.run("")).toBe("");
+    expect(s.run("banana")).toBe('Unknown command "BANANA". Type HELP for a list of commands.');
+    expect(s.run("c 0,0 -5")).toMatch(
+      /Value must be positive and nonzero\.\nSpecify radius of circle/,
+    );
+    s.run("\u001b"); // not Esc: just more text, refused
+    expect(s.runtime.running).toBe(true);
+    expect(s.run("mirror 1 0 0 0 0")).toMatch(/Point or option keyword|Requires numeric/); // mid-command
   });
 
   it("a failed command changes nothing and does not pollute the log", () => {
     const s = newSession();
     const before = s.run("hash");
-    script(s, "circle 0 0 -5", 'circle.create {"c": [0, 0]}', "line 0 0 1 1", "mirror 1 3 3 3 3");
-    expect(s.run("log").split("\n")).toHaveLength(1); // only the line
-    s.run("undo");
+    script(s, "c 0,0 -5 1", 'circle.create {"c": [0, 0]}', "mirror 1 3 3 3 3", "L 0,0 1,1", "");
+    expect(s.run("log").split("\n")).toHaveLength(2); // the circle and the line
+    s.run("undo 2");
     expect(s.run("hash")).toBe(before); // back to the empty drawing: the failures left no trace
     expect(s.run("list")).toBe("(empty drawing)");
   });
 
   it("logs every transaction, undo and redo included, with the hash chain", () => {
     const s = newSession();
-    script(s, "line 0 0 1 1", "undo", "redo");
+    script(s, "L 0,0 1,1", "", "u", "redo");
     const log = s.run("log").split("\n");
     expect(log.map((l) => l.replace(/ -> \w+$/, ""))).toEqual([
       "1. line.create [cli] 1 op(s)",
@@ -131,15 +143,15 @@ describe("cli session: failures and the log", () => {
     const s = newSession();
     script(
       s,
-      "rect 0 0 4 3",
+      "rec 0,0 4,3",
       "rotate 1 45",
       "copy 1 10 0",
       "mirror 2 0 0 1 0",
       'layer.create {"name": "holes"}',
-      "delete 1",
-      "undo",
+      "#1 e",
+      "u",
       "redo",
-      "undo",
+      "u",
     );
     expect(s.run("replay")).toBe(
       `replay OK: 9 logged transactions verified and rebuilt (hash ${s.run("hash")})`,

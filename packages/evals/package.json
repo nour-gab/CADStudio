@@ -1,0 +1,21 @@
+{
+  "name": "@cadweb/evals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Eval tasks and checkers: what a correct drawing is, for tests, student exercises, the agent benchmark and RL rewards.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cadweb/commands": "workspace:*",
+    "@cadweb/doc-model": "workspace:*",
+    "@cadweb/engine": "workspace:*",
+    "@cadweb/geometry": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

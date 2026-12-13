@@ -2,7 +2,7 @@
 
 **Goal:** one object, `Editor`, that the UI talks to. It owns the document engine, the selection, the spatial index, the snapper and the active tool; it adds the AutoCAD-style command bar ("type `L`, Enter, `0,0`, Enter, `@10<45`, Enter"); and we prove it survives **random user chaos** with a fuzz test.
 
-> **In this repo.** The code below is the original tutorial's, written for the original engine API. The repo keeps its design: a facade over engine, index, selection, snapper and tool; "tools request, the Editor executes"; one engine subscription keeps the read models in step; a version counter; the command bar with typed points and aliases; fuzzing the whole editor. It changes what matters for the agent's data, for students and for the UI. The next section shows what changed and why. Code: [`editor.ts`](../packages/editor/src/editor.ts), [`typed-input.ts`](../packages/editor/src/typed-input.ts), [ADR 0013](adr/0013-log-how-points-were-picked.md).
+> **In this repo.** The code below is the original tutorial's, written for the original engine API. The repo keeps its design: a facade over engine, index, selection, snapper and tool; "tools request, the Editor executes"; one engine subscription keeps the read models in step; a version counter; the command bar with typed points and aliases; fuzzing the whole editor. It changes what matters for the agent's data, for students and for the UI. The next section shows what changed and why. Code: [`editor.ts`](../packages/editor/src/editor.ts), [`typed-input.ts`](../packages/commands/src/typed-input.ts), [ADR 0013](adr/0013-log-how-points-were-picked.md).
 
 ## How this step was built in the repo
 

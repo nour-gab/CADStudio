@@ -45,7 +45,7 @@ Part 2, the browser editor:
 
 Plan: [design/part-3-plan.md](design/part-3-plan.md). Each step doc opens with its start state, what it touches, what it hands off, and its checkpoint. Step 17 starts with the Part 3 prep (Step 16 ticked, e2e fix, `pnpm docs:check`). Step 18 may run in parallel with 17, and Step 28 any time after 19.
 
-- [ ] [Step 17: command runtime, command line, system variables](17-command-runtime.md)
+- [x] [Step 17: command runtime, command line, system variables](17-command-runtime.md)
 - [ ] [Step 18: geometry kernel v2](18-geometry-kernel-v2.md)
 - [ ] [Step 19: document model v2, entity store](19-document-model-v2.md)
 - [ ] [Step 20: saving, recovery, several drawings · gate A](20-saving-and-recovery.md)

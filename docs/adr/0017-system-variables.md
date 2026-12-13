@@ -1,6 +1,6 @@
 # ADR 0017: Settings are system variables with a scope
 
-**Status:** proposed · 2026-12-13 · decided in [Step 17](../17-command-runtime.md)
+**Status:** accepted · 2026-12-13 · built in [Step 17](../17-command-runtime.md)
 
 ## Context
 

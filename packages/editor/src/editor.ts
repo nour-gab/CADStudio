@@ -1,23 +1,29 @@
-import { DEFAULT_LAYER_ID, type EntityRegistry } from "@cadweb/doc-model";
-import { type Command, deleteEntities, type Engine } from "@cadweb/engine";
+import {
+  type CommandRegistry,
+  defaultCommands,
+  dryRun,
+  editableIds,
+  ghostId,
+  OSNAP_BITS,
+  Runtime,
+  Vars,
+} from "@cadweb/commands";
+import { DEFAULT_LAYER_ID, type Entity, type EntityRegistry } from "@cadweb/doc-model";
+import { deleteEntities, type Engine } from "@cadweb/engine";
 import type { Vec2 } from "@cadweb/geometry";
-import { formatOpError, OpError, type Pick, type PickVia } from "@cadweb/ops";
-import { resolveAlias } from "./aliases";
-import { editableIds } from "./editable";
+import { formatOpError, OpError } from "@cadweb/ops";
 import { Selection } from "./selection";
 import { Snapper } from "./snap/snapper";
-import type { SnapResult } from "./snap/types";
+import type { SnapKind, SnapResult } from "./snap/types";
 import { SpatialIndex } from "./spatial/spatial-index";
-import { type AnyTool, tools } from "./tools";
+import { type SelectState, selectTool } from "./tools";
 import {
   NO_PREVIEW,
   type Preview,
   type ToolContext,
   type ToolId,
   type ToolInput,
-  type ToolResult,
 } from "./tools/types";
-import { parseTypedPoint } from "./typed-input";
 
 export type EditorOptions = {
   /**
@@ -26,9 +32,12 @@ export type EditorOptions = {
    */
   engine: Engine;
   snapper?: Snapper;
-  /** Grid spacing in drawing units. 0 turns the grid snap off. */
+  /** System variables (ADR 0017). The app passes one backed by localStorage. */
+  vars?: Vars;
+  commands?: CommandRegistry;
+  /** Snap and grid spacing in drawing units (SNAPUNIT and GRIDUNIT). 0 turns the grid snap off. */
   gridSize?: number;
-  /** How close (in screen pixels) the cursor must be to snap to or select something. */
+  /** How close (in screen pixels) the cursor must be to snap to or select something (PICKBOX). */
   tolerancePx?: number;
 };
 
@@ -43,48 +52,39 @@ export type PointerEventInput = {
 
 export type TypedResult = { ok: boolean; message: string };
 
-/** A point given to the active tool during the current gesture, and how it was obtained. */
-type GesturePick = { point: Vec2; via: PickVia; refs: readonly string[] };
-
-/** Every [x, y] inside command args, with its path: where picks can attach (ADR 0013). */
-const pointPaths = (
-  v: unknown,
-  path: (string | number)[] = [],
-): Array<[(string | number)[], Vec2]> => {
-  if (Array.isArray(v)) {
-    if (v.length === 2 && typeof v[0] === "number" && typeof v[1] === "number") {
-      return [[path, v as unknown as Vec2]];
-    }
-    return v.flatMap((x, i) => pointPaths(x, [...path, i]));
-  }
-  if (v !== null && typeof v === "object") {
-    return Object.entries(v).flatMap(([k, x]) => pointPaths(x, [...path, k]));
-  }
-  return [];
+/** The toolbar's buttons start these commands (the command line can start any command). */
+const TOOL_COMMANDS: Readonly<Record<Exclude<ToolId, "select">, string>> = {
+  line: "LINE",
+  circle: "CIRCLE",
+  rect: "RECTANG",
+  polyline: "PLINE",
+  move: "MOVE",
 };
+const TOOL_OF: Readonly<Record<string, ToolId>> = Object.fromEntries(
+  Object.entries(TOOL_COMMANDS).map(([id, name]) => [name, id as ToolId]),
+);
 
 /**
- * The editor is the conductor. It owns the selection, the spatial index, the snapper and the active
- * tool around ONE engine, and it is the only thing the UI talks to. It contains no drawing code and
- * no DOM code, so the whole interaction layer runs (and is tested) headlessly.
+ * The editor is the conductor. It owns the selection, the spatial index, the snapper and the
+ * command runtime around ONE engine, and it is the only thing the UI talks to. Commands are
+ * scripts run by the runtime (ADR 0016); at `Command:` and at `Select objects:` clicks select.
+ * No drawing code and no DOM code: the whole interaction layer runs (and is tested) headlessly.
  */
 export class Editor {
   readonly engine: Engine;
   readonly selection = new Selection();
   readonly index: SpatialIndex;
   readonly snapper: Snapper;
-  gridSize: number;
-  readonly tolerancePx: number;
+  readonly vars: Vars;
+  readonly runtime: Runtime;
+  readonly commands: CommandRegistry;
   readonly #registry: EntityRegistry;
 
-  #tool: AnyTool = tools.select;
-  #state: { phase: string } = tools.select.initial();
+  #select: SelectState = selectTool.initial();
   #layerId: string = DEFAULT_LAYER_ID;
   #cursor: Vec2 | null = null;
   #snap: SnapResult | null = null;
   #pixelSize = 1;
-  #lastPoint: Vec2 = [0, 0];
-  #picks: GesturePick[] = [];
   #error: string | null = null;
   #version = 0;
   #depth = 0;
@@ -97,12 +97,24 @@ export class Editor {
     // One registry for building, indexing and snapping: the engine's.
     this.#registry = opts.engine.registry;
     this.snapper = opts.snapper ?? new Snapper();
-    this.gridSize = opts.gridSize ?? 10;
-    this.tolerancePx = opts.tolerancePx ?? 8;
+    this.vars = opts.vars ?? new Vars();
+    if (opts.gridSize !== undefined) this.gridSize = opts.gridSize;
+    if (opts.tolerancePx !== undefined) this.vars.set("PICKBOX", opts.tolerancePx);
+    this.commands = opts.commands ?? defaultCommands;
     this.index = new SpatialIndex(this.#registry);
     this.index.rebuild(this.engine.doc);
+    this.runtime = new Runtime(
+      {
+        engine: this.engine,
+        vars: this.vars,
+        layerId: () => this.layerId,
+        selection: () => this.selection.ids,
+        tolerance: () => this.#tolerance(),
+      },
+      this.commands,
+    );
 
-    // Every commit (a tool, undo, redo, the agent, code) keeps the read models in step.
+    // Every commit (a command, undo, redo, the agent, code) keeps the read models in step.
     // Batched: a commit from outside (the agent, a layer panel) is still ONE notification.
     this.engine.subscribe(({ record, doc }) =>
       this.#batch(() => {
@@ -112,29 +124,55 @@ export class Editor {
       }),
     );
     this.selection.subscribe(() => this.#changed());
+    this.vars.subscribe(() => this.#changed());
+    this.runtime.subscribe(() => this.#changed()); // input that bypasses the editor (dismiss, tests)
   }
 
   // ---- read side: what the UI draws and shows ----
+  /** The toolbar button to highlight: the running command's, or select. */
   get toolId(): ToolId {
-    return this.#tool.id;
+    return TOOL_OF[this.runtime.mainCommand ?? ""] ?? "select";
   }
-  get phase(): string {
-    return this.#state.phase;
+  /** The running command, or null at `Command:`. */
+  get command(): string | null {
+    return this.runtime.mainCommand;
   }
   /**
-   * Is a gesture in progress (a polyline's vertices, a line's first point)? The UI routes keys by
-   * it: Backspace takes back a vertex while busy and deletes the selection when not.
+   * Is a command running? The UI routes keys by it: Backspace takes back a vertex while busy and
+   * deletes the selection when not.
    */
   get busy(): boolean {
-    return this.#midGesture();
+    return this.runtime.running;
+  }
+  get gridSize(): number {
+    return this.vars.num("GRIDUNIT");
+  }
+  set gridSize(size: number) {
+    this.vars.set("GRIDUNIT", size);
+    this.vars.set("SNAPUNIT", size);
+  }
+  get tolerancePx(): number {
+    return this.vars.num("PICKBOX");
   }
   /** The layer new entities go on. Falls back to layer 0 if it disappears (undo, agent). */
   get layerId(): string {
     return this.engine.doc.layers[this.#layerId] ? this.#layerId : DEFAULT_LAYER_ID;
   }
+  /** The command line's prompt, or the select tool's hint at `Command:`. */
   get hint(): string {
-    this.#memo.hint ??= this.#tool.hint(this.#state, this.#context());
+    this.#memo.hint ??= this.runtime.running
+      ? this.runtime.prompt.trimEnd()
+      : selectTool.hint(this.#select, this.#context());
     return this.#memo.hint;
+  }
+  /** The prompt's `[options]`, for the command line to show as buttons. */
+  get options(): readonly string[] {
+    const r = this.runtime.request;
+    return r && "keywords" in r && r.keywords ? r.keywords.map((k) => k.name) : [];
+  }
+  /** The command-line transcript (F2). */
+  get history(): readonly string[] {
+    return this.runtime.history;
   }
   get cursor(): Vec2 | null {
     return this.#cursor;
@@ -142,8 +180,13 @@ export class Editor {
   get snap(): SnapResult | null {
     return this.#snap;
   }
+  /** A refused input or a failed command, until the next deliberate action. */
   get error(): string | null {
-    return this.#error;
+    return this.#error ?? this.runtime.message;
+  }
+  /** The engine refused something (never the user's mistake: a bug if a command caused it). */
+  get failure(): string | null {
+    return this.#error ?? this.runtime.failure;
   }
   /** Increases once per change. Cheap "did anything change?" token for UI frameworks. */
   get version(): number {
@@ -154,9 +197,7 @@ export class Editor {
    * frame (scene, status bar), and a big move preview is a dry run of thousands of entities.
    */
   get preview(): Preview {
-    this.#memo.preview ??= this.#cursor
-      ? this.#tool.preview(this.#state, this.#cursor, this.#context())
-      : NO_PREVIEW;
+    this.#memo.preview ??= this.#computePreview();
     return this.#memo.preview;
   }
 
@@ -166,12 +207,14 @@ export class Editor {
   }
 
   // ---- write side: what the UI tells us. Each call notifies at most ONCE. ----
+
+  /** A toolbar button: stop what is running, start its command (select: just stop). */
   setTool(id: ToolId): void {
     this.#batch(() => {
-      this.#tool = tools[id];
-      this.#state = this.#tool.initial();
-      this.#picks = [];
+      this.runtime.cancel();
+      this.#select = selectTool.initial();
       this.#error = null;
+      if (id !== "select") this.runtime.submit(TOOL_COMMANDS[id]);
       this.#changed();
     });
   }
@@ -188,50 +231,63 @@ export class Editor {
   pointer(input: PointerEventInput): void {
     this.#batch(() => {
       this.#pixelSize = input.pixelSize;
-      const snap = this.#tool.snaps
-        ? this.snapper.snap({
-            cursor: input.world,
-            tolerance: this.tolerancePx * input.pixelSize,
-            doc: this.engine.doc,
-            index: this.index,
-            registry: this.#registry,
-            gridSize: this.gridSize,
-          })
-        : null;
-      const point = snap?.point ?? input.world;
-      this.#snap = snap;
-      this.#cursor = point;
-      if (input.type === "down") {
-        this.#lastPoint = point;
-        this.#picks.push({ point, via: snap?.kind ?? "free", refs: snap?.refs ?? [] });
+      const r = this.runtime.request;
+      if (r?.kind === "point" || r?.kind === "distance") {
+        const snap = this.#snapAt(input.world);
+        const point = snap?.point ?? input.world;
+        this.#snap = snap;
+        this.#cursor = point;
+        if (input.type === "down") {
+          this.#error = null;
+          this.runtime.point(point, snap?.kind ?? "free", snap?.refs ?? []);
+        }
+      } else {
+        // `Command:` or `Select objects:`: the select tool, on the raw pointer.
+        this.#snap = null;
+        this.#cursor = input.world;
+        this.#selectInput({
+          type: input.type,
+          point: input.world,
+          raw: input.world,
+          shift: input.shift ?? false,
+        });
       }
-      this.#dispatch({ type: input.type, point, raw: input.world, shift: input.shift ?? false });
+      this.#changed();
     });
   }
 
+  /** Escape, Enter and Backspace from the keyboard. Other keys go to the command line. */
   key(key: string): void {
-    this.#batch(() => this.#dispatch({ type: "key", key }));
+    this.#batch(() => {
+      this.#error = null;
+      if (key === "Escape") {
+        if (this.runtime.running) this.runtime.cancel();
+        else this.#selectInput({ type: "key", key });
+      } else if (key === "Enter") this.runtime.submit("");
+      else if (key === "Backspace" && this.runtime.running) this.undo();
+      this.#changed();
+    });
   }
 
   /**
-   * Undo never reaches past an unfinished gesture: mid-polyline it takes back the last vertex,
-   * mid-line it drops the first point (AutoCAD's "U" inside a command). Only an idle tool undoes
-   * the drawing, so a student drawing a polyline never silently undoes the wall drawn before it.
+   * Undo never reaches past an unfinished command: inside LINE or PLINE it is their `Undo` option
+   * (the last segment or vertex), in a command that has started but has no Undo it cancels the
+   * command, and only otherwise does it undo the drawing. A student drawing a polyline never
+   * silently undoes the wall drawn before it.
    */
   undo(): "gesture" | "drawing" | "nothing" {
     let what: "gesture" | "drawing" | "nothing" = "nothing";
     this.#batch(() => {
-      if (this.#midGesture()) {
-        const back = this.#tool.reduce(
-          this.#state,
-          { type: "key", key: "Backspace" },
-          this.#context(),
-        );
-        this.#dispatch({ type: "key", key: back.state === this.#state ? "Escape" : "Backspace" });
+      if (this.runtime.offers("Undo")) {
+        this.runtime.submit("U");
+        what = "gesture";
+      } else if (this.runtime.started) {
+        this.runtime.cancel();
         what = "gesture";
       } else if (this.engine.canUndo && this.#guard(() => this.engine.undo())) {
         what = "drawing";
       }
+      this.#changed();
     });
     return what;
   }
@@ -251,73 +307,83 @@ export class Editor {
     return n;
   }
 
-  /** The command bar: a typed point ("10,20", "@5,0", "@10<45", "@") or a command alias ("L", "undo"). */
+  /** The Delete key: erase the selection, with feedback ("deleted 3 (1 on locked layers kept)"). */
+  eraseSelection(): string {
+    const selected = this.selection.ids.length;
+    if (selected === 0) return "nothing selected";
+    const n = this.deleteSelection();
+    const kept = selected - n;
+    return `deleted ${n}${kept ? ` (${kept} on locked layers kept)` : ""}`;
+  }
+
+  /**
+   * The command line: a command name or alias, a system variable, or an answer to the prompt
+   * (a point "10,20", "@5,0", "@10<45", a number, an option letter). Empty is Enter.
+   */
   typed(text: string): TypedResult {
-    const raw = text.trim();
-    if (!raw) return { ok: false, message: "type a command or a point" };
-    let result: TypedResult = { ok: false, message: "" };
+    let ok = false;
     this.#batch(() => {
-      result = this.#typed(raw);
+      this.#error = null;
+      ok = this.runtime.submit(text);
+      this.#changed();
     });
-    return result;
+    return { ok, message: this.runtime.message ?? this.hint };
   }
 
   // ---- internals ----
-  #typed(raw: string): TypedResult {
-    const typed = parseTypedPoint(raw, this.#lastPoint);
-    if (typed) {
-      if (!typed.ok) return typed;
-      if (this.#tool.id === "select") {
-        return { ok: false, message: "pick a drawing tool first (L, C, REC, PL, M)" };
-      }
-      const point = typed.point;
-      this.#cursor = point;
-      this.#snap = null;
-      this.#lastPoint = point;
-      this.#picks.push({ point, via: "typed", refs: [] });
-      this.#dispatch({ type: "down", point, raw: point, shift: false });
-      return { ok: this.#error === null, message: this.#error ?? this.hint };
-    }
 
-    const action = resolveAlias(raw);
-    if (!action) return { ok: false, message: `unknown command "${raw}"` };
-    switch (action.kind) {
-      case "tool":
-        this.setTool(action.id);
-        return { ok: true, message: this.hint };
-      case "undo": {
-        const what = this.undo();
-        const message = { gesture: "stepped back", drawing: "undone", nothing: "nothing to undo" }[
-          what
-        ];
-        return { ok: what !== "nothing", message };
-      }
-      case "redo":
-        if (!this.engine.canRedo) return { ok: false, message: "nothing to redo" };
-        this.redo();
-        return { ok: true, message: "redone" };
-      case "delete": {
-        const selected = this.selection.ids.length;
-        const n = this.deleteSelection();
-        if (selected === 0) return { ok: false, message: "nothing selected" };
-        const kept = selected - n;
-        return {
-          ok: n > 0,
-          message: `deleted ${n}${kept ? ` (${kept} on locked layers kept)` : ""}`,
-        };
-      }
-      case "escape":
-        this.key("Escape");
-        return { ok: true, message: this.hint };
-    }
+  #tolerance(): number {
+    return this.tolerancePx * this.#pixelSize;
   }
 
-  #midGesture(): boolean {
-    return this.#state.phase !== this.#tool.initial().phase;
+  #snapAt(cursor: Vec2): SnapResult | null {
+    // OSMODE and SNAPMODE decide which snaps run (ADR 0017): read on every snap, so a SETVAR,
+    // the status bar or the agent changes them at once.
+    const osmode = this.vars.num("OSMODE");
+    for (const [kind, bit] of Object.entries(OSNAP_BITS))
+      this.snapper.toggle(kind as SnapKind, (osmode & bit) !== 0);
+    const gridSize = this.vars.num("SNAPMODE") === 1 ? this.vars.num("SNAPUNIT") : 0;
+    this.snapper.toggle("grid", gridSize > 0);
+    return this.snapper.snap({
+      cursor,
+      tolerance: this.#tolerance(),
+      doc: this.engine.doc,
+      index: this.index,
+      registry: this.#registry,
+      gridSize,
+    });
+  }
+
+  #computePreview(): Preview {
+    const cursor = this.#cursor;
+    if (!this.runtime.running || this.runtime.request?.kind === "selection") {
+      return cursor ? selectTool.preview(this.#select, cursor, this.#context()) : NO_PREVIEW;
+    }
+    if (!cursor) return NO_PREVIEW;
+    const command = this.runtime.previewAt(cursor);
+    const ghosts = command
+      ? dryRun(command, { doc: this.engine.doc, registry: this.#registry })
+      : null;
+    if (!ghosts) return NO_PREVIEW;
+    const box = this.runtime.outlineAt(cursor);
+    if (!box) return { ghosts };
+    const outline: Entity = {
+      id: ghostId("outline"),
+      type: "polyline",
+      layerId: this.layerId,
+      closed: true,
+      pts: [
+        [box.minX, box.minY],
+        [box.maxX, box.minY],
+        [box.maxX, box.maxY],
+        [box.minX, box.maxY],
+      ],
+    };
+    return { ghosts: [...ghosts, outline] };
   }
 
   #context(): ToolContext {
-    const tolerance = this.tolerancePx * this.#pixelSize;
+    const tolerance = this.#tolerance();
     const doc = this.engine.doc;
     return {
       doc,
@@ -330,42 +396,24 @@ export class Editor {
     };
   }
 
-  /** The picks of this gesture that fill a point argument of `command`, by exact equality. */
-  #picksFor(command: Command): Pick[] {
-    const out: Pick[] = [];
-    for (const [path, p] of pointPaths(command.args)) {
-      let pick: GesturePick | undefined;
-      for (const g of this.#picks) if (g.point[0] === p[0] && g.point[1] === p[1]) pick = g; // last wins
-      if (pick) out.push({ path, via: pick.via, refs: [...pick.refs] });
+  #selectInput(input: ToolInput): void {
+    // A message stays until the user's next deliberate action, not the next mouse move.
+    if (input.type === "down" || input.type === "key") {
+      this.#error = null;
+      this.runtime.dismiss();
     }
-    return out;
-  }
-
-  #dispatch(input: ToolInput): void {
-    // A message stays until the user's next deliberate action: clearing it on every mouse move
-    // (the tutorial) erased it before anyone could read it.
-    if (input.type === "down" || input.type === "key") this.#error = null;
-    const result: ToolResult<{ phase: string }> = this.#tool.reduce(
-      this.#state,
-      input,
-      this.#context(),
-    );
-    this.#state = result.state;
-    if (result.select === "clear") this.selection.clear();
-    else if (result.select) {
-      this.selection.set(result.select.ids, result.select.mode);
+    const result = selectTool.reduce(this.#select, input, this.#context());
+    this.#select = result.state;
+    // At `Select objects:` picks build up the set (Enter ends it): a click adds, a miss keeps it.
+    const building = this.runtime.request?.kind === "selection";
+    if (result.select === "clear") {
+      if (!building) this.selection.clear();
+    } else if (result.select) {
+      const { ids, mode } = result.select;
+      this.selection.set(ids, building && mode === "replace" ? "add" : mode);
       // The tool may remember an id from the press; its layer may have been hidden since.
       this.selection.prune(this.engine.doc);
     }
-    for (const command of result.commands ?? []) {
-      const picks = this.#picksFor(command);
-      if (!this.#guard(() => this.engine.execute(command, { picks }))) {
-        this.#state = this.#tool.initial(); // a failed command ends the gesture cleanly
-        break;
-      }
-    }
-    if (!this.#midGesture()) this.#picks = []; // the gesture is over, committed or not
-    this.#changed();
   }
 
   /**

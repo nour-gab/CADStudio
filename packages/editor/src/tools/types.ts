@@ -4,6 +4,7 @@ import type { BBox, Vec2 } from "@cadweb/geometry";
 import type { SelectionMode } from "../selection";
 import type { BoxMode } from "../spatial/spatial-index";
 
+/** The toolbar's buttons: select, or one of the commands it starts. */
 export type ToolId = "select" | "line" | "circle" | "rect" | "polyline" | "move";
 
 /** What the editor tells a tool. `point` is already snapped (when the tool wants snapping); `raw` is not. */
@@ -47,6 +48,9 @@ export type Preview = {
 export const NO_PREVIEW: Preview = { ghosts: [] };
 
 /**
+ * Drawing and editing tools are command scripts since Step 17 (@cadweb/commands, ADR 0016). The one
+ * reducer left is the select tool: what clicks do at `Command:` and at `Select objects:`.
+ *
  * STATE pattern, in its purest form: a tool is a function (state, input) -> (new state, requests).
  * No hidden fields, no side effects. To test a tool you feed it inputs and look at what comes out.
  * Every state is an object with a `phase` so the UI and the tests can name where the tool is.

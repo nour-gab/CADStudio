@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { CHECKERS } from "./checkers";
+import { runTask, session } from "./runner";
+import { TaskSchema } from "./task";
+import { TASKS } from "./tasks";
+
+const byId = (id: string) => {
+  const t = TASKS.find((x) => x.id === id);
+  if (!t) throw new Error(id);
+  return t;
+};
+
+describe("eval tasks", () => {
+  it("every task is solvable with the commands that ship: its reference solution passes", () => {
+    for (const t of TASKS) {
+      const r = runTask(t, t.solution);
+      expect({ id: t.id, ...r, transcript: undefined }).toEqual({
+        id: t.id,
+        pass: true,
+        score: 1,
+        reasons: [],
+        transcript: undefined,
+      });
+    }
+  });
+
+  it("ids are unique, every checker exists, and both splits are used", () => {
+    expect(new Set(TASKS.map((t) => t.id)).size).toBe(TASKS.length);
+    for (const t of TASKS) expect(CHECKERS[t.checker]).toBeDefined();
+    expect(new Set(TASKS.map((t) => t.split))).toEqual(new Set(["train", "heldout"]));
+  });
+
+  it("the schema refuses a malformed task", () => {
+    const t = byId("general/line-segment");
+    expect(TaskSchema.safeParse({ ...t, split: "test" }).success).toBe(false);
+    expect(TaskSchema.safeParse({ ...t, tolerance: 0 }).success).toBe(false);
+    expect(TaskSchema.safeParse({ ...t, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe("sabotage: a nearly correct drawing fails its checker", () => {
+  const fails = (id: string, answer: string, reason: RegExp) => {
+    const r = runTask(byId(id), answer);
+    expect(r.pass).toBe(false);
+    expect(r.reasons.join("; ")).toMatch(reason);
+    return r;
+  };
+
+  it("line: an endpoint off by 0.01", () => {
+    fails("general/line-segment", "LINE 0,0 120,50.01 \n", /missing: line/);
+  });
+  it("line: drawn backwards is still correct", () => {
+    expect(runTask(byId("general/line-segment"), "LINE 120,50 0,0 \n").pass).toBe(true);
+  });
+  it("circle: the radius given as the diameter (the classic mistake)", () => {
+    const r = fails("mechanical/bore-circle", "CIRCLE 50,50 40\n", /missing: circle/);
+    expect(r.score).toBe(0);
+  });
+  it("rectangle: width and height swapped", () => {
+    fails("architecture/room-outline", "RECTANG 0,0 @3000,4000\n", /missing: closed polyline/);
+  });
+  it("rectangle: started from another corner, the other way round, still correct", () => {
+    expect(runTask(byId("architecture/room-outline"), "RECTANG 4000,3000 0,0\n").pass).toBe(true);
+  });
+  it("polyline: one vertex missing, or drawn as separate lines", () => {
+    fails("civil/road-centreline", "PLINE 0,0 100,0 250,50 \n", /missing: open polyline/);
+    fails("civil/road-centreline", "LINE 0,0 100,0 150,50 250,50 \n", /unexpected: line/);
+  });
+  it("move: copied instead of moved leaves an extra hole (score shows it was close)", () => {
+    const r = fails("mechanical/move-hole", "CIRCLE 30,-15 5\n", /unexpected: circle/);
+    expect(r.score).toBe(0.5);
+  });
+  it("erase: the circle erased instead of the line", () => {
+    fails("general/erase-construction-line", "ERASE 25,0 \n", /missing: circle/);
+  });
+});
+
+describe("Select objects from the keyboard (what scripts and the agent use)", () => {
+  it("a point picks the object there, ALL picks everything, Enter ends; each says n found", () => {
+    const { engine, runtime } = session();
+    for (const i of ["CIRCLE", "0,0", "5", "LINE", "-10,0", "10,0", "", "ERASE", "5,0", "5,0"])
+      runtime.submit(i);
+    expect(runtime.history.slice(-2)).toEqual(["Select objects: 5,0", "1 found (1 duplicate)"]);
+    expect(runtime.message).toBe("1 found (1 duplicate)");
+    runtime.submit("99,99");
+    expect(runtime.message).toBe("0 found");
+    runtime.submit("");
+    // 5,0 is on both: the topmost (the line, drawn last) is picked, as in the reference
+    expect(Object.values(engine.doc.entities).map((e) => e.type)).toEqual(["circle"]);
+    runtime.submit("ERASE");
+    runtime.submit("all");
+    expect(runtime.message).toBe("1 found");
+    runtime.submit("");
+    expect(Object.keys(engine.doc.entities)).toEqual([]);
+  });
+});

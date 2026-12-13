@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@cadweb/commands": "workspace:*",
     "@cadweb/doc-model": "workspace:*",
     "@cadweb/engine": "workspace:*",
     "@cadweb/geometry": "workspace:*",
