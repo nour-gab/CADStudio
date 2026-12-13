@@ -1,0 +1,71 @@
+# Step 26: Modify I (offset, trim, extend, fillet, chamfer)
+
+**Phase C · size L · depends on 18, 23, 25**
+
+## Why
+
+These five are what students use most after `LINE`, and the hardest to make identical: they depend on picking the right side, the right piece and the right corner, and they fail in visible ways at the edges. They get the most property tests in the project.
+
+## Scope
+
+| Command | Alias | Options to replicate |
+|---|---|---|
+| `OFFSET` | `O` | distance (`OFFSETDIST`), `Through`, `Erase`, `Layer` (current/source), `Multiple`, `Undo`, `Exit`; side by pick |
+| `TRIM` | `TR` | quick mode (all as edges) and standard mode (select edges), `Fence`, `Crossing`, `Project` (2D: none), `Edge` extend/no extend, `eRase`, `Undo`; Shift+pick extends |
+| `EXTEND` | `EX` | same structure as `TRIM`, Shift+pick trims |
+| `FILLET` | `F` | `Radius` (`FILLETRAD`), `Polyline` (all vertices), `Trim`/`No trim`, `Multiple`, `Undo`; radius 0 makes a sharp corner; Shift+pick = radius 0; parallel lines get a half circle |
+| `CHAMFER` | `CHA` | `Distance` (`CHAMFERA`, `CHAMFERB`), `Angle`, `Method`, `Polyline`, `Trim`, `Multiple`, `Undo`; Shift+pick = sharp corner |
+
+## Design
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as user
+  participant S as TRIM script
+  participant K as kernel (18)
+  participant E as engine
+  U->>S: pick on a piece of an entity (quick mode)
+  S->>K: intersections of the entity with all visible cutting edges
+  K-->>S: hits with parameters, sorted along the entity
+  S->>S: piece = interval of parameters containing the pick
+  S->>E: entity.split + entity.delete piece (one transaction)
+  S-->>U: next "Select object to trim" prompt, Undo available
+```
+
+- **Which piece** is decided by parameter intervals between consecutive hits, not by screen distance; the pick parameter comes from `paramOf(pick)`.
+- **Closed entities** (circle, closed polyline) need two hits to trim; with one hit the reference refuses, and so do we, with its message.
+- **Fillet corner choice** uses the pick points on each entity: the kept parts are the ones the picks are on, as in the reference.
+- **Each pick is its own transaction** inside the command, so `Undo` inside `TRIM` and `U` after it both work as expected.
+- Commands use the kernel's offset/fillet/chamfer solvers (18); this step adds selection-side logic and prompts.
+
+## Work breakdown
+
+| # | Task | Size |
+|---|---|---|
+| 1 | `OFFSET` with all options; polyline offset with joins | M |
+| 2 | `TRIM`/`EXTEND` quick and standard modes, fence/crossing, Shift swap | L |
+| 3 | `FILLET` incl. polyline mode and parallel lines | M |
+| 4 | `CHAMFER` incl. angle method and polyline mode | M |
+| 5 | Eval tasks with geometric checkers | S |
+
+## Tests
+
+| Kind | What |
+|---|---|
+| property | trim then undo is the identity; trim never creates entities outside the original curve; extend reaches exactly the boundary (on-curve within tolerance) |
+| property | offset of a closed shape stays closed and is at distance d everywhere (sampled); offset by d then by −d returns the original for convex shapes |
+| property | fillet arc is tangent to both kept pieces; radius 0 gives a sharp corner at the intersection |
+| fuzz | random drawings × random picks: no crash, no invalid entity (Zod-checked) after any command |
+| parity L2/L3 | sessions of the typical exercises: bracket with fillets, floor-plan with offsets, slots with trims |
+
+**Break it on purpose:** trim chooses the piece by screen distance · fillet keeps the wrong side · offset flips side for clockwise polylines · `Erase` option ignored.
+
+## Budgets
+
+Each pick in `TRIM` quick mode at 100k entities ≤ 10 ms (spatial index narrows the edges).
+
+## Exit criteria
+
+- [ ] The five commands with every option; L3 parity ≥ 95 % on their sessions.
+- [ ] Gate C can start counting.

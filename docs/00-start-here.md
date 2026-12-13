@@ -71,7 +71,7 @@ Every step follows the same loop:
 
 ### Part 3 (planned)
 
-A familiar CAD workspace and the drafting toolset (milestone M2), steps 17–30: [the Part 3 plan](design/part-3-plan.md).
+A behavioural replica of desktop CAD drafting in the browser (milestone M2), steps 17–31 in four phases: [the Part 3 plan](design/part-3-plan.md), with one spec per step in [design/part-3/](design/part-3/).
 
 ## Prerequisites
 

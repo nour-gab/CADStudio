@@ -63,7 +63,7 @@ flowchart LR
 
 ### M2: Drafting MVP
 
-Broken into steps 17–30 in the [Part 3 plan](part-3-plan.md): a familiar workspace ([ADR 0015](../adr/0015-familiar-workflow-own-identity.md)) plus the drafting toolset.
+Broken into steps 17–31 in the [Part 3 plan](part-3-plan.md): a behavioural replica of desktop CAD drafting ([ADR 0015](../adr/0015-familiar-workflow-own-identity.md)), measured by a parity corpus, built on a command runtime ([ADR 0016](../adr/0016-commands-as-input-scripts.md)) and system variables ([ADR 0017](../adr/0017-system-variables.md)).
 
 | Area | What | Decision |
 |---|---|---|

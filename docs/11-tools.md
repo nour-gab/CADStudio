@@ -69,7 +69,7 @@ stateDiagram-v2
     pressed --> idle: up near press → click select
     pressed --> idle: up far from press → box select
     dragging --> idle: up → window (→) / crossing (←)
-    pressed --> pressed: down (lost release: restart)
+    pressed --> pressed: down (lost release → restart)
     dragging --> pressed: down (restart)
   }
 ```
@@ -93,7 +93,7 @@ stateDiagram-v2
   state "Move" as M {
     [*] --> idle
     idle --> based: click, with movable entities selected (captures ids + bounds)
-    based --> idle: click → move { ids, from: base, to: click }
+    based --> idle: click → move(ids, from = base, to = click)
     based --> based: click on the base, or where the dry run fails
     based --> idle: Esc · everything captured was deleted
   }

@@ -1,0 +1,110 @@
+# Step 19: Document model v2 and the entity store
+
+**Phase A · size L · depends on 18 · applies [ADR 0002](../../adr/0002-dxf-shaped-document-model.md), new ADR for the entity store**
+
+## Why
+
+Today a drawing has lines, circles and polylines; layers have a name, colour string, visible and locked; units are four values. The replica needs DXF's model: tables (layers, linetypes, later text and dimension styles), colour as ACI index or true colour with ByLayer/ByBlock, lineweights, linetype scale, the M2 entities, and drawing-scope system variables. Changing the schema is cheap now and expensive after DXF and persistence ship. And a commit costs ≈50 ms at 100k entities because the entities object is copied: grips and `ARRAY` will hit that every frame.
+
+## Scope
+
+| In | Out |
+|---|---|
+| `schemaVersion` 2 with a migration from 1 (old logs replay to the same geometry) | blocks, spaces, layouts (Part 4) |
+| entity base: `layer`, `color` (`ByLayer`, `ByBlock`, ACI 1–255, true colour), `linetype` (`ByLayer`, name), `ltscale`, `lineweight` (`ByLayer`, enum in 1/100 mm) | text, dimensions, hatch (Part 4) |
+| entities: line, circle, arc, ellipse, lwpolyline with bulges and width, point, xline, ray, spline | |
+| tables: layers (name, color, linetype, lineweight, on, frozen, locked, plot), linetypes (pattern from `.lin`) | |
+| drawing variables record (`vars`), from ADR 0017 | |
+| entity store with O(changed) commits | |
+| registry entries for each new entity: primitives, snap points, grips (used by 23), bbox | |
+
+## Design
+
+```mermaid
+classDiagram
+  direction LR
+  class Drawing {
+    id
+    schemaVersion 2
+    vars
+    tables
+    entities
+  }
+  class Tables {
+    layers
+    linetypes
+  }
+  class Layer {
+    name
+    color
+    linetype
+    lineweight
+    on
+    frozen
+    locked
+    plot
+  }
+  class EntityBase {
+    id
+    type
+    layer
+    color
+    linetype
+    ltscale
+    lineweight
+  }
+  Drawing *-- Tables
+  Tables *-- Layer
+  Drawing o-- EntityBase
+  EntityBase <|-- Line
+  EntityBase <|-- Circle
+  EntityBase <|-- Arc
+  EntityBase <|-- Ellipse
+  EntityBase <|-- LwPolyline
+  EntityBase <|-- Point
+  EntityBase <|-- XLine
+  EntityBase <|-- Ray
+  EntityBase <|-- Spline
+```
+
+**Colour** is `{ kind: "bylayer" } | { kind: "byblock" } | { kind: "aci", index } | { kind: "rgb", r, g, b }`. The ACI palette (256 entries) is a fixed table; colour 7 shows white on dark and black on light, as users expect.
+
+**Entity store options**, decided by measurement in this step and recorded as an ADR:
+
+| Option | Commit of 1 change at 100k | Read cost | Complexity |
+|---|---|---|---|
+| copy the object (today) | ≈50 ms | direct | none |
+| bucketed: 256 buckets by id hash, copy one bucket | ≈0.2 ms (expected) | one extra lookup | low |
+| persistent hash map (HAMT) | ≈0.01 ms | log32 lookups | a dependency or 300 lines |
+
+The canonical hash ([ADR 0010](../../adr/0010-verifiable-log.md)) must not depend on the choice: it hashes sorted ids, whatever the container.
+
+## Work breakdown
+
+| # | Task | Size |
+|---|---|---|
+| 1 | Benchmark the three stores on the 100k fixture: single commit, 10k-entity commit, iteration, memory | S |
+| 2 | Entity store ADR and implementation behind the existing `Drawing` API | M |
+| 3 | Schema v2 (Zod, `z.strictObject`, `NumSchema`), ACI table, lineweight enum | M |
+| 4 | Migration v1 → v2 as a pure function; replay of v1 logs through it | S |
+| 5 | Registry entries for the new entities (primitives, snaps, bbox; grips stub) | M |
+| 6 | Ops for tables and vars with inverses (`layer.create/update/delete`, `linetype.load`, `var.set`) | M |
+| 7 | Renderer resolves ByLayer colour/linetype/lineweight in `SceneBuilder` | S |
+
+## Tests
+
+| Kind | What |
+|---|---|
+| property | every v1 log replays through the migration to a v2 drawing whose geometry equals the v1 geometry |
+| property | every new op's inverse restores the hash; random op sequences replay to the same hash |
+| property | the store choice is invisible: random commits produce the same canonical hash as the copying store |
+| unit | ACI 7 contrast rule; lineweight enum round trip; ByLayer resolution |
+| benchmark | single-entity commit at 100k ≤ 5 ms |
+
+**Break it on purpose:** hash the container's iteration order · forget to migrate a v1 polyline's `closed` · resolve ByLayer at commit time instead of draw time (a later layer colour change would not show).
+
+## Exit criteria
+
+- [ ] v2 schema with all M2 entities; v1 logs replay.
+- [ ] Entity store ADR accepted; commit budget met.
+- [ ] Layer, linetype and variable ops are undoable and logged.

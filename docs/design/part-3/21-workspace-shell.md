@@ -1,0 +1,83 @@
+# Step 21: The workspace shell
+
+**Phase B · size L · depends on 17, 20 · checked against [ADR 0015](../../adr/0015-familiar-workflow-own-identity.md)**
+
+## Why
+
+This is where a trained user's eyes go first. Panels must be where they expect, so muscle memory works: application menu top left, quick access toolbar beside it, ribbon tabs below, drawing tabs above the canvas, command window docked at the bottom, status bar under it with the toggles in the usual order, palettes docked right.
+
+## Scope
+
+| In | Out |
+|---|---|
+| layout regions and docking (palettes left/right, floating, collapsed), saved per user | customizable ribbon editor (P2) |
+| application menu (New, Open, Save, Save As, Export, Recent, Close) | |
+| quick access toolbar (New, Open, Save, Undo, Redo with history dropdowns) | |
+| ribbon: Home (Draw, Modify, Layers, Properties, Utilities, Clipboard), Insert and Annotate tabs as placeholders, View (navigation, palettes, interface); split buttons with the last-used option; tooltips with command name and alias | Annotate content (Part 4) |
+| drawing tabs with unsaved markers, `+` for new, Model/Layout bar (Model only in M2) | layouts (Part 4) |
+| command window: docked or floating, 3 lines of history, F2 full history | |
+| status bar: coordinates, model, GRID, SNAP, ORTHO, POLAR, OSNAP, OTRACK, DYN, LWT, selection cycling, units, workspace menu; right click on a toggle opens its settings | |
+| context menus: canvas (repeat last, recent input, cut/copy/paste, undo, pan/zoom, quick select), with and without a selection | |
+| keymap: Ctrl+N/O/S/Z/Y/C/V/A/P, Esc, Delete, F1–F12 per the parity catalogue, with browser fallbacks | |
+| light and dark themes, our own icon set, high-contrast option | |
+| `ZOOM` (Extents, Window, Previous, All, Scale), named views, navigation by wheel and middle button (Step 14) | |
+
+## Design
+
+```mermaid
+flowchart TB
+  REG["command registry<br/>(ribbon placement per command)"] --> RIB["ribbon model<br/>tabs → panels → buttons"]
+  WS["workspace store<br/>layout · palettes · theme ·<br/>status toggles (sysvars)"] --> SHELL
+  RIB --> SHELL["React shell<br/>(prints stores, forwards events)"]
+  KEY["keymap (data)<br/>key → command or action"] --> CTRL["Controller (Step 14)"]
+  CTRL --> RT["runtime (17)"]
+  SHELL -->|"button click = typed command"| RT
+  RT --> SHELL
+```
+
+- **A ribbon button is a typed command.** Clicking "Circle → 2-Point" sends `_CIRCLE` then `2P` to the runtime, exactly as typing would; the transcript shows the same thing. That makes L2 parity hold for the UI for free.
+- **Commands are called by their global names** with the `_` prefix in buttons and scripts, so a future localized alias set (French, Spanish names) never breaks them.
+- Status toggles are views of system variables (`ORTHOMODE`, `OSMODE`, …): no second source of truth.
+- **Stores outside React** (as the Controller in Step 14): the canvas component never re-renders because a palette did; a test counts renders.
+
+**Keys the browser may not give us** (to measure in Chrome and Firefox, in a tab and as an installed app):
+
+| Key | Desktop meaning | In a tab | Plan |
+|---|---|---|---|
+| Ctrl+N / Ctrl+T / Ctrl+W | new drawing / — / close | reserved by the browser | application menu, Alt+N fallback; captured in the installed app where allowed |
+| F1 | help | usually capturable | our help |
+| F5 | — | reload | `beforeunload` guard only |
+| F7 | grid | caret browsing prompt in some browsers | capture, fallback Ctrl+G |
+| F11 | object tracking | fullscreen | capture where allowed, otherwise status-bar toggle |
+| F12 | dynamic input | devtools in some setups | capture, fallback status-bar toggle |
+
+## Work breakdown
+
+| # | Task | Size |
+|---|---|---|
+| 1 | Workspace store (plain TS) + persistence through the preferences port | S |
+| 2 | Layout and docking, command window, status bar | M |
+| 3 | Ribbon model generated from the registry; ribbon component; split buttons; tooltips | M |
+| 4 | Application menu, quick access toolbar, drawing tabs | S |
+| 5 | Context menus | S |
+| 6 | Keymap with the browser measurement table filled in; fallbacks | S |
+| 7 | Icon set (our own, SVG sprite), themes, high contrast; identity checklist review | M |
+| 8 | `ZOOM` options and named views | S |
+
+## Tests
+
+| Kind | What |
+|---|---|
+| unit | ribbon model: every registered command with a placement appears once; every button resolves to a command |
+| unit | keymap: no two actions share a key; every catalogue key is mapped or listed as a browser limit |
+| render count | dragging on the canvas re-renders zero palette components |
+| e2e (L4) | every ribbon button runs its command and the transcript matches typing it; F8 toggles ortho; right click on canvas with a selection shows the selection menu |
+| a11y | keyboard reachability of every panel, labels on icon buttons, contrast in both themes |
+
+**Break it on purpose:** a button that calls the engine directly (bypassing the runtime) · a status toggle with its own state · a palette subscribed to the whole editor state.
+
+## Exit criteria
+
+- [ ] The layout matches the parity catalogue's placement list.
+- [ ] Every button is a typed command; L4 e2e green in Chrome and Firefox.
+- [ ] Identity checklist passed (no other product's name, logo, icon artwork, help text).
