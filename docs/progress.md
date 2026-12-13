@@ -43,4 +43,4 @@ Part 2, the browser editor:
 
 ## M2 and later
 
-Broken into steps when M1 is done. Plan: [design/roadmap.md](design/roadmap.md).
+Part 3 (M2) is planned as steps 17–30 in [design/part-3-plan.md](design/part-3-plan.md). Each step gets its own doc when it starts. Overall plan: [design/roadmap.md](design/roadmap.md).

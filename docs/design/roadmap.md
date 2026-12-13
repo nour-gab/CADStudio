@@ -63,13 +63,18 @@ flowchart LR
 
 ### M2: Drafting MVP
 
+Broken into steps 17–30 in the [Part 3 plan](part-3-plan.md): a familiar workspace ([ADR 0015](../adr/0015-familiar-workflow-own-identity.md)) plus the drafting toolset.
+
 | Area | What | Decision |
 |---|---|---|
 | Model | DXF-shaped: tables, blocks, spaces | [0002](../adr/0002-dxf-shaped-document-model.md) |
 | Geometry | arcs, ellipses, bulge polylines, intersections, offset | [0004](../adr/0004-geometry-kernel.md) |
 | Commands | registry + offset, trim, extend, fillet, chamfer, scale, stretch, array, break, join, explode | [0005](../adr/0005-command-registry.md) |
 | Precision | ortho, polar tracking, snap tracking, more snaps | |
-| Panels | layers, properties | |
+| Command line | aliases, prompts with `[options]` and `<defaults>`, history, Space repeats | [0015](../adr/0015-familiar-workflow-own-identity.md) |
+| Workspace | ribbon, palettes (layers, properties), status-bar toggles, grips, drawing tabs, themes | [0015](../adr/0015-familiar-workflow-own-identity.md) |
+| Inquiry and units | dist, area, list; architectural and surveyor units | |
+| Online | installable offline web app, static deploy | |
 | Rendering | WebGL behind the existing port | [0006](../adr/0006-webgl-renderer.md) |
 | Saving | op log in IndexedDB, offline, no account | [0007](../adr/0007-local-first-persistence.md) |
 | Files | DXF import and export | [0008](../adr/0008-file-formats.md) |

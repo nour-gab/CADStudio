@@ -37,7 +37,7 @@ flowchart LR
 | | **M5** Agent v0 | ask the agent to draw, then accept or undo its work |
 | | **M6** Improving the agent | measure it and train it on verifiable tasks |
 
-Details: [roadmap](docs/design/roadmap.md) · [features per discipline](docs/design/features.md)
+Details: [roadmap](docs/design/roadmap.md) · [Part 3 plan (M2)](docs/design/part-3-plan.md) · [features per discipline](docs/design/features.md)
 
 ## Quick start
 

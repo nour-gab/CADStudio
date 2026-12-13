@@ -69,6 +69,10 @@ Every step follows the same loop:
 | [15](15-browser-test.md)               | headless-Chrome smoke test        | What unit tests cannot see, the testing pyramid                                                        |
 | [16](16-recap-part-2.md)               | Nothing new                       | Guarantees, pattern table, extended testing handbook, Part 3                                           |
 
+### Part 3 (planned)
+
+A familiar CAD workspace and the drafting toolset (milestone M2), steps 17–30: [the Part 3 plan](design/part-3-plan.md).
+
 ## Prerequisites
 
 - Comfortable with TypeScript basics. No CAD or math background needed, the math is explained where it appears.
