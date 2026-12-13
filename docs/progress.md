@@ -49,7 +49,7 @@ Plan: [design/part-3-plan.md](design/part-3-plan.md). Each step doc opens with i
 - [ ] [Step 18: geometry kernel v2](18-geometry-kernel-v2.md)
 - [ ] [Step 19: document model v2, entity store](19-document-model-v2.md)
 - [ ] [Step 20: saving, recovery, several drawings · gate A](20-saving-and-recovery.md)
-- [ ] [Step 21: workspace shell](21-workspace-shell.md)
+- [ ] [Step 21: workspace shell](21-workspace-shell.md) (part 1 built early: ribbon Home, status toggles, Catppuccin themes)
 - [ ] [Step 22: layers and properties](22-layers-and-properties.md)
 - [ ] [Step 23: selection sets and grips](23-selection-and-grips.md)
 - [ ] [Step 24: drafting aids · gate B](24-drafting-aids.md)

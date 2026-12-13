@@ -79,8 +79,10 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
       typeof text === "string" ? "" : text.flags,
     );
   /** The drawn entities: paths in the layer colour (the grid and markers use other colours). */
+  // Entities on the default layer draw in the theme's ink (Mocha text or Latte text).
+  const INK = 'svg path[stroke="#cdd6f4"], svg path[stroke="#4c4f69"]';
   const entityPaths = (page: Page) =>
-    page.$$eval('svg path[stroke="#ffffff"]', (els) => els.map((e) => e.getAttribute("d") ?? ""));
+    page.$$eval(INK, (els) => els.map((e) => e.getAttribute("d") ?? ""));
 
   it("type L over the drawing, click twice, select it, Delete, Ctrl+Z: the core path", async () => {
     const { page, errors, centre } = await open();
@@ -98,11 +100,10 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     await shows(page, "count", "1 entity");
     expect(await entityPaths(page)).toHaveLength(1);
 
-    // Select it with the toolbar and a click on the line (a click selects on release), delete it.
+    // Escape back to Command:, a click on the line selects it (on release), delete it.
     await page.keyboard.press("Escape");
-    await page.click('button[title^="Select"]');
     await page.mouse.click(centre.x + 60, centre.y - 30);
-    await page.waitForSelector('svg path[stroke="#4da3ff"]'); // highlighted
+    await page.waitForSelector('svg path[stroke="#89b4fa"], svg path[stroke="#1e66f5"]'); // highlighted: Mocha or Latte blue
     await page.keyboard.press("Delete");
     await shows(page, "count", "0 entities");
     expect(await entityPaths(page)).toHaveLength(0);
@@ -111,6 +112,33 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     await page.keyboard.press("z");
     await page.keyboard.up("Control");
     await shows(page, "count", "1 entity");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("ribbon Circle ▾ 2-Point, two clicks; F3 and the theme button change the status bar and canvas", async () => {
+    const { page, errors, centre } = await open();
+    await page.click('summary[aria-label="Circle options"]');
+    await page.click('button[role="menuitem"]:nth-child(2)'); // 2-Point
+    await shows(page, "hint", "Specify first end point of circle's diameter:");
+    await shows(page, "history", /Command: _CIRCLE[\s\S]*2P/); // a click is typing
+    await page.mouse.click(centre.x, centre.y);
+    await page.mouse.click(centre.x + 100, centre.y);
+    await shows(page, "count", "1 entity");
+
+    const osnap = 'button[title="Object snap (F3)"]';
+    expect(await page.$eval(osnap, (b) => b.getAttribute("aria-pressed"))).toBe("true");
+    await page.keyboard.press("F3");
+    await page.waitForSelector(`${osnap}[aria-pressed="false"]`);
+
+    // The first theme follows the system; the button flips Mocha <-> Latte, canvas included.
+    const fills = { dark: "#1e1e2e", light: "#eff1f5" } as const;
+    const before = (await page.$eval("html", (h) => h.dataset.theme)) as keyof typeof fills;
+    const after = before === "dark" ? "light" : "dark";
+    await page.waitForSelector(`[data-testid="canvas"] rect[fill="${fills[before]}"]`);
+    await page.click("button.theme");
+    await page.waitForSelector(`[data-testid="canvas"] rect[fill="${fills[after]}"]`);
+    expect(await page.$eval("html", (h) => h.dataset.theme)).toBe(after);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -152,13 +180,14 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     await page.mouse.move(centre.x, centre.y);
     await page.mouse.wheel({ deltaY: -240 });
     await page.waitForFunction(
-      (b) => {
-        const d = document.querySelector('svg path[stroke="#ffffff"]')?.getAttribute("d") ?? "";
+      (b, ink) => {
+        const d = document.querySelector(ink)?.getAttribute("d") ?? "";
         const n = d.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
         return Math.hypot((n[2] ?? 0) - (n[0] ?? 0), (n[3] ?? 0) - (n[1] ?? 0)) > b * 1.2;
       },
       { timeout: 5000 },
       before,
+      INK,
     );
     expect(await length()).toBeGreaterThan(before * 1.2);
     // The page can't scroll here anyway, so assert the cause: the wheel listener cancels the event

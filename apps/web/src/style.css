@@ -1,3 +1,39 @@
+/* Catppuccin Mocha (dark, default) and Latte (light): https://catppuccin.com/palette, ADR 0018.
+   The chrome reads only these variables; the canvas gets the same palettes from the renderer. */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --base: #1e1e2e;
+  --mantle: #181825;
+  --crust: #11111b;
+  --surface0: #313244;
+  --surface1: #45475a;
+  --surface2: #585b70;
+  --overlay1: #7f849c;
+  --subtext0: #a6adc8;
+  --text: #cdd6f4;
+  --accent: #89b4fa; /* blue */
+  --accent-2: #cba6f7; /* mauve */
+  --warn: #f9e2af; /* yellow */
+  --ok: #a6e3a1; /* green */
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --base: #eff1f5;
+  --mantle: #e6e9ef;
+  --crust: #dce0e8;
+  --surface0: #ccd0da;
+  --surface1: #bcc0cc;
+  --surface2: #acb0be;
+  --overlay1: #8c8fa1;
+  --subtext0: #6c6f85;
+  --text: #4c4f69;
+  --accent: #1e66f5;
+  --accent-2: #8839ef;
+  --warn: #df8e1d;
+  --ok: #40a02b;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -8,48 +44,215 @@ body,
   margin: 0;
 }
 body {
-  background: #14161a;
-  color: #d7dae0;
+  background: var(--base);
+  color: var(--text);
   font:
     13px system-ui,
     sans-serif;
 }
 .app {
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto auto 1fr auto auto auto;
   height: 100%;
-}
-.toolbar,
-.statusbar {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 6px 8px;
-  background: #1b1e24;
-}
-.statusbar {
-  gap: 16px;
-  color: #9aa1ad;
-  font-variant-numeric: tabular-nums;
-}
-.statusbar .message {
-  color: #ffd24a;
 }
 .spacer {
   flex: 1;
 }
 button {
-  background: #262a32;
+  background: var(--surface0);
   color: inherit;
-  border: 1px solid #343a45;
-  border-radius: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
   padding: 4px 10px;
   cursor: pointer;
+  font: inherit;
+}
+button:hover {
+  background: var(--surface1);
+}
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 button.active {
-  background: #2f6fb5;
-  border-color: #4da3ff;
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface0));
+  border-color: var(--accent);
 }
+
+/* ---- title bar and quick access ---- */
+.titlebar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  background: var(--crust);
+}
+.brand {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  color: var(--crust);
+  font-weight: 700;
+  font-size: 11px;
+}
+.qat {
+  display: flex;
+  gap: 2px;
+}
+.qat button,
+.titlebar .theme {
+  padding: 2px 8px;
+  background: transparent;
+}
+.qat button:hover,
+.titlebar .theme:hover {
+  background: var(--surface0);
+}
+.titlebar .title {
+  flex: 1;
+  text-align: center;
+  color: var(--subtext0);
+}
+
+/* ---- ribbon ---- */
+.ribbon {
+  background: var(--mantle);
+  border-bottom: 1px solid var(--surface0);
+}
+.ribbon .tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px 8px 0;
+}
+.ribbon .tabs button {
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--subtext0);
+}
+.ribbon .tabs button.active {
+  background: var(--base);
+  color: var(--text);
+  border-color: transparent;
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.ribbon .panels {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--base);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 8px;
+  border-right: 1px solid var(--surface0);
+}
+.panel .buttons {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+.panel h2 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
+  text-align: center;
+  color: var(--subtext0);
+}
+.tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 56px;
+  padding: 4px 6px;
+  background: transparent;
+  font-size: 12px;
+}
+.tool:hover {
+  background: var(--surface0);
+}
+.split {
+  position: relative;
+  display: flex;
+}
+.variants summary {
+  list-style: none;
+  height: 100%;
+  padding: 0 3px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  color: var(--subtext0);
+}
+.variants summary::-webkit-details-marker {
+  display: none;
+}
+.variants summary::after {
+  content: "▾";
+}
+.variants summary:hover {
+  background: var(--surface0);
+}
+.variants .menu {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  background: var(--mantle);
+  border: 1px solid var(--surface1);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+.variants .menu button {
+  text-align: left;
+  background: transparent;
+}
+.variants .menu button:hover {
+  background: var(--surface0);
+}
+
+/* Our own icons: one-stroke SVGs used as masks, so they take the text colour in both themes. */
+.icon {
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+.tool.active .icon {
+  background: var(--accent);
+}
+.icon-line {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M4 20 20 4'/%3E%3Ccircle cx='4' cy='20' r='1.8'/%3E%3Ccircle cx='20' cy='4' r='1.8'/%3E%3C/svg%3E");
+}
+.icon-circle {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 12h8'/%3E%3C/svg%3E");
+}
+.icon-rectang {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='3.5' y='6' width='17' height='12'/%3E%3C/svg%3E");
+}
+.icon-pline {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M3 18 9 7l6 9 6-10'/%3E%3C/svg%3E");
+}
+.icon-move {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3m-3 3 3 3M21 12l-3-3m3 3-3 3'/%3E%3C/svg%3E");
+}
+.icon-erase {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='m14 4 6 6-9 9H6l-3-3 11-12ZM9 9l6 6M11 19h10'/%3E%3C/svg%3E");
+}
+
+/* ---- drawing area ---- */
 .canvas {
   position: relative;
   overflow: hidden;
@@ -63,27 +266,44 @@ button.active {
   width: 100%;
   height: 100%;
 }
+.layout-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 8px;
+  background: var(--mantle);
+  border-top: 1px solid var(--surface0);
+}
+.layout-tab {
+  padding: 2px 12px;
+  border-radius: 0 0 6px 6px;
+  font-size: 12px;
+}
+
+/* ---- command window ---- */
 .commandbar {
   padding: 6px 8px;
-  background: #1b1e24;
+  background: var(--mantle);
 }
 .commandbar input {
   width: 100%;
-  background: #101216;
+  background: var(--crust);
   color: inherit;
-  border: 1px solid #343a45;
-  border-radius: 4px;
+  border: 1px solid var(--surface0);
+  border-radius: 6px;
   padding: 6px 8px;
   font:
     13px ui-monospace,
     monospace;
+}
+.commandbar input::placeholder {
+  color: var(--overlay1);
 }
 .commandbar .history,
 .history-window {
   font:
     12px ui-monospace,
     monospace;
-  color: #9aa1ad;
+  color: var(--subtext0);
   white-space: pre-wrap;
 }
 .history-window {
@@ -91,9 +311,9 @@ button.active {
   overflow: auto;
   margin: 0 0 6px;
   padding: 6px 8px;
-  background: #101216;
-  border: 1px solid #343a45;
-  border-radius: 4px;
+  background: var(--crust);
+  border: 1px solid var(--surface0);
+  border-radius: 6px;
 }
 .prompt-line {
   display: flex;
@@ -108,7 +328,7 @@ button.active {
 }
 .prompt-line .option {
   padding: 2px 6px;
-  color: #7fb3ff;
+  color: var(--accent);
 }
 .prompt-line input {
   flex: 1;
@@ -126,4 +346,37 @@ button.active {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+}
+
+/* ---- status bar ---- */
+.statusbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 8px;
+  background: var(--crust);
+  color: var(--subtext0);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.statusbar .coords {
+  min-width: 150px;
+}
+.statusbar .model {
+  padding: 1px 6px;
+  color: var(--text);
+}
+.statusbar .toggle {
+  padding: 1px 6px;
+  background: transparent;
+  color: var(--overlay1);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+.statusbar .toggle.on {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.statusbar .message {
+  color: var(--warn);
 }

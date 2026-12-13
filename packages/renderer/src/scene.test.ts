@@ -11,10 +11,12 @@ import {
   COLORS,
   CULL_MARGIN_PX,
   normalizeColor,
+  PALETTES,
   SceneBuilder,
   type SceneInput,
   sceneInput,
 } from "./scene";
+import { renderSvg } from "./svg/svg-renderer";
 
 const camera = createCamera(200, 100);
 const make = () => {
@@ -35,9 +37,24 @@ describe("buildScene: examples", () => {
     editor.engine.execute(createCircle({ c: [0, 0], r: 5 }));
     const scene = buildScene(input());
     expect(scene.entities.map((e) => e.entity.type)).toEqual(["line", "circle"]);
-    expect(scene.entities[0]?.color).toBe("#ffffff"); // the default layer colour
+    expect(scene.entities[0]?.color).toBe(COLORS.ink); // the default layer is white: colour 7
     expect(scene.entities[1]?.primitives).toEqual([{ kind: "circle", c: [0, 0], r: 5 }]);
-    expect(scene.background).toBe(COLORS.background);
+    expect(scene.palette).toBe(COLORS);
+  });
+
+  it("COLORTHEME 1 draws on the light palette, colour 7 in dark ink; other colours stay", () => {
+    const { editor, input } = make();
+    editor.engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    editor.engine.execute(createLine({ a: [0, 5], b: [10, 5] }));
+    editor.engine.execute(recolor(idsOf(editor)[1] as string, "#ff0000"));
+    const builder = new SceneBuilder();
+    const dark = builder.build(input());
+    editor.vars.set("COLORTHEME", 1);
+    const light = builder.build(input());
+    expect(light.palette).toBe(PALETTES.light);
+    expect(light.entities.map((e) => e.color)).toEqual([PALETTES.light.ink, "#ff0000"]);
+    expect(light.entities).not.toBe(dark.entities); // the cache notices the theme
+    expect(renderSvg(light)).toContain(`fill="${PALETTES.light.background}"`);
   });
 
   it("culls entities outside the camera's view", () => {
@@ -54,12 +71,12 @@ describe("buildScene: examples", () => {
     expect(buildScene(input()).entities[0]?.color).toBe("#ff0000");
   });
 
-  it("a colour that is not #rgb or #rrggbb falls back to the layer's, then to white", () => {
+  it("a colour that is not #rgb or #rrggbb falls back to the layer's (white: the ink)", () => {
     const { editor, input } = make();
     editor.engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
     const [id] = idsOf(editor) as [string];
     editor.engine.execute(recolor(id, 'red" onload="alert(1)'));
-    expect(buildScene(input()).entities[0]?.color).toBe("#ffffff");
+    expect(buildScene(input()).entities[0]?.color).toBe(COLORS.ink);
     expect(normalizeColor("#AbC")).toBe("#aabbcc");
     expect(normalizeColor("red")).toBeNull();
     expect(normalizeColor("#12345")).toBeNull();

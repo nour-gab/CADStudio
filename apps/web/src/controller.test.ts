@@ -273,7 +273,7 @@ describe("Controller: the status line", () => {
 
   it("shows the prompt's options to click, the last transcript lines, and autocompletes", () => {
     const { c } = make();
-    expect(c.complete("c")).toEqual(["CIRCLE", "CIRCLERAD"]);
+    expect(c.complete("c")).toEqual(["CIRCLE", "COLORTHEME", "CIRCLERAD"]);
     c.submit("c");
     expect(c.status().options).toEqual(["3P", "2P"]);
     expect(c.complete("c")).toEqual([]); // mid-command, text is an answer, not a command
@@ -353,6 +353,52 @@ const nav = (c: Controller, v: Nav) => {
     if (v.space) c.keyUp({ key: " " });
   }
 };
+
+describe("Controller: status-bar toggles and theme", () => {
+  it("F3 suspends object snaps and brings back the same ones; F7 and F9 flip grid and snap", () => {
+    const { editor, c } = make();
+    editor.typed("LINE");
+    click(c, 400, 300);
+    click(c, 500, 300);
+    editor.key("Enter"); // a line from world (0,0) to (100,0)
+    editor.typed("LINE"); // snaps run while a command asks for a point
+    c.pointerMove(501, 301); // 1 px from the endpoint
+    expect(editor.snap?.kind).toBe("endpoint");
+    expect(c.key({ key: "F3" })).toBe(true);
+    c.pointerMove(501, 301);
+    expect(editor.snap).toBeNull();
+    expect(c.status().toggles.OSNAP).toBe(false);
+    c.key({ key: "F3" });
+    expect(editor.vars.get("OSMODE")).toBe(55); // the chosen snaps were kept
+    expect(c.status().toggles.OSNAP).toBe(true);
+
+    const grid = c.status().toggles.GRID;
+    c.key({ key: "F7" });
+    expect(c.status().toggles.GRID).toBe(!grid);
+    const snap = c.status().toggles.SNAP;
+    c.key({ key: "F9" });
+    expect(editor.vars.get("SNAPMODE")).toBe(snap ? 0 : 1);
+  });
+
+  it("a ribbon button cancels the running command, then types its input", () => {
+    const { editor, c } = make();
+    c.run(["_LINE"]);
+    click(c, 400, 300);
+    c.run(["_CIRCLE", "2P"]);
+    expect(editor.command).toBe("CIRCLE");
+    expect(editor.hint).toContain("first end point of circle's diameter");
+    expect(editor.history).toContain("*Cancel*");
+  });
+
+  it("the theme switches the canvas to Catppuccin Latte and back to Mocha", () => {
+    const { c } = make();
+    expect(c.status().theme).toBe("dark");
+    expect(c.frame().svg).toContain('fill="#1e1e2e"');
+    c.toggleTheme();
+    expect(c.status().theme).toBe("light");
+    expect(c.frame().svg).toContain('fill="#eff1f5"');
+  });
+});
 
 describe("Controller: properties", () => {
   it("navigating never edits: no record, no change, whatever the user does with the view", () => {

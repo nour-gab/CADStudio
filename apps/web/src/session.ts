@@ -42,7 +42,14 @@ export const createSession = (): Controller => {
     clock: systemClock,
   });
   const storage = typeof localStorage === "undefined" ? undefined : localStorage;
-  const editor = new Editor({ engine, vars: new Vars(storagePreferences(storage)) });
+  const prefs = storagePreferences(storage);
+  const editor = new Editor({ engine, vars: new Vars(prefs) });
+  // First visit: follow the system's light or dark setting; after that the student's choice.
+  if (
+    prefs.load("COLORTHEME") === undefined &&
+    globalThis.matchMedia?.("(prefers-color-scheme: light)").matches
+  )
+    editor.vars.set("COLORTHEME", 1);
   // A placeholder size: the canvas reports its real size before the first paint (ResizeObserver).
   const viewport = new Viewport(createCamera(800, 600));
   return new Controller(editor, viewport);

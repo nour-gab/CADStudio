@@ -8,6 +8,7 @@ export * from "./dry-run";
 export * from "./editable";
 export * from "./prompt";
 export * from "./registry";
+export * from "./ribbon";
 export * from "./runtime";
 export * from "./scr";
 export * from "./script";

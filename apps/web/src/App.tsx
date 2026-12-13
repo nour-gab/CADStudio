@@ -1,16 +1,10 @@
-import type { ToolId } from "@cadweb/editor";
+import { type RibbonButton, ribbonPanels } from "@cadweb/commands";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type Controller, opensCommandBar } from "./controller";
+import { type Controller, opensCommandBar, TOGGLES } from "./controller";
 import { createSession } from "./session";
 
-const TOOLS: ReadonlyArray<{ id: ToolId; label: string; key: string }> = [
-  { id: "select", label: "Select", key: "S" },
-  { id: "line", label: "Line", key: "L" },
-  { id: "circle", label: "Circle", key: "C" },
-  { id: "rect", label: "Rect", key: "REC" },
-  { id: "polyline", label: "Polyline", key: "PL" },
-  { id: "move", label: "Move", key: "M" },
-];
+type Tab = "Home" | "View";
+const TABS: readonly Tab[] = ["Home", "View"];
 
 /** Re-render whenever the editor or the viewport changes. A counter is the cheap "version" token. */
 const useSession = (session: Controller): number => {
@@ -33,6 +27,12 @@ const useSession = (session: Controller): number => {
     };
   }, [session]);
   return useSyncExternalStore(store.subscribe, store.snapshot);
+};
+
+/** ", L" for a tooltip: the command's first alias, the one students type. */
+const aliasOf = (session: Controller, name: string): string => {
+  const alias = session.editor.commands.find(name)?.aliases[0];
+  return alias ? `, ${alias}` : "";
 };
 
 /** A mouse event's position in pixels relative to the canvas: the one DOM-specific conversion. */
@@ -66,6 +66,8 @@ export function App() {
   const typed = useRef<string[]>([]);
   const recall = useRef(0);
   const { editor, viewport } = session;
+  const [tab, setTab] = useState<Tab>("Home");
+  const panels = useMemo(() => ribbonPanels(editor.commands), [editor]);
 
   const local = (e: { clientX: number; clientY: number }) => localTo(canvas.current, e);
 
@@ -129,6 +131,50 @@ export function App() {
   const status = session.status();
   const suggestions = session.complete(command);
 
+  // The chrome's colours are CSS variables per theme (style.css); the canvas gets its palette
+  // from the same COLORTHEME variable through the scene.
+  useEffect(() => {
+    document.documentElement.dataset.theme = status.theme;
+  }, [status.theme]);
+
+  const run = (input: readonly string[]) => {
+    session.run(input);
+    canvas.current?.focus(); // the next keys and clicks go to the drawing
+  };
+  const ribbonButton = (b: RibbonButton) => (
+    <span key={b.command} className="split">
+      <button
+        type="button"
+        className={editor.command === b.command ? "tool active" : "tool"}
+        onClick={() => run(b.input)}
+        title={`${b.label} (${b.command}${aliasOf(session, b.command)})`}
+      >
+        <span className={`icon icon-${b.command.toLowerCase()}`} aria-hidden="true" />
+        {b.label}
+      </button>
+      {b.variants.length > 0 && (
+        <details className="variants">
+          <summary aria-label={`${b.label} options`} title={`${b.label} options`} />
+          <div className="menu" role="menu">
+            {b.variants.map((v) => (
+              <button
+                key={v.label}
+                type="button"
+                role="menuitem"
+                onClick={(e) => {
+                  e.currentTarget.closest("details")?.removeAttribute("open");
+                  run(v.input);
+                }}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+    </span>
+  );
+
   const send = (text: string) => {
     if (text.trim()) typed.current = [...typed.current.filter((t) => t !== text), text].slice(-50);
     recall.current = typed.current.length;
@@ -138,28 +184,91 @@ export function App() {
 
   return (
     <div className="app">
-      <div className="toolbar" role="toolbar">
-        {TOOLS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={editor.toolId === t.id ? "active" : ""}
-            onClick={() => editor.setTool(t.id)}
-            title={`${t.label} (${t.key})`}
-          >
-            {t.label}
+      <header className="titlebar">
+        <span className="brand" aria-hidden="true">
+          cw
+        </span>
+        <div className="qat" role="toolbar" aria-label="quick access">
+          <button type="button" onClick={() => run(["_U"])} title="Undo (Ctrl+Z)">
+            ↶
           </button>
-        ))}
-        <span className="spacer" />
-        <button type="button" onClick={() => editor.undo()} title="Undo (Ctrl+Z)">
-          Undo
+          <button type="button" onClick={() => run(["_REDO"])} title="Redo (Ctrl+Y)">
+            ↷
+          </button>
+        </div>
+        <span className="title">untitled · cadweb</span>
+        <button
+          type="button"
+          className="theme"
+          onClick={() => session.toggleTheme()}
+          title={status.theme === "dark" ? "Light theme (Latte)" : "Dark theme (Mocha)"}
+        >
+          {status.theme === "dark" ? "☀" : "☾"}
         </button>
-        <button type="button" onClick={() => editor.redo()} title="Redo (Ctrl+Shift+Z)">
-          Redo
-        </button>
-        <button type="button" onClick={() => session.fitAll()} title="Zoom to the whole drawing">
-          Fit
-        </button>
+      </header>
+
+      <div className="ribbon">
+        <div className="tabs" role="tablist" aria-label="ribbon">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              className={tab === t ? "active" : ""}
+              onClick={() => setTab(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+        <div className="panels" role="toolbar" aria-label={`${tab} tab`}>
+          {tab === "Home" &&
+            panels.map((p) => (
+              <section key={p.name} className="panel" aria-label={p.name}>
+                <div className="buttons">{p.buttons.map(ribbonButton)}</div>
+                <h2>{p.name}</h2>
+              </section>
+            ))}
+          {tab === "View" && (
+            <>
+              <section className="panel" aria-label="Navigate">
+                <div className="buttons">
+                  <button
+                    type="button"
+                    className="tool"
+                    onClick={() => session.fitAll()}
+                    title="Zoom to the whole drawing"
+                  >
+                    Extents
+                  </button>
+                </div>
+                <h2>Navigate</h2>
+              </section>
+              <section className="panel" aria-label="Interface">
+                <div className="buttons">
+                  <button
+                    type="button"
+                    className="tool"
+                    onClick={() => session.toggleTheme()}
+                    title="Switch between Catppuccin Mocha and Latte (COLORTHEME)"
+                  >
+                    {status.theme === "dark" ? "Light theme" : "Dark theme"}
+                  </button>
+                  <button
+                    type="button"
+                    className={showHistory ? "tool active" : "tool"}
+                    onClick={() => setShowHistory((v) => !v)}
+                    title="Command history (F2)"
+                  >
+                    History
+                  </button>
+                </div>
+                <h2>Interface</h2>
+              </section>
+            </>
+          )}
+        </div>
       </div>
 
       <div
@@ -191,6 +300,12 @@ export function App() {
         // biome-ignore lint/security/noDangerouslySetInnerHtml: output of our own escaping renderer
         dangerouslySetInnerHTML={{ __html: svg }}
       />
+
+      <div className="layout-tabs" role="tablist" aria-label="model and layouts">
+        <button type="button" role="tab" aria-selected className="layout-tab active">
+          Model
+        </button>
+      </div>
 
       <div className="commandbar">
         {showHistory && (
@@ -274,9 +389,24 @@ export function App() {
       </div>
 
       <div className="statusbar">
+        <span className="coords" data-testid="cursor">
+          {status.cursor}
+        </span>
+        <span className="model">MODEL</span>
+        {TOGGLES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={status.toggles[t.id] ? "toggle on" : "toggle"}
+            aria-pressed={status.toggles[t.id]}
+            onClick={() => session.toggle(t.id)}
+            title={t.title}
+          >
+            {t.id}
+          </button>
+        ))}
         {status.message && <span className="message">{status.message}</span>}
         <span className="spacer" />
-        <span data-testid="cursor">{status.cursor}</span>
         <span>{status.snap ?? ""}</span>
         <span data-testid="count">{status.count}</span>
       </div>

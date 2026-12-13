@@ -91,6 +91,36 @@ flowchart TB
 - [ ] Identity checklist passed (no other product's name, logo, icon artwork, help text).
 
 
+## Part 1, built early (21a)
+
+Built before Steps 18-20 at the user's request, without anything that needs saving (Step 20). The coverage of the whole UI spec is in [ui-spec-coverage](design/ui-spec-coverage.md).
+
+```mermaid
+flowchart LR
+  CMD["CommandDef.ribbon<br/>(panel, label, variants)"] --> RM["ribbonPanels(registry)"]
+  RM --> UI["App: ribbon buttons"]
+  UI -->|"run(['_CIRCLE','2P'])<br/>cancel, then type"| C["Controller"]
+  KEY["F3 · F7 · F9"] --> C
+  C -->|"toggle: OSMODE ^ 16384,<br/>GRIDMODE, SNAPMODE"| V["Vars"]
+  V --> S["status(): toggles, theme"]
+  V -->|"COLORTHEME"| P["scene palette<br/>(ADR 0018)"]
+```
+
+| Built | Where |
+|---|---|
+| Ribbon Home tab, Draw and Modify panels, generated from the registry; Circle split button (Center-Radius, 2-Point, 3-Point) | `packages/commands/src/ribbon.ts`, `ribbon` on each `CommandDef` |
+| A click is typing: cancel what runs (`^C^C`), then `_NAME` and the answers; the transcript shows `Command: _CIRCLE` | `Controller.run` |
+| View tab: Extents, theme, history | `App.tsx` |
+| Title bar, quick access Undo and Redo (typed `_U`, `_REDO`), Model tab | `App.tsx` |
+| Status bar: coordinates, MODEL, GRID (F7), SNAP (F9), OSNAP (F3) as views of `GRIDMODE`, `SNAPMODE`, `OSMODE` | `Controller.toggle`, `TOGGLES` |
+| New system variables `GRIDMODE` and `COLORTHEME`; `OSMODE` accepts the 16384 "suspended" bit | `vars.ts` |
+| Catppuccin Mocha and Latte for chrome and canvas, first visit follows the system | [ADR 0018](adr/0018-catppuccin-themes.md), `style.css`, `PALETTES` |
+| Our own icons (one-stroke SVG masks) for the six ribbon commands | `style.css` |
+
+Still to do in Step 21: the application menu (needs Step 20), context menus, the full keymap and browser measurement table, docking palettes, workspace switch, `ZOOM` options, high-contrast theme, the render-count test.
+
+**Tests added:** ribbon model (every placed command once; every button and variant is input the runtime accepts; Circle 2-Point is `_CIRCLE 2P`), controller (F3 keeps the chosen snaps, F7 and F9 flip, a button cancels then types, the theme switches the canvas), scene (colour 7 in ink, other colours kept, cache notices the theme), e2e (ribbon Circle ▾ 2-Point, F3, theme button in a real browser).
+
 ## When the step is built
 
 Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

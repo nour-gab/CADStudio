@@ -39,6 +39,7 @@ export const MOVE: CommandDef = {
   name: "MOVE",
   aliases: ["M"],
   summary: "Move objects by a base point and a second point.",
+  ribbon: { panel: "Modify", label: "Move" },
   *script(ctx) {
     const ids = yield* objects(ctx);
     if (ids.length === 0) return;
@@ -107,6 +108,7 @@ export const ERASE: CommandDef = {
   name: "ERASE",
   aliases: ["E", "DELETE", "DEL"],
   summary: "Remove objects from the drawing.",
+  ribbon: { panel: "Modify", label: "Erase" },
   *script(ctx) {
     const ids = yield* objects(ctx);
     if (ids.length === 0) return;

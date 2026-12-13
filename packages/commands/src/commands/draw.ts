@@ -20,6 +20,7 @@ export const LINE: CommandDef = {
   name: "LINE",
   aliases: ["L"],
   summary: "Draw straight line segments, each one a separate line.",
+  ribbon: { panel: "Draw", label: "Line" },
   *script(ctx) {
     const pts: Vec2[] = [];
     for (;;) {
@@ -82,6 +83,15 @@ export const CIRCLE: CommandDef = {
   name: "CIRCLE",
   aliases: ["C"],
   summary: "Draw a circle by centre and radius or diameter, two points or three points.",
+  ribbon: {
+    panel: "Draw",
+    label: "Circle",
+    variants: [
+      { label: "Center, Radius", answers: [] },
+      { label: "2-Point", answers: ["2P"] },
+      { label: "3-Point", answers: ["3P"] },
+    ],
+  },
   *script(ctx) {
     for (;;) {
       const first = yield* ask({
@@ -174,6 +184,7 @@ export const RECTANG: CommandDef = {
   name: "RECTANG",
   aliases: ["REC", "RECTANGLE"],
   summary: "Draw a rectangle from two opposite corners.",
+  ribbon: { panel: "Draw", label: "Rectangle" },
   *script(ctx) {
     const rect = (a: Vec2, b: Vec2) =>
       commandOrNull(createRectangle, { a, b, layerId: ctx.layerId() });
@@ -204,6 +215,7 @@ export const PLINE: CommandDef = {
   name: "PLINE",
   aliases: ["PL", "POLYLINE"],
   summary: "Draw a polyline: one entity made of connected segments.",
+  ribbon: { panel: "Draw", label: "Polyline" },
   *script(ctx) {
     const pl = (pts: Vec2[], closed: boolean) =>
       commandOrNull(createPolyline, { pts, closed, layerId: ctx.layerId() });

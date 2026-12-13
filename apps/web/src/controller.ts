@@ -1,4 +1,4 @@
-import { completions } from "@cadweb/commands";
+import { completions, OSNAP_OFF } from "@cadweb/commands";
 import type { Editor } from "@cadweb/editor";
 import { type BBox, bboxUnion } from "@cadweb/geometry";
 import { type Scene, SceneBuilder, SvgRenderer, sceneInput } from "@cadweb/renderer";
@@ -22,7 +22,18 @@ export type Status = {
   readonly options: readonly string[];
   /** The last lines of the command-line transcript (F2 shows all of `editor.history`). */
   readonly history: readonly string[];
+  /** Status-bar toggles, read from their system variables (no second source of truth). */
+  readonly toggles: Readonly<Record<Toggle, boolean>>;
+  readonly theme: "dark" | "light";
 };
+
+/** The status-bar toggles and their function keys, in the reference's order. */
+export const TOGGLES = [
+  { id: "GRID", key: "F7", title: "Grid display (F7)" },
+  { id: "SNAP", key: "F9", title: "Snap to the snap grid (F9)" },
+  { id: "OSNAP", key: "F3", title: "Object snap (F3)" },
+] as const;
+export type Toggle = (typeof TOGGLES)[number]["id"];
 
 /** How many transcript lines the command line shows above the prompt. */
 export const HISTORY_LINES = 3;
@@ -122,6 +133,11 @@ export class Controller {
   /** Returns true when the key was handled, so the UI can `preventDefault`. */
   key(k: KeyInput): boolean {
     const lower = k.key.toLowerCase();
+    const toggle = TOGGLES.find((t) => t.key === k.key);
+    if (toggle && !k.ctrl && !k.alt) {
+      this.toggle(toggle.id);
+      return true;
+    }
     if (k.key === " ") {
       // held: left-drag pans (and the page must not scroll); a tap is Enter, on release
       if (!this.#spaceHeld) this.#spacePanned = false;
@@ -169,9 +185,34 @@ export class Controller {
     this.#message = this.editor.typed(text).message;
   }
 
+  /**
+   * A ribbon or toolbar button: cancel what is running (the reference's `^C^C`), then type the
+   * button's input. A click is typing, so the transcript and the agent see the same thing.
+   */
+  run(input: readonly string[]): void {
+    if (this.editor.busy) this.editor.key("Escape");
+    for (const t of input) this.submit(t);
+  }
+
   /** Autocomplete for the command line: the commands and variables `text` is the start of. */
   complete(text: string): string[] {
     return this.editor.busy ? [] : completions(this.editor.commands, text);
+  }
+
+  // ---- settings ----
+
+  /** Flip a status-bar toggle. OSNAP keeps the chosen snaps and flips the reference's "off" bit. */
+  toggle(id: Toggle): void {
+    const v = this.editor.vars;
+    if (id === "OSNAP") v.set("OSMODE", v.num("OSMODE") ^ OSNAP_OFF);
+    else {
+      const name = id === "GRID" ? "GRIDMODE" : "SNAPMODE";
+      v.set(name, 1 - v.num(name));
+    }
+  }
+
+  toggleTheme(): void {
+    this.editor.vars.set("COLORTHEME", 1 - this.editor.vars.num("COLORTHEME"));
   }
 
   // ---- view ----
@@ -209,6 +250,12 @@ export class Controller {
       count: `${n} ${n === 1 ? "entity" : "entities"}`,
       options: e.options,
       history: e.history.slice(-HISTORY_LINES),
+      toggles: {
+        GRID: e.vars.num("GRIDMODE") === 1,
+        SNAP: e.vars.num("SNAPMODE") === 1,
+        OSNAP: (e.vars.num("OSMODE") & OSNAP_OFF) === 0 && e.vars.num("OSMODE") !== 0,
+      },
+      theme: e.vars.num("COLORTHEME") === 1 ? "light" : "dark",
     };
   }
 

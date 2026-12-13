@@ -3,7 +3,7 @@ import type { Vec2 } from "@cadweb/geometry";
 import { type Camera, worldToScreen } from "@cadweb/view";
 import { gridLines } from "../grid";
 import type { Renderer } from "../renderer";
-import { COLORS, type Scene, type SceneEntity } from "../scene";
+import { COLORS, type Palette, type Scene, type SceneEntity } from "../scene";
 import { type ScreenShape, screenBox, toScreen } from "../screen";
 
 /**
@@ -50,12 +50,12 @@ const MARKERS: Record<SnapKind, (x: number, y: number) => string> = {
   grid: (x, y) => `M${n(x - 4)},${n(y)}H${n(x + 4)}M${n(x)},${n(y - 4)}V${n(y + 4)}`, // plus
 };
 
-const marker = (camera: Camera, kind: SnapKind, p: Vec2): string => {
+const marker = (camera: Camera, kind: SnapKind, p: Vec2, color: string): string => {
   const [x, y] = worldToScreen(camera, p);
-  return `<path d="${MARKERS[kind](x, y)}" stroke="${COLORS.ghost}" stroke-width="1.5" fill="none"/>`;
+  return `<path d="${MARKERS[kind](x, y)}" stroke="${color}" stroke-width="1.5" fill="none"/>`;
 };
 
-const gridSvg = (camera: Camera, spacing: number): string => {
+const gridSvg = (camera: Camera, spacing: number, palette: Palette): string => {
   const { vertical, horizontal } = gridLines(camera, spacing);
   const d = (major: boolean) =>
     [
@@ -63,8 +63,8 @@ const gridSvg = (camera: Camera, spacing: number): string => {
       ...horizontal.filter((l) => l.major === major).map((l) => `M0,${n(l.at)}H${camera.width}`),
     ].join("");
   return [
-    [d(false), COLORS.grid],
-    [d(true), COLORS.gridMajor],
+    [d(false), palette.grid],
+    [d(true), palette.gridMajor],
   ]
     .filter(([path]) => path)
     .map(([path, color]) => `<path d="${path}" stroke="${color}" stroke-width="1" fill="none"/>`)
@@ -72,13 +72,17 @@ const gridSvg = (camera: Camera, spacing: number): string => {
 };
 
 /** The entities' markup: depends only on the entities and the camera (cached by SvgRenderer). */
-export const entitiesSvg = (camera: Camera, entities: readonly SceneEntity[]): string => {
+export const entitiesSvg = (
+  camera: Camera,
+  entities: readonly SceneEntity[],
+  palette: Palette = COLORS,
+): string => {
   const box = screenBox(camera);
   return entities
     .map((e) =>
       shapeSvg(
         pathData(toScreen(camera, e.primitives, box)),
-        e.selected ? COLORS.selected : e.color,
+        e.selected ? palette.selected : e.color,
       ),
     )
     .filter(Boolean)
@@ -87,11 +91,13 @@ export const entitiesSvg = (camera: Camera, entities: readonly SceneEntity[]): s
 
 /** What changes on every mouse move: ghosts, the selection box, the snap marker. */
 export const overlaySvg = (scene: Scene): string => {
-  const { camera } = scene;
+  const { camera, palette } = scene;
   const box = screenBox(camera);
   const out: string[] = [];
   for (const g of scene.ghosts)
-    out.push(shapeSvg(pathData(toScreen(camera, g, box)), COLORS.ghost, ' stroke-dasharray="4 3"'));
+    out.push(
+      shapeSvg(pathData(toScreen(camera, g, box)), palette.ghost, ' stroke-dasharray="4 3"'),
+    );
   if (scene.box) {
     const clamp = ([x, y]: Vec2): Vec2 => [
       Math.min(box.maxX, Math.max(box.minX, x)),
@@ -100,12 +106,12 @@ export const overlaySvg = (scene: Scene): string => {
     const [x1, y1] = clamp(worldToScreen(camera, [scene.box.minX, scene.box.maxY]));
     const [x2, y2] = clamp(worldToScreen(camera, [scene.box.maxX, scene.box.minY]));
     const window = scene.box.mode === "window";
-    const color = window ? COLORS.selected : COLORS.crossing; // AutoCAD: window blue, crossing green dashed
+    const color = window ? palette.selected : palette.crossing; // AutoCAD: window blue, crossing green dashed
     out.push(
       `<rect x="${n(x1)}" y="${n(y1)}" width="${n(x2 - x1)}" height="${n(y2 - y1)}" stroke="${color}" stroke-width="1"${window ? "" : ' stroke-dasharray="5 3"'} fill="${color}" fill-opacity="0.08"/>`,
     );
   }
-  if (scene.snap) out.push(marker(camera, scene.snap.kind, scene.snap.point));
+  if (scene.snap) out.push(marker(camera, scene.snap.kind, scene.snap.point, palette.ghost));
   return out.filter(Boolean).join("\n");
 };
 
@@ -113,7 +119,7 @@ const frame = (scene: Scene, grid: string, entities: string): string => {
   const { camera } = scene;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${camera.width}" height="${camera.height}" viewBox="0 0 ${camera.width} ${camera.height}">`,
-    `<rect width="${camera.width}" height="${camera.height}" fill="${esc(scene.background)}"/>`,
+    `<rect width="${camera.width}" height="${camera.height}" fill="${esc(scene.palette.background)}"/>`,
     grid,
     entities,
     overlaySvg(scene),
@@ -130,8 +136,8 @@ const frame = (scene: Scene, grid: string, entities: string): string => {
 export const renderSvg = (scene: Scene): string =>
   frame(
     scene,
-    scene.gridSpacing ? gridSvg(scene.camera, scene.gridSpacing) : "",
-    entitiesSvg(scene.camera, scene.entities),
+    scene.gridSpacing ? gridSvg(scene.camera, scene.gridSpacing, scene.palette) : "",
+    entitiesSvg(scene.camera, scene.entities, scene.palette),
   );
 
 /**
@@ -143,6 +149,7 @@ export class SvgRenderer implements Renderer {
   last = "";
   #cache: {
     camera: Camera;
+    palette: Palette;
     entities: readonly SceneEntity[];
     spacing: number | null;
     grid: string;
@@ -151,19 +158,20 @@ export class SvgRenderer implements Renderer {
 
   render(scene: Scene): void {
     const c = this.#cache;
-    const sameView = c?.camera === scene.camera;
+    const sameView = c?.camera === scene.camera && c.palette === scene.palette;
     const grid =
       c && sameView && c.spacing === scene.gridSpacing
         ? c.grid
         : scene.gridSpacing
-          ? gridSvg(scene.camera, scene.gridSpacing)
+          ? gridSvg(scene.camera, scene.gridSpacing, scene.palette)
           : "";
     const markup =
       c && sameView && c.entities === scene.entities
         ? c.markup
-        : entitiesSvg(scene.camera, scene.entities);
+        : entitiesSvg(scene.camera, scene.entities, scene.palette);
     this.#cache = {
       camera: scene.camera,
+      palette: scene.palette,
       entities: scene.entities,
       spacing: scene.gridSpacing,
       grid,

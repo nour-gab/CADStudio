@@ -14,7 +14,7 @@ import { renderSvg, SvgRenderer } from "./svg-renderer";
 const cam: Camera = { ...createCamera(200, 100), zoom: 2 };
 const base: Scene = {
   camera: cam,
-  background: "#000000",
+  palette: { ...COLORS, background: "#000000" },
   entities: [],
   ghosts: [],
   box: undefined,
@@ -151,7 +151,7 @@ describe("renderSvg: end to end with the editor", () => {
     editor.engine.execute(createCircle({ c: [0, 0], r: 5 }));
     editor.engine.execute(createRectangle({ a: [-10, -10], b: [-5, -5] }));
     const svg = renderSvg(buildScene(sceneInput(editor, cam)));
-    expect(svg.match(/<path d="[^"]*" stroke="#ffffff"/g)).toHaveLength(3);
+    expect(svg.match(new RegExp(`<path d="[^"]*" stroke="${COLORS.ink}"`, "g"))).toHaveLength(3);
     expect(svg).toContain('d="M80,70L90,70L90,60L80,60Z"'); // the rectangle, closed
   });
 });
@@ -191,7 +191,7 @@ describe("renderSvg: properties", () => {
         const scene = buildScene(input(camera));
         const svg = renderSvg(scene);
         const drawn = scene.entities.filter((e) => toScreen(camera, e.primitives).length > 0);
-        const paths = svg.match(/<path d="[^"]*" stroke="#ffffff"/g) ?? [];
+        const paths = svg.match(new RegExp(`<path d="[^"]*" stroke="${COLORS.ink}"`, "g")) ?? [];
         expect(paths.length).toBe(drawn.length);
         // whatever the zoom (up to 1e5 px per unit here), no coordinate is far off screen: the
         // biggest legal number is a native circle's diameter

@@ -23,6 +23,8 @@ const int = (min: number, max: number) => z.number().int().min(min).max(max);
 
 /** Object snap bits, as `OSMODE` stores them. Only the kinds the snapper has today are listed. */
 export const OSNAP_BITS = { endpoint: 1, midpoint: 2, center: 4, quadrant: 16, intersection: 32 };
+/** OSMODE bit that suspends running snaps without forgetting which are chosen (F3). */
+export const OSNAP_OFF = 16384;
 
 // Defaults keep Part 2's behaviour where it differs from the reference (listed in the parity
 // report): OSMODE also snaps midpoints and quadrants, SNAPMODE is on, PICKBOX is 8 px.
@@ -30,9 +32,24 @@ export const VARS: readonly VarDef[] = [
   {
     name: "OSMODE",
     scope: "user",
-    schema: int(0, 16383),
+    schema: int(0, 32767),
     default: 55,
-    summary: "running object snaps, as bits: 1 end, 2 mid, 4 center, 16 quadrant, 32 intersection",
+    summary:
+      "running object snaps, as bits: 1 end, 2 mid, 4 center, 16 quadrant, 32 intersection; 16384 all off (F3)",
+  },
+  {
+    name: "GRIDMODE",
+    scope: "drawing",
+    schema: flag,
+    default: 1,
+    summary: "show the grid (F7)",
+  },
+  {
+    name: "COLORTHEME",
+    scope: "user",
+    schema: flag,
+    default: 0,
+    summary: "interface and canvas theme: 0 dark (Catppuccin Mocha), 1 light (Catppuccin Latte)",
   },
   {
     name: "SNAPMODE",

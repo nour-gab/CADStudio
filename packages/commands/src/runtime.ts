@@ -89,7 +89,16 @@ export type CommandDef = {
   readonly summary: string;
   /** May run in the middle of another command (`'SETVAR`). Must not change the drawing. */
   readonly transparent?: boolean;
+  /** Where its ribbon button goes (ribbon.ts). No placement: command line only. */
+  readonly ribbon?: RibbonPlacement;
   readonly script: Script;
+};
+
+export type RibbonPlacement = {
+  readonly panel: "Draw" | "Modify";
+  readonly label: string;
+  /** A split button's options: each is the command then these typed answers (`2P`). */
+  readonly variants?: readonly { readonly label: string; readonly answers: readonly string[] }[];
 };
 
 /** Where a command finds its commands: name/alias lookup (registry.ts). */

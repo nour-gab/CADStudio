@@ -5,6 +5,7 @@ import {
   editableIds,
   ghostId,
   OSNAP_BITS,
+  OSNAP_OFF,
   Runtime,
   Vars,
 } from "@cadweb/commands";
@@ -339,7 +340,8 @@ export class Editor {
   #snapAt(cursor: Vec2): SnapResult | null {
     // OSMODE and SNAPMODE decide which snaps run (ADR 0017): read on every snap, so a SETVAR,
     // the status bar or the agent changes them at once.
-    const osmode = this.vars.num("OSMODE");
+    const raw = this.vars.num("OSMODE");
+    const osmode = raw & OSNAP_OFF ? 0 : raw;
     for (const [kind, bit] of Object.entries(OSNAP_BITS))
       this.snapper.toggle(kind as SnapKind, (osmode & bit) !== 0);
     const gridSize = this.vars.num("SNAPMODE") === 1 ? this.vars.num("SNAPUNIT") : 0;
