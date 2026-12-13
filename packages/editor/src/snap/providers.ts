@@ -20,7 +20,7 @@ const nearby = (ctx: SnapContext, reach: number): Entity[] => {
   const [x, y] = ctx.cursor;
   const out: Entity[] = [];
   for (const id of ctx.index.search(bboxExpand({ minX: x, minY: y, maxX: x, maxY: y }, reach))) {
-    const e = ctx.doc.entities[id];
+    const e = ctx.doc.entities.get(id);
     if (e && ctx.doc.layers[e.layerId]?.visible) out.push(e);
   }
   return out;

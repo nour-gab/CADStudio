@@ -44,7 +44,7 @@ const describe = (s: Shape) =>
  */
 const shapes: Checker = (doc, params, tol) => {
   const expected = z.strictObject({ shapes: z.array(ShapeSchema) }).parse(params).shapes;
-  const left = Object.values(doc.entities);
+  const left = doc.entities.values();
   const reasons: string[] = [];
   let matched = 0;
   for (const s of expected) {

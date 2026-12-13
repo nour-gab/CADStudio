@@ -27,7 +27,7 @@ export function* objects(ctx: ScriptContext): Generator<Step, string[], Reply> {
     ids = [...a.ids];
   }
   const editable = editableIds(ids, ctx.doc());
-  const locked = ids.filter((id) => ctx.doc().entities[id]).length - editable.length;
+  const locked = ids.filter((id) => ctx.doc().entities.get(id)).length - editable.length;
   if (locked > 0) yield* say(`${locked} ${locked === 1 ? "was" : "were"} on a locked layer.`);
   return editable;
 }
@@ -44,7 +44,7 @@ export const MOVE: CommandDef = {
     const ids = yield* objects(ctx);
     if (ids.length === 0) return;
     const bounds: BBox = ids
-      .map((id) => ctx.registry.bounds(ctx.doc().entities[id] as Entity))
+      .map((id) => ctx.registry.bounds(ctx.doc().entities.get(id) as Entity))
       .reduce(bboxUnion);
     const moveCmd = (from: Vec2, to: Vec2, which = ids) => {
       const live = editableIds(which, ctx.doc()); // deleted meanwhile (undo, the agent): left out

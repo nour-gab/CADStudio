@@ -32,7 +32,7 @@ const setup = () => {
   const engine = createTestEngine({ drawing: createDrawing("d1"), sink });
   return { engine, sink };
 };
-const idsOf = (e: Engine) => Object.keys(e.doc.entities);
+const idsOf = (e: Engine) => [...e.doc.entities.ids()];
 
 describe("execute", () => {
   it("creates an entity and logs one transaction with full provenance", () => {
@@ -95,11 +95,11 @@ describe("undo / redo", () => {
     const { engine } = setup();
     engine.execute(createLine({ a: [1, 2], b: [3, 4] }));
     const id = idsOf(engine)[0] as string;
-    const original = engine.doc.entities[id];
+    const original = engine.doc.entities.get(id);
     engine.execute(deleteEntities({ ids: [id] }));
     expect(idsOf(engine)).toHaveLength(0);
     engine.undo();
-    expect(engine.doc.entities[id]).toEqual(original);
+    expect(engine.doc.entities.get(id)).toEqual(original);
   });
 
   it("a new command clears the redo history", () => {
@@ -153,7 +153,7 @@ describe("undo / redo", () => {
 });
 
 describe("commands", () => {
-  const lineAt = (e: Engine, id: string) => e.doc.entities[id] as Line;
+  const lineAt = (e: Engine, id: string) => e.doc.entities.get(id) as Line;
 
   it("move", () => {
     const { engine } = setup();
@@ -189,14 +189,14 @@ describe("commands", () => {
     engine.execute(copyEntities({ ids: [original], from: [0, 0], to: [20, 0] }));
     expect(idsOf(engine)).toHaveLength(2);
     const copyId = idsOf(engine).find((i) => i !== original) as string;
-    expect(engine.doc.entities[original]).toMatchObject({ c: [0, 0], r: 5 });
-    expect(engine.doc.entities[copyId]).toMatchObject({ c: [20, 0], r: 5 });
+    expect(engine.doc.entities.get(original)).toMatchObject({ c: [0, 0], r: 5 });
+    expect(engine.doc.entities.get(copyId)).toMatchObject({ c: [20, 0], r: 5 });
   });
 
   it("rectangle creates a closed 4-point polyline", () => {
     const { engine } = setup();
     engine.execute(createRectangle({ a: [0, 0], b: [4, 2] }));
-    const rect = Object.values(engine.doc.entities)[0];
+    const rect = engine.doc.entities.values()[0];
     expect(rect).toMatchObject({ type: "polyline", closed: true });
     expect((rect as { pts: unknown[] }).pts).toHaveLength(4);
   });
@@ -214,7 +214,7 @@ describe("commands land exactly on the points they were given", () => {
         fc.pre(a[0] !== b[0] && a[1] !== b[1]);
         const { engine } = setup();
         engine.execute(createRectangle({ a, b }));
-        const rect = Object.values(engine.doc.entities)[0] as Polyline;
+        const rect = engine.doc.entities.values()[0] as Polyline;
         expect(rect.pts).toEqual([a, [b[0], a[1]], b, [a[0], b[1]]]);
       }),
     );
@@ -229,7 +229,7 @@ describe("commands land exactly on the points they were given", () => {
         const id = idsOf(engine)[0] as string;
         engine.execute(copyEntities({ ids: [id], from: b, to }));
         engine.execute(moveEntities({ ids: [id], from: b, to }));
-        for (const e of Object.values(engine.doc.entities)) expect((e as Line).b).toEqual(to);
+        for (const e of engine.doc.entities.values()) expect((e as Line).b).toEqual(to);
       }),
     );
   });
@@ -239,7 +239,7 @@ describe("commands land exactly on the points they were given", () => {
     engine.execute(createLine({ a: [0.403, 1], b: [2, 3] }));
     const id = idsOf(engine)[0] as string;
     engine.execute(moveEntities({ ids: [id], from: [0, 0], to: [7.281, 0] }));
-    expect((engine.doc.entities[id] as Line).a).toEqual([0.403 + 7.281, 1]);
+    expect((engine.doc.entities.get(id) as Line).a).toEqual([0.403 + 7.281, 1]);
   });
 
   it("degenerate shapes are rejected with the field to fix", () => {
@@ -284,7 +284,7 @@ describe("commit safety", () => {
     const errors: unknown[] = [];
     const engine = createTestEngine({ onListenerError: (err) => errors.push(err) });
     engine.execute(createLine({ a: [0, 0], b: [1, 0] }));
-    const id = Object.keys(engine.doc.entities)[0] as string;
+    const id = [...engine.doc.entities.ids()][0] as string;
     engine.subscribe(() => {
       throw new Error("panel crashed");
     });
@@ -297,7 +297,7 @@ describe("commit safety", () => {
     expect(errors).toHaveLength(1);
     expect(seen).toEqual(["move"]); // later listeners still hear about it
     engine.undo(); // must undo the MOVE, not the create
-    expect((engine.doc.entities[id] as Line).a).toEqual([0, 0]);
+    expect((engine.doc.entities.get(id) as Line).a).toEqual([0, 0]);
   });
 
   it("a failing sink aborts the commit: nothing changes, nothing is undoable", () => {
@@ -334,7 +334,7 @@ describe("the log can be verified and restored", () => {
   it("records carry seq 0,1,2..., the schema version, and a hash chain", () => {
     const { engine, sink } = session();
     expect(sink.records.map((r) => r.seq)).toEqual([0, 1, 2, 3]);
-    expect(sink.records.every((r) => r.schemaVersion === 1 && r.logVersion === 1)).toBe(true);
+    expect(sink.records.every((r) => r.schemaVersion === 2 && r.logVersion === 1)).toBe(true);
     for (let i = 1; i < sink.records.length; i++)
       expect(sink.records[i]?.hashBefore).toBe(sink.records[i - 1]?.hashAfter);
     expect(sink.records.at(-1)?.hashAfter).toBe(hashDrawing(engine.doc));

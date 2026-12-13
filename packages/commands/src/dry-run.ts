@@ -62,7 +62,7 @@ export const dryRun = (command: Command, ctx: DocContext): Entity[] | null => {
   for (const op of ops) {
     if (op.t === "entity.create") ghosts.push(op.entity);
     else if (op.t === "entity.patch") {
-      const before = ctx.doc.entities[op.id];
+      const before = ctx.doc.entities.get(op.id);
       if (!before) return null;
       const next: Record<string, unknown> = { ...before, id: ghostId(op.id) };
       for (const [k, v] of Object.entries(op.set)) {

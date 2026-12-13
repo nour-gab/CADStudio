@@ -38,6 +38,10 @@ const describe = (e: Entity): string => {
       return `line     ${pt(e.a)} -> ${pt(e.b)}`;
     case "circle":
       return `circle   centre ${pt(e.c)} r=${fmt(e.r)}`;
+    case "arc":
+      return `arc      centre ${pt(e.c)} r=${fmt(e.r)}`;
+    case "ellipse":
+      return `ellipse  centre ${pt(e.c)} ratio=${fmt(e.ratio)}`;
     case "polyline":
       return `polyline ${e.closed ? "closed" : "open"}, ${e.pts.length} points`;
   }
@@ -247,7 +251,7 @@ export class Session {
   #list(): string {
     const { entities } = this.engine.doc;
     const lines = [...this.#aliasToId.entries()].flatMap(([n, id]) => {
-      const e = entities[id];
+      const e = entities.get(id);
       return e ? [`#${n}  ${describe(e)}`] : [];
     });
     return lines.length ? lines.join("\n") : "(empty drawing)";

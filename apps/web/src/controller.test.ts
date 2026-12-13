@@ -25,7 +25,7 @@ const click = (c: Controller, x: number, y: number, button = 0) => {
   c.pointerDown(x, y, button);
   c.pointerUp(x, y, button);
 };
-const count = (e: Editor) => Object.keys(e.engine.doc.entities).length;
+const count = (e: Editor) => [...e.engine.doc.entities.ids()].length;
 
 describe("Controller: the tutorial's behaviour", () => {
   it("two clicks with the line tool draw a line in WORLD coordinates (y flipped)", () => {
@@ -33,7 +33,7 @@ describe("Controller: the tutorial's behaviour", () => {
     editor.setTool("line");
     click(c, 400, 300); // world (0, 0)
     click(c, 500, 200); // world (100, 100): up on screen is up in the world
-    const [line] = Object.values(editor.engine.doc.entities);
+    const [line] = editor.engine.doc.entities.values();
     expect(line).toMatchObject({ type: "line", a: [0, 0], b: [100, 100] });
   });
 
@@ -138,7 +138,7 @@ describe("Controller: keys routed by what the user is doing", () => {
     expect(c.key({ key: "Backspace" })).toBe(true);
     expect(count(editor)).toBe(1); // the wall survives
     c.key({ key: "Enter" });
-    expect(Object.values(editor.engine.doc.entities)[1]).toMatchObject({
+    expect(editor.engine.doc.entities.values()[1]).toMatchObject({
       type: "polyline",
       pts: [
         [0, -100],
@@ -159,7 +159,7 @@ describe("Controller: keys routed by what the user is doing", () => {
     click(c, 500, 300);
     click(c, 500, 200);
     click(c, 0, 0, 2);
-    expect(Object.values(editor.engine.doc.entities)[0]).toMatchObject({
+    expect(editor.engine.doc.entities.values()[0]).toMatchObject({
       type: "polyline",
       closed: false,
     });
@@ -172,7 +172,7 @@ describe("Controller: keys routed by what the user is doing", () => {
     c.submit("0,0");
     c.submit("@10,0");
     c.submit("   ");
-    expect(Object.values(editor.engine.doc.entities)[0]).toMatchObject({
+    expect(editor.engine.doc.entities.values()[0]).toMatchObject({
       pts: [
         [0, 0],
         [10, 0],
@@ -302,7 +302,7 @@ describe("Controller: the status line", () => {
     expect(c.status().count).toBe("1 entity");
     c.key({ key: "Delete" });
     expect(c.status().message).toBe("nothing selected");
-    editor.selection.set(Object.keys(editor.engine.doc.entities));
+    editor.selection.set([...editor.engine.doc.entities.ids()]);
     editor.engine.execute(updateLayer({ id: editor.layerId, set: { locked: true } }));
     c.key({ key: "Delete" });
     expect(c.status().message).toBe("deleted 0 (1 on locked layers kept)");
@@ -504,7 +504,7 @@ describe("Controller: properties", () => {
           } else nav(c, ev);
           expect(editor.failure).toBeNull(); // nothing a user does reaches an engine error
           const { scene, svg } = c.frame();
-          const n = Object.keys(editor.engine.doc.entities).length;
+          const n = [...editor.engine.doc.entities.ids()].length;
           expect(c.status().count).toBe(`${n} ${n === 1 ? "entity" : "entities"}`);
           expect(scene.entities.length).toBeLessThanOrEqual(n);
           expect(svg.startsWith("<svg")).toBe(true);

@@ -1,4 +1,10 @@
-import type { Drawing, Entity, EntityRegistry } from "@cadweb/doc-model";
+import {
+  colorToHex,
+  type Drawing,
+  type Entity,
+  type EntityRegistry,
+  isInk,
+} from "@cadweb/doc-model";
 import type { Editor, Preview, SnapKind, SnapResult, SpatialIndex } from "@cadweb/editor";
 import { bboxExpand, type Primitive, type Vec2 } from "@cadweb/geometry";
 import { type Camera, pixelSize, visibleBounds } from "@cadweb/view";
@@ -42,9 +48,6 @@ export const PALETTES = {
 
 /** The default palette (dark, like the reference's model space). */
 export const COLORS: Palette = PALETTES.dark;
-
-/** Colour 7: white or black in the file, drawn in the palette's ink. */
-const COLOR_7 = new Set(["#ffffff", "#000000"]);
 
 /** One entity as a renderer should draw it: the decisions (colour, highlight, shape) already made. */
 export type SceneEntity = {
@@ -114,18 +117,6 @@ export const sceneInput = (editor: Editor, camera: Camera): SceneInput => ({
 /** Pad the culling window by a few pixels so entities touching the screen edge are never dropped. */
 export const CULL_MARGIN_PX = 4;
 
-const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-
-/**
- * A colour every adapter can use, or null. Colours are user (and agent) data: `style.color` is any
- * string. Only `#rgb` and `#rrggbb` pass, as `#rrggbb` lower case; anything else falls back.
- */
-export const normalizeColor = (c: string | undefined): string | null => {
-  if (c === undefined || !HEX.test(c)) return null;
-  const h = c.slice(1).toLowerCase();
-  return h.length === 3 ? `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}` : `#${h}`;
-};
-
 /**
  * Builds scenes frame after frame, reusing everything that did not change. Same answers as building
  * from scratch (property-tested): the cache is only ever visible through `===`.
@@ -187,11 +178,13 @@ export class SceneBuilder {
     const selected = new Set(selection);
     const entities: SceneEntity[] = [];
     for (const id of index.search(window)) {
-      const entity = doc.entities[id];
+      const entity = doc.entities.get(id);
       const layer = entity && doc.layers[entity.layerId];
       if (!entity || !layer?.visible) continue; // hidden layers are not drawn
-      const own = normalizeColor(entity.style?.color) ?? normalizeColor(layer.color);
-      const color = own && !COLOR_7.has(own) ? own : palette.ink;
+      // ByLayer is resolved HERE, at draw time, so a later layer colour change shows (Step 19).
+      // ACI 7 (white/black) draws in the theme's ink.
+      const c = entity.color ?? layer.color;
+      const color = isInk(c) ? palette.ink : colorToHex(c);
       const isSelected = selected.has(id);
       const old = this.#made.get(entity);
       if (old && old.color === color && old.selected === isSelected) {

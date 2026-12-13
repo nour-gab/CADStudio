@@ -133,10 +133,10 @@ const arbEvent: fc.Arbitrary<Ev> = fc.oneof(
 );
 
 const vertexOf = (editor: Editor, n: number): Vec2 => {
-  const pts = Object.keys(editor.engine.doc.entities)
+  const pts = [...editor.engine.doc.entities.ids()]
     .sort()
     .flatMap((id) =>
-      defaultRegistry.snapPoints(editor.engine.doc.entities[id] as Entity).map((s) => s.point),
+      defaultRegistry.snapPoints(editor.engine.doc.entities.get(id) as Entity).map((s) => s.point),
     );
   return pts[n % Math.max(1, pts.length)] ?? [0, 0];
 };
@@ -218,7 +218,7 @@ describe("Editor fuzzing: random user chaos", () => {
           const { editor, sink, initial } = play(events, gridSize);
           const doc = editor.engine.doc;
           // 1. every entity is valid, every record is valid (picks included)
-          for (const e of Object.values(doc.entities))
+          for (const e of doc.entities.values())
             expect(EntitySchema.safeParse(e).success).toBe(true);
           for (const r of sink.records)
             expect(TransactionRecordSchema.safeParse(r).success).toBe(true);
@@ -235,7 +235,7 @@ describe("Editor fuzzing: random user chaos", () => {
           ]);
           // 3. the selection only names entities that exist and can be seen
           for (const id of editor.selection.ids) {
-            const e = doc.entities[id];
+            const e = doc.entities.get(id);
             expect(e).toBeDefined();
             expect(doc.layers[(e as Entity).layerId]?.visible).toBe(true);
           }
@@ -243,14 +243,14 @@ describe("Editor fuzzing: random user chaos", () => {
           const fresh = new SpatialIndex();
           fresh.rebuild(doc);
           expect(editor.index.size).toBe(fresh.size);
-          for (const id of Object.keys(doc.entities))
+          for (const id of [...doc.entities.ids()])
             expect(editor.index.boundsOf(id)).toEqual(fresh.boundsOf(id));
           // 5. and window search matches brute force, in draw order
           const box = { minX: -10, minY: -10, maxX: 10, maxY: 10 };
-          const brute = Object.keys(doc.entities)
+          const brute = [...doc.entities.ids()]
             .sort()
             .filter((id) =>
-              bboxesIntersect(defaultRegistry.bounds(doc.entities[id] as Entity), box),
+              bboxesIntersect(defaultRegistry.bounds(doc.entities.get(id) as Entity), box),
             );
           expect([...editor.index.search(box)]).toEqual(brute);
           // 6. the current layer always exists

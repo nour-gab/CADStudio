@@ -101,7 +101,9 @@ describe("cli session: the agent's form (any registered command, JSON args)", ()
     const out = newSession().run("commands").split("\n");
     expect(out[0]).toMatch(/^LINE L +Draw straight line segments/);
     expect(out).toContain("agent form (JSON arguments):");
-    expect(out.at(-13)).toMatch(/^ {2}line\.create +Draw a straight line/);
+    expect(out.find((l) => l.startsWith("  line.create"))).toMatch(
+      /^ {2}line\.create +Draw a straight line/,
+    );
   });
 });
 

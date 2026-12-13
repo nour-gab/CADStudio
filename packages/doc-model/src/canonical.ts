@@ -1,4 +1,5 @@
-import type { Drawing, Entity } from "./schema";
+import type { Drawing } from "./drawing";
+import type { Entity } from "./schema";
 
 /**
  * JSON with object keys sorted, so equal drawings always serialize to identical strings.
@@ -48,9 +49,9 @@ export const metaHash = (doc: Drawing): bigint => {
   return cyrb53(canonicalJson(meta));
 };
 
-export const entitySum = (entities: Readonly<Record<string, Entity>>): bigint => {
+export const entitySum = (entities: Iterable<Entity>): bigint => {
   let sum = 0n;
-  for (const e of Object.values(entities)) sum = (sum + entityHash(e)) % MOD;
+  for (const e of entities) sum = (sum + entityHash(e)) % MOD;
   return sum;
 };
 
@@ -66,8 +67,8 @@ export const updateEntitySum = (
 ): bigint => {
   let s = sum;
   for (const id of new Set(ids)) {
-    const prev = before.entities[id];
-    const next = after.entities[id];
+    const prev = before.entities.get(id);
+    const next = after.entities.get(id);
     if (prev) s = (s - entityHash(prev) + MOD) % MOD;
     if (next) s = (s + entityHash(next)) % MOD;
   }

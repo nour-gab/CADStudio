@@ -74,7 +74,7 @@ const play = (s: Scenario) => {
   const sink = memorySink();
   const engine = createTestEngine({ sink });
   for (const a of s.actions) runAction(engine, a);
-  const all = () => Object.keys(engine.doc.entities).sort();
+  const all = () => [...engine.doc.entities.ids()].sort();
   const selected = [...new Set(s.selected.map((n) => all()[n % Math.max(1, all().length)]))].filter(
     (id): id is string => id !== undefined,
   );
@@ -86,7 +86,7 @@ const play = (s: Scenario) => {
     if (i.k === "click") return i.p;
     if (i.k !== "vertex") return null;
     const vs = all().flatMap((id) =>
-      defaultRegistry.snapPoints(engine.doc.entities[id] as Entity).map((x) => x.point),
+      defaultRegistry.snapPoints(engine.doc.entities.get(id) as Entity).map((x) => x.point),
     );
     return vs[i.n % Math.max(1, vs.length)] ?? [0, 0];
   };
@@ -101,21 +101,21 @@ const play = (s: Scenario) => {
     if (p) rt.point(p);
     else if (i.k === "text") rt.submit(i.t);
     else if (i.k === "esc") rt.cancel();
-    else rt.select(selected.filter((id) => engine.doc.entities[id]));
+    else rt.select(selected.filter((id) => engine.doc.entities.get(id)));
 
     // WYSIWYG: a click that committed one transaction committed exactly the ghosts it showed.
     if (p && ghosts && sink.records.length === n + 1) {
-      const changed = Object.keys(engine.doc.entities)
+      const changed = [...engine.doc.entities.ids()]
         .sort()
-        .filter((id) => engine.doc.entities[id] !== before.entities[id]);
-      const created = changed.filter((id) => !before.entities[id]);
+        .filter((id) => engine.doc.entities.get(id) !== before.entities.get(id));
+      const created = changed.filter((id) => !before.entities.get(id));
       const asCommitted = ghosts.map((g) => {
         const m = /^ghost:new-(\d+)$/.exec(g.id);
         return { ...g, id: m ? created[Number(m[1]) - 1] : g.id.replace(/^ghost:/, "") };
       });
       const byId = (a: { id?: string }, b: { id?: string }) =>
         (a.id ?? "") < (b.id ?? "") ? -1 : 1;
-      expect(asCommitted.sort(byId)).toEqual(changed.map((id) => engine.doc.entities[id]));
+      expect(asCommitted.sort(byId)).toEqual(changed.map((id) => engine.doc.entities.get(id)));
     }
     // A prompt is always there, and a ghost is always a valid entity on an existing layer.
     expect(rt.prompt.length).toBeGreaterThan(0);
@@ -192,7 +192,7 @@ describe("a human's input logs the same command an agent would call", () => {
         let id = "";
         const setup = (e: ReturnType<typeof createTestEngine>) => {
           e.execute(createLine({ a, b }));
-          id = Object.keys(e.doc.entities)[0] as string;
+          id = [...e.doc.entities.ids()][0] as string;
         };
         const sink = memorySink();
         const engine = createTestEngine({ sink });
@@ -204,7 +204,7 @@ describe("a human's input logs the same command an agent would call", () => {
         expect(sink.records.slice(1).map((r) => [r.command, r.args])).toEqual(
           call(moveEntities({ ids: [id], from: b, to })),
         );
-        expect((engine.doc.entities[id] as { b: Vec2 }).b).toEqual(to);
+        expect((engine.doc.entities.get(id) as { b: Vec2 }).b).toEqual(to);
         void run;
       }),
     );

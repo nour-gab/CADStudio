@@ -1,4 +1,4 @@
-import { type Drawing, type Entity, type EntityRegistry, inDrawOrder } from "@cadweb/doc-model";
+import type { Drawing, Entity, EntityRegistry } from "@cadweb/doc-model";
 import type { Command, Engine } from "@cadweb/engine";
 import { type BBox, distance, type Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError, type Pick, type PickVia } from "@cadweb/ops";
@@ -169,6 +169,7 @@ export class Runtime {
 
   constructor(host: RuntimeHost, commands: CommandLookup) {
     this.#host = host;
+    host.vars.attach(host.engine);
     this.#commands = commands;
     this.#ctx = {
       vars: host.vars,
@@ -449,8 +450,8 @@ export class Runtime {
       return this.#answer(frame, { kind: "selection", ids }, raw);
     }
     const doc = this.#host.engine.doc;
-    const visible = inDrawOrder(Object.keys(doc.entities)).filter((id) => {
-      const e = doc.entities[id];
+    const visible = doc.entities.ids().filter((id) => {
+      const e = doc.entities.get(id);
       return !!e && doc.layers[e.layerId]?.visible === true;
     });
     let found: string[];
@@ -463,7 +464,7 @@ export class Runtime {
       // the topmost: last in draw order (lib is ES2022, so no findLast)
       const hit = [...visible]
         .reverse()
-        .find((id) => reg.distance(doc.entities[id] as Entity, typed.point) <= tol);
+        .find((id) => reg.distance(doc.entities.get(id) as Entity, typed.point) <= tol);
       found = hit ? [hit] : [];
     }
     this.#history.push(`${this.prompt}${raw}`);

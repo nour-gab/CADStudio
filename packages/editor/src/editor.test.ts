@@ -37,8 +37,8 @@ const drawLine = (editor: Editor, a: Vec2, b: Vec2) => {
   click(editor, b);
   editor.key("Enter");
 };
-const entities = (e: Editor) => Object.values(e.engine.doc.entities);
-const ids = (e: Editor) => Object.keys(e.engine.doc.entities);
+const entities = (e: Editor) => e.engine.doc.entities.values();
+const ids = (e: Editor) => [...e.engine.doc.entities.ids()];
 const line = (e: Editor, i = 0) => entities(e)[i] as Line;
 const lastRecord = (sink: { records: TransactionRecord[] }) =>
   sink.records.at(-1) as TransactionRecord;

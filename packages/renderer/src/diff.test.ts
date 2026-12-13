@@ -11,7 +11,7 @@ import { buildScene, type Scene, SceneBuilder, sceneInput } from "./scene";
 const camera: Camera = { cx: 0, cy: 0, zoom: 1, width: 400, height: 300 };
 const frame = (editor: Editor, cam: Camera = camera): Scene => buildScene(sceneInput(editor, cam));
 const make = () => new Editor({ engine: createTestEngine(), gridSize: 0 });
-const ids = (e: Editor) => Object.keys(e.engine.doc.entities);
+const ids = (e: Editor) => [...e.engine.doc.entities.ids()];
 const NONE = { added: [], updated: [], removed: [] };
 
 describe("diffScene: examples", () => {

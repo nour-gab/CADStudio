@@ -78,7 +78,7 @@ describe("Selection", () => {
     const engine = createTestEngine();
     engine.execute(createLine({ a: [0, 0], b: [1, 0] }));
     engine.execute(createLine({ a: [0, 1], b: [1, 1] }));
-    const [keep, gone] = Object.keys(engine.doc.entities) as [string, string];
+    const [keep, gone] = [...engine.doc.entities.ids()] as [string, string];
     const sel = new Selection();
     sel.set([keep, gone]);
     engine.execute(deleteEntities({ ids: [gone] }));
@@ -94,7 +94,7 @@ describe("Selection", () => {
     };
     engine.execute(createLine({ a: [0, 0], b: [1, 0] }));
     engine.execute(createLine({ a: [0, 1], b: [1, 1], layerId: layer.layer.id }));
-    const [shown, onWalls] = Object.keys(engine.doc.entities).sort() as [string, string];
+    const [shown, onWalls] = [...engine.doc.entities.ids()].sort() as [string, string];
     const sel = new Selection();
     sel.set([shown, onWalls]);
     engine.execute(updateLayer({ id: layer.layer.id, set: { locked: true } }));

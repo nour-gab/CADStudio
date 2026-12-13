@@ -7,7 +7,7 @@ export const lineKind: EntityKind<Line> = {
   bounds: (e) => bboxOfPoints([e.a, e.b]),
   distance: (e, p) => distancePointToSegment(p, e.a, e.b),
   intersectsBox: (e, box) => segmentIntersectsBox(e.a, e.b, box),
-  mapPoints: (e, f) => ({ a: f(e.a), b: f(e.b) }),
+  transform: (e, t) => ({ a: t.point(e.a), b: t.point(e.b) }),
   snapPoints: (e) => [
     { point: e.a, kind: "endpoint" },
     { point: e.b, kind: "endpoint" },

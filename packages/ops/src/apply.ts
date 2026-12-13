@@ -5,8 +5,10 @@ import {
   EntitySchema,
   type Layer,
   LayerSchema,
+  LinetypeSchema,
+  VarValueSchema,
 } from "@cadweb/doc-model";
-import { castDraft, produce } from "immer";
+import { produce } from "immer";
 import { invalidFromIssues, OpError } from "./error";
 import type { Op } from "./op";
 
@@ -56,6 +58,12 @@ const requireLayerFor = (doc: Drawing, entity: Entity) => {
       layerId: entity.layerId,
       path: ["layerId"],
     });
+  const lt = entity.linetype?.toUpperCase();
+  if (lt && lt !== "BYBLOCK" && !doc.linetypes[lt])
+    throw new OpError("NOT_FOUND", `linetype ${entity.linetype} is not loaded`, {
+      entityId: entity.id,
+      path: ["linetype"],
+    });
 };
 
 /**
@@ -70,27 +78,24 @@ export const applyOp = (doc: Drawing, op: Op): ApplyResult => {
       if (!parsed.success)
         throw invalidFromIssues(parsed.error.issues, { entityId: String(op.entity?.id) });
       const entity = parsed.data;
-      if (doc.entities[entity.id])
+      if (doc.entities.has(entity.id))
         throw new OpError("ALREADY_EXISTS", `entity ${entity.id}`, { entityId: entity.id });
       requireLayerFor(doc, entity);
-      const next = produce(doc, (d) => {
-        d.entities[entity.id] = castDraft(entity);
-      });
+      // Entities change through the store (O(changed), ADR 0019); only small tables use Immer.
+      const next = { ...doc, entities: doc.entities.with(entity) };
       return { doc: next, inverse: { t: "entity.delete", id: entity.id } };
     }
 
     case "entity.delete": {
-      const prev = doc.entities[op.id];
+      const prev = doc.entities.get(op.id);
       if (!prev) throw new OpError("NOT_FOUND", `entity ${op.id}`, { entityId: op.id });
-      const next = produce(doc, (d) => {
-        delete d.entities[op.id];
-      });
+      const next = { ...doc, entities: doc.entities.without(op.id) };
       // To undo a delete we must re-create the entity exactly as it was.
       return { doc: next, inverse: { t: "entity.create", entity: prev } };
     }
 
     case "entity.patch": {
-      const prev = doc.entities[op.id];
+      const prev = doc.entities.get(op.id);
       if (!prev) throw new OpError("NOT_FOUND", `entity ${op.id}`, { entityId: op.id });
       const { candidate, before } = patchFields(prev, op.set, PROTECTED_ENTITY_FIELDS, {
         entityId: op.id,
@@ -100,9 +105,7 @@ export const applyOp = (doc: Drawing, op: Op): ApplyResult => {
       if (!parsed.success) throw invalidFromIssues(parsed.error.issues, { entityId: op.id });
       const entity: Entity = parsed.data;
       requireLayerFor(doc, entity);
-      const next = produce(doc, (d) => {
-        d.entities[op.id] = castDraft(entity);
-      });
+      const next = { ...doc, entities: doc.entities.with(entity) };
       return { doc: next, inverse: { t: "entity.patch", id: op.id, set: before } };
     }
 
@@ -114,6 +117,7 @@ export const applyOp = (doc: Drawing, op: Op): ApplyResult => {
       if (doc.layers[layer.id])
         throw new OpError("ALREADY_EXISTS", `layer ${layer.id}`, { layerId: layer.id });
       assertUniqueLayerName(doc, layer.name);
+      requireLinetype(doc, layer.linetype, { layerId: layer.id });
       const index = op.index ?? doc.layerOrder.length;
       if (index > doc.layerOrder.length)
         throw new OpError("INVALID", `layer index ${index} is out of range`, {
@@ -132,7 +136,7 @@ export const applyOp = (doc: Drawing, op: Op): ApplyResult => {
       if (!prev) throw new OpError("NOT_FOUND", `layer ${op.id}`, { layerId: op.id });
       if (op.id === DEFAULT_LAYER_ID)
         throw new OpError("INVALID", "the default layer cannot be deleted", { layerId: op.id });
-      const user = Object.values(doc.entities).find((e) => e.layerId === op.id);
+      const user = doc.entities.values().find((e) => e.layerId === op.id);
       if (user)
         throw new OpError("IN_USE", `layer ${op.id} still holds entities`, {
           layerId: op.id,
@@ -156,12 +160,69 @@ export const applyOp = (doc: Drawing, op: Op): ApplyResult => {
       if (!parsed.success) throw invalidFromIssues(parsed.error.issues, { layerId: op.id });
       const layer: Layer = parsed.data;
       if (layer.name !== prev.name) assertUniqueLayerName(doc, layer.name, op.id);
+      requireLinetype(doc, layer.linetype, { layerId: op.id });
       const next = produce(doc, (d) => {
         d.layers[op.id] = layer;
       });
       return { doc: next, inverse: { t: "layer.patch", id: op.id, set: before } };
     }
+
+    case "linetype.load": {
+      const parsed = LinetypeSchema.safeParse(op.linetype);
+      if (!parsed.success) throw invalidFromIssues(parsed.error.issues);
+      const key = parsed.data.name.toUpperCase();
+      if (doc.linetypes[key])
+        throw new OpError("ALREADY_EXISTS", `linetype ${parsed.data.name}`, { path: ["name"] });
+      const next = produce(doc, (d) => {
+        d.linetypes[key] = parsed.data;
+      });
+      return { doc: next, inverse: { t: "linetype.unload", name: parsed.data.name } };
+    }
+
+    case "linetype.unload": {
+      const key = op.name.toUpperCase();
+      const prev = doc.linetypes[key];
+      if (!prev) throw new OpError("NOT_FOUND", `linetype ${op.name}`, { path: ["name"] });
+      if (key === "CONTINUOUS" || key === "BYLAYER" || key === "BYBLOCK")
+        throw new OpError("INVALID", `linetype ${prev.name} cannot be unloaded`, {
+          path: ["name"],
+        });
+      const uses = (lt: string | undefined) => lt?.toUpperCase() === key;
+      const layer = Object.values(doc.layers).find((l) => uses(l.linetype));
+      const entity = layer ? undefined : doc.entities.values().find((e) => uses(e.linetype));
+      if (layer || entity)
+        throw new OpError("IN_USE", `linetype ${prev.name} is in use`, {
+          ...(layer && { layerId: layer.id }),
+          ...(entity && { entityId: entity.id }),
+        });
+      const next = produce(doc, (d) => {
+        delete d.linetypes[key];
+      });
+      return { doc: next, inverse: { t: "linetype.load", linetype: prev } };
+    }
+
+    case "var.set": {
+      const name = op.name.toUpperCase();
+      const parsed = VarValueSchema.nullable().safeParse(op.value);
+      if (!parsed.success) throw invalidFromIssues(parsed.error.issues);
+      const value = parsed.data;
+      const prev = doc.vars[name] ?? null;
+      const next = produce(doc, (d) => {
+        if (value === null) delete d.vars[name];
+        else d.vars[name] = value;
+      });
+      return { doc: next, inverse: { t: "var.set", name, value: prev } };
+    }
   }
+};
+
+/** A layer's linetype must be loaded (DXF: every LTYPE reference resolves in the table). */
+const requireLinetype = (doc: Drawing, name: string, details: { layerId: string }) => {
+  if (!doc.linetypes[name.toUpperCase()])
+    throw new OpError("NOT_FOUND", `linetype ${name} is not loaded`, {
+      ...details,
+      path: ["linetype"],
+    });
 };
 
 export type ApplyManyResult = { doc: Drawing; inverse: Op[] };

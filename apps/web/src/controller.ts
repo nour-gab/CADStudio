@@ -220,7 +220,7 @@ export class Controller {
   /** Zoom to show every entity ("zoom extents"). Does nothing for an empty drawing. */
   fitAll(): void {
     let box: BBox | undefined;
-    for (const id of Object.keys(this.editor.engine.doc.entities)) {
+    for (const id of this.editor.engine.doc.entities.ids()) {
       const b = this.editor.index.boundsOf(id);
       if (b) box = box ? bboxUnion(box, b) : b;
     }

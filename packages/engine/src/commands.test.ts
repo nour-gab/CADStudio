@@ -46,7 +46,12 @@ describe("arguments are validated before anything runs", () => {
   it("records the cleaned arguments (defaults filled in) in the log", () => {
     const engine = createTestEngine();
     const rec = engine.execute(createLayer({ name: "walls" }));
-    expect(rec.args).toEqual({ name: "walls", color: "#ffffff", visible: true, locked: false });
+    expect(rec.args).toEqual({
+      name: "walls",
+      color: { kind: "aci", index: 7 },
+      visible: true,
+      locked: false,
+    });
   });
 });
 
@@ -70,7 +75,7 @@ describe("the command list (seed of the command registry)", () => {
   it("parseCommand builds a command from a name and plain JSON args (the agent's path)", () => {
     const engine = createTestEngine();
     engine.execute(parseCommand("line.create", { a: [0, 0], b: [3, 4] }));
-    expect(Object.values(engine.doc.entities)).toHaveLength(1);
+    expect(engine.doc.entities.values()).toHaveLength(1);
   });
 
   it("parseCommand rejects an unknown command name", () => {

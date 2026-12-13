@@ -1,4 +1,4 @@
-import { EntitySchema, LayerSchema } from "@cadweb/doc-model";
+import { EntitySchema, LayerSchema, LinetypeSchema, VarValueSchema } from "@cadweb/doc-model";
 import { z } from "zod";
 
 const id = z.string().min(1);
@@ -21,6 +21,10 @@ export const OpSchema = z.discriminatedUnion("t", [
   }),
   z.strictObject({ t: z.literal("layer.delete"), id }),
   z.strictObject({ t: z.literal("layer.patch"), id, set: patchSet }),
+  // Step 19: the linetype table and drawing variables. `value: null` removes a variable.
+  z.strictObject({ t: z.literal("linetype.load"), linetype: LinetypeSchema }),
+  z.strictObject({ t: z.literal("linetype.unload"), name: id }),
+  z.strictObject({ t: z.literal("var.set"), name: id, value: VarValueSchema.nullable() }),
 ]);
 
 export type Op = z.infer<typeof OpSchema>;

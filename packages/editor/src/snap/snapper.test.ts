@@ -43,7 +43,7 @@ const setup = () => {
   return { engine, ...wire(engine) };
 };
 const only = (...kinds: SnapKind[]) => new Snapper(kinds);
-const ids = (e: Engine) => Object.keys(e.doc.entities).sort();
+const ids = (e: Engine) => [...e.doc.entities.ids()].sort();
 
 describe("Snapper: each kind", () => {
   it("endpoint within tolerance, nothing outside it", () => {
@@ -215,7 +215,8 @@ const PRIORITY: Record<SnapKind, number> = {
 
 /** Every object-snap candidate, from every visible entity, no index, no pruning, no cap. */
 const bruteCandidates = (doc: Drawing, cursor: Vec2, tol: number) => {
-  const visible = Object.values(doc.entities)
+  const visible = doc.entities
+    .values()
     .filter((e) => doc.layers[e.layerId]?.visible)
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   const out: { point: Vec2; kind: SnapKind; refs: string[] }[] = [];
@@ -321,9 +322,9 @@ describe("Snapper: properties (random sessions with layers, hide/lock, undo, red
         for (const a of actions) runAction(engine, a);
         const reloaded = new SpatialIndex();
         reloaded.rebuild(engine.doc);
-        const anchors = Object.values(engine.doc.entities).flatMap((e) =>
-          reg.snapPoints(e).map((s) => s.point),
-        );
+        const anchors = engine.doc.entities
+          .values()
+          .flatMap((e) => reg.snapPoints(e).map((s) => s.point));
         fc.pre(anchors.length > 0);
         const a = anchors[pick % anchors.length] as Vec2;
         const c = live.ctx([a[0] + ox, a[1] + oy], 2);

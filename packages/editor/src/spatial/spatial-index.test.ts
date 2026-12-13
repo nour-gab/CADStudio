@@ -31,7 +31,7 @@ const wired = () => {
   const engine = createTestEngine();
   return { engine, index: wire(engine) };
 };
-const ids = (e: Engine) => inDrawOrder(Object.keys(e.doc.entities));
+const ids = (e: Engine) => inDrawOrder([...e.doc.entities.ids()]);
 const box = (minX: number, minY: number, maxX: number, maxY: number): BBox => ({
   minX,
   minY,
@@ -121,17 +121,20 @@ const pickable = (doc: Drawing, e: Entity) => {
 };
 const brute = {
   search: (doc: Drawing, b: BBox) =>
-    Object.values(doc.entities)
+    doc.entities
+      .values()
       .filter((e) => bboxesIntersect(reg.bounds(e), b))
       .map((e) => e.id)
       .sort(compareDrawOrder),
   hitAll: (doc: Drawing, p: Vec2, tol: number) =>
-    Object.values(doc.entities)
+    doc.entities
+      .values()
       .filter((e) => pickable(doc, e) && reg.hitTest(e, p, tol))
       .map((e) => e.id)
       .sort(compareDrawOrder),
   boxSelect: (doc: Drawing, b: BBox, mode: "window" | "crossing") =>
-    Object.values(doc.entities)
+    doc.entities
+      .values()
       .filter((e) => pickable(doc, e))
       .filter((e) =>
         mode === "window" ? bboxContainsBox(b, reg.bounds(e)) : reg.intersectsBox(e, b),
@@ -140,7 +143,7 @@ const brute = {
       .sort(compareDrawOrder),
   pick: (doc: Drawing, p: Vec2, tol: number) => {
     const hits = brute.hitAll(doc, p, tol);
-    const d = (id: string) => reg.distance(doc.entities[id] as Entity, p);
+    const d = (id: string) => reg.distance(doc.entities.get(id) as Entity, p);
     const min = Math.min(...hits.map(d));
     return hits.filter((id) => d(id) === min).at(-1) ?? null;
   },
@@ -148,7 +151,7 @@ const brute = {
 
 /** A point ON an entity (so queries find things), and a box of random size around it. */
 const anchorOf = (e: Entity): Vec2 =>
-  e.type === "line" ? e.a : e.type === "circle" ? [e.c[0] + e.r, e.c[1]] : (e.pts[0] as Vec2);
+  reg.snapPoints(e).find((s) => s.kind !== "center")?.point ?? [0, 0];
 const arbQuery = fc.record({
   pick: fc.nat(),
   dx: fc.double({ min: -3000, max: 3000, noNaN: true }),
@@ -160,7 +163,7 @@ const arbQuery = fc.record({
 type RawQuery = typeof arbQuery extends fc.Arbitrary<infer T> ? T : never;
 type Query = { p: Vec2; b: BBox; tol: number };
 const realise = (doc: Drawing, q: RawQuery): Query => {
-  const es = inDrawOrder(Object.keys(doc.entities)).map((id) => doc.entities[id] as Entity);
+  const es = inDrawOrder([...doc.entities.ids()]).map((id) => doc.entities.get(id) as Entity);
   const [x, y] = es.length ? anchorOf(es[q.pick % es.length] as Entity) : [0, 0];
   return { p: [x, y], b: box(x + q.dx, y + q.dy, x + q.dx + q.w, y + q.dy + q.h), tol: q.tol };
 };
@@ -204,7 +207,7 @@ describe("SpatialIndex: properties (random sessions with layers, hide/lock, undo
           const reloaded = new SpatialIndex();
           reloaded.rebuild(engine.doc);
           expect(live.size).toBe(reloaded.size);
-          for (const id of Object.keys(engine.doc.entities))
+          for (const id of [...engine.doc.entities.ids()])
             expect(live.boundsOf(id)).toEqual(reloaded.boundsOf(id));
           for (const raw of queries) {
             const { p, b, tol } = realise(engine.doc, raw);
@@ -226,7 +229,7 @@ describe("SpatialIndex: properties (random sessions with layers, hide/lock, undo
         const { engine } = freshEngine();
         const index = wire(engine);
         for (const a of actions) runAction(engine, a);
-        const targets = Object.values(engine.doc.entities).filter((e) => pickable(engine.doc, e));
+        const targets = engine.doc.entities.values().filter((e) => pickable(engine.doc, e));
         fc.pre(targets.length > 0);
         const t = targets[n % targets.length] as Entity;
         expect(index.hitAll(engine.doc, anchorOf(t), 1e-6)).toContain(t.id);

@@ -125,7 +125,7 @@ export const runAction = (engine: Engine, a: Action): void => {
 
 /** The command for one random action (null when it doesn't apply yet; undo/redo run directly). */
 const commandFor = (engine: Engine, a: Action): Command | null => {
-  const ids = Object.keys(engine.doc.entities).sort();
+  const ids = engine.doc.entities.ids();
   const pick = (n: number) => ids[n % ids.length] as string;
   let cmd: Command | null = null;
   switch (a.k) {

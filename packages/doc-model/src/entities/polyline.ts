@@ -1,13 +1,31 @@
 import {
+  bboxOf,
   bboxOfPoints,
+  bboxUnion,
   distancePointToSegment,
+  distanceTo,
+  distanceToPrimitive,
+  fromBulge,
   lerp,
   type Primitive,
+  pointAt,
   segmentIntersectsBox,
   type Vec2,
 } from "@cadweb/geometry";
 import type { EntityKind, SnapPoint } from "../registry";
 import type { Polyline } from "../schema";
+import { curveTouchesBox, flips, requireConformal } from "./curves";
+
+const bulged = (e: Polyline): boolean => e.bulges?.some((b) => b !== 0) ?? false;
+
+/** The pieces in order (closing one last): segments and, where a bulge bends one, arcs. */
+const pieces = (e: Polyline): Primitive[] => {
+  const n = e.pts.length;
+  const out: Primitive[] = [];
+  for (let i = 0; i < (e.closed ? n : n - 1); i++)
+    out.push(fromBulge(e.pts[i] as Vec2, e.pts[(i + 1) % n] as Vec2, e.bulges?.[i] ?? 0));
+  return out;
+};
 
 /**
  * distance([x, y], p) <= r, exactly as `distance` decides it, but cheap for the many points that
@@ -33,27 +51,48 @@ const segments = (e: Polyline): Array<[Vec2, Vec2]> => {
   return out;
 };
 
+/*
+ * Straight polylines (the common case, and 100k-vertex imported contours) keep their fast paths;
+ * a polyline with bulges goes through its pieces.
+ */
 export const polylineKind: EntityKind<Polyline> = {
   type: "polyline",
-  bounds: (e) => bboxOfPoints(e.pts),
+  bounds: (e) => (bulged(e) ? pieces(e).map(bboxOf).reduce(bboxUnion) : bboxOfPoints(e.pts)),
   // A loop, not Math.min(...xs): an imported survey contour can have more vertices than the
   // engine allows function arguments.
   distance: (e, p) => {
+    if (bulged(e)) return pieces(e).reduce((m, q) => Math.min(m, distanceTo(q, p)), Infinity);
     let best = Number.POSITIVE_INFINITY;
     forEachSegment(e, (a, b) => {
       best = Math.min(best, distancePointToSegment(p, a, b));
     });
     return best;
   },
-  intersectsBox: (e, box) => segments(e).some(([a, b]) => segmentIntersectsBox(a, b, box)),
-  mapPoints: (e, f) => ({ pts: e.pts.map((pt) => f(pt)) }),
+  intersectsBox: (e, box) =>
+    bulged(e)
+      ? pieces(e).some((q) => curveTouchesBox(q, box))
+      : segments(e).some(([a, b]) => segmentIntersectsBox(a, b, box)),
+  // A mirror turns every arc piece the other way round: bulges change sign.
+  transform: (e, t) => {
+    const pts = e.pts.map((pt) => t.point(pt));
+    if (!e.bulges) return { pts };
+    if (bulged(e)) requireConformal(t, "a polyline's arcs");
+    return { pts, bulges: flips(t) ? e.bulges.map((b) => (b === 0 ? 0 : -b)) : e.bulges };
+  },
   snapPoints: (e) => [
     ...e.pts.map((point) => ({ point, kind: "endpoint" as const })),
-    ...segments(e).map(([a, b]) => ({ point: lerp(a, b, 0.5), kind: "midpoint" as const })),
+    ...(bulged(e)
+      ? pieces(e).map((q) => ({ point: pointAt(q, 0.5), kind: "midpoint" as const }))
+      : segments(e).map(([a, b]) => ({ point: lerp(a, b, 0.5), kind: "midpoint" as const }))),
   ],
-  primitives: (e) => segments(e).map(([a, b]) => ({ kind: "segment" as const, a, b })),
+  primitives: (e) =>
+    bulged(e) ? pieces(e) : segments(e).map(([a, b]) => ({ kind: "segment" as const, a, b })),
   // Fast paths: one pass, no full lists. A 100k-vertex contour under the cursor stays interactive.
   snapPointsNear: (e, p, r) => {
+    if (bulged(e))
+      return polylineKind
+        .snapPoints(e)
+        .filter((s) => Math.hypot(s.point[0] - p[0], s.point[1] - p[1]) <= r);
     const out: SnapPoint[] = [];
     for (const point of e.pts)
       if (within(point[0], point[1], p, r)) out.push({ point, kind: "endpoint" });
@@ -66,6 +105,7 @@ export const polylineKind: EntityKind<Polyline> = {
     return out;
   },
   primitivesNear: (e, p, r) => {
+    if (bulged(e)) return pieces(e).filter((q) => distanceToPrimitive(p, q) <= r);
     const out: Primitive[] = [];
     forEachSegment(e, (a, b) => {
       if (distancePointToSegment(p, a, b) <= r) out.push({ kind: "segment", a, b });

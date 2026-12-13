@@ -87,7 +87,7 @@ export class Selection {
   prune(doc: Drawing): void {
     this.#assign(
       this.#ids.filter((id) => {
-        const e = doc.entities[id];
+        const e = doc.entities.get(id);
         return e !== undefined && doc.layers[e.layerId]?.visible !== false;
       }),
     );

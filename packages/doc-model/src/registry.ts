@@ -6,6 +6,7 @@ import {
   distance,
   distanceToPrimitive,
   type Primitive,
+  type Transform,
   type Vec2,
 } from "@cadweb/geometry";
 import type { Entity, EntityType } from "./schema";
@@ -28,10 +29,11 @@ export interface EntityKind<T extends Entity = Entity> {
   /** Does the geometry touch the box (edges included)? Exact crossing selection uses this. */
   intersectsBox(e: T, box: BBox): boolean;
   /**
-   * Apply a RIGID point mapping (translate / rotate / mirror) and return the fields to patch.
-   * Not valid for scaling: a circle's radius would need to change. Scale gets its own method later.
+   * Apply a plane transformation (move, rotate, mirror, scale) and return the fields to patch.
+   * Radii scale with it; a mirror keeps arcs counter-clockwise by swapping their ends. Throws for a
+   * non-uniform scale of a round shape (registry v2, Step 19).
    */
-  mapPoints(e: T, f: (p: Vec2) => Vec2): Partial<T>;
+  transform(e: T, t: Transform): Partial<T>;
   /** Points a cursor can lock onto. Also the entity's "key points" in the agent's observation (M5). */
   snapPoints(e: T): SnapPoint[];
   /**
@@ -55,7 +57,7 @@ export interface EntityRegistry {
   /** Is `p` close enough (within `tol`) to count as clicking on the entity? Always distance <= tol. */
   hitTest(e: Entity, p: Vec2, tol: number): boolean;
   intersectsBox(e: Entity, box: BBox): boolean;
-  mapPoints(e: Entity, f: (p: Vec2) => Vec2): Partial<Entity>;
+  transform(e: Entity, t: Transform): Partial<Entity>;
   snapPoints(e: Entity): SnapPoint[];
   primitives(e: Entity): Primitive[];
   /** snapPoints within `r` of `p`, in snapPoints order. */
@@ -103,7 +105,7 @@ export const createRegistry = (kinds: readonly AnyKind[]): EntityRegistry => {
       const k = get(e.type);
       return bboxesIntersect(bounds(e), box) && k.intersectsBox(e, box);
     },
-    mapPoints: (e, f) => get(e.type).mapPoints(e, f),
+    transform: (e, t) => get(e.type).transform(e, t),
     snapPoints: (e) => get(e.type).snapPoints(e),
     primitives: (e) => get(e.type).primitives(e),
     snapPointsNear: (e, p, r) => {

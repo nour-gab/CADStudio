@@ -2,7 +2,7 @@
 
 **Phase C · size L · depends on 17, 18, 19, 24**
 
-> **In this repo: start state.** Steps 17, 18, 19 and 24 ticked. **What exists:** engine commands `line.create`, `circle.create`, `polyline.create`, `rect.create`; the `LINE`, `CIRCLE`, `RECTANG`, `PLINE` scripts from Step 17 (basic options only); the kernel's arc and ellipse primitives; the eval runner from Step 17.
+> **In this repo: start state.** Steps 17, 18, 19 and 24 ticked. **What exists:** engine commands `line.create`, `circle.create`, `polyline.create`, `rect.create`; the `LINE`, `CIRCLE`, `RECTANG`, `PLINE` scripts from Step 17 (basic options only); the kernel's arc and ellipse primitives; the eval runner from Step 17. From Step 19: `arc` and `ellipse` entities and polyline `bulges` exist in the schema and registry (no engine create commands yet). **Moved here from Step 19:** the `point`, `xline`, `ray` and `spline` entity types and polyline widths: add each with its kernel kind (infinite lines, splines) and registry entry when its command is built.
 >
 > **Touches:** `engine` (new `*.create` commands), `commands` (scripts and solvers in `commands/src/draw/`), `evals` (one task and checker per command), `parity/` sessions.
 >

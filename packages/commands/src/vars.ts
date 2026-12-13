@@ -1,4 +1,5 @@
 import { NumSchema, Vec2Schema } from "@cadweb/doc-model";
+import { type Engine, setVar } from "@cadweb/engine";
 import { OpError } from "@cadweb/ops";
 import { z } from "zod";
 
@@ -122,10 +123,17 @@ export const memoryPreferences = (): Preferences => {
 const BY_NAME = new Map(VARS.map((v) => [v.name, v]));
 export const varDef = (name: string): VarDef | undefined => BY_NAME.get(name.trim().toUpperCase());
 
+/**
+ * Drawing-scope values live IN the drawing once `attach`ed to an engine (Step 19): reading one reads
+ * `doc.vars`, setting one commits a `var.set` op, so it undoes, is logged and is saved with the file.
+ * Until then (and for a variable the drawing does not set) the value kept here applies: the default,
+ * or what the host configured before attaching (an editor's grid size).
+ */
 export class Vars {
   readonly #values = new Map<string, unknown>();
   readonly #prefs: Preferences;
   readonly #listeners = new Set<() => void>();
+  #engine: Engine | null = null;
 
   constructor(prefs: Preferences = memoryPreferences(), initial: Record<string, unknown> = {}) {
     this.#prefs = prefs;
@@ -136,10 +144,22 @@ export class Vars {
     for (const [name, value] of Object.entries(initial)) this.set(name, value);
   }
 
+  /** Read and write drawing-scope variables through this engine's drawing. Once per Vars. */
+  attach(engine: Engine): void {
+    if (this.#engine === engine) return;
+    if (this.#engine) throw new Error("Vars is already attached to another engine");
+    this.#engine = engine;
+    // An undo or redo of a var.set changes values without going through set(): tell listeners.
+    engine.subscribe(({ record }) => {
+      if (record.ops.some((o) => o.op.t === "var.set")) for (const l of this.#listeners) l();
+    });
+  }
+
   get(name: string): unknown {
     const def = varDef(name);
     if (!def) throw new OpError("NOT_FOUND", `system variable ${name}`, { path: [name] });
-    return this.#values.get(def.name);
+    const inDrawing = def.scope === "drawing" ? this.#engine?.doc.vars[def.name] : undefined;
+    return inDrawing ?? this.#values.get(def.name);
   }
   num(name: string): number {
     return this.get(name) as number;
@@ -158,8 +178,11 @@ export class Vars {
           path: [def.name],
         },
       );
-    // shortcut: drawing-scope values live here until Step 19 adds `vars` to the drawing (then
-    // they change through an undoable op and travel with the file).
+    if (def.scope === "drawing" && this.#engine) {
+      if (this.get(def.name) !== parsed.data)
+        this.#engine.execute(setVar({ name: def.name, value: parsed.data as number | string }));
+      return; // the commit notifies listeners
+    }
     this.#values.set(def.name, parsed.data);
     if (def.scope === "user") this.#prefs.save(def.name, parsed.data);
     for (const l of this.#listeners) l();

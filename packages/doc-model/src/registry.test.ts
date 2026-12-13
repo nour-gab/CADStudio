@@ -1,9 +1,17 @@
-import { add, nearlyEqual, type Vec2 } from "@cadweb/geometry";
+import {
+  add,
+  nearlyEqual,
+  reflection,
+  rotation,
+  scaling,
+  translation,
+  type Vec2,
+} from "@cadweb/geometry";
 import { describe, expect, it } from "vitest";
 import { defaultRegistry } from "./default-registry";
 import { lineKind } from "./entities/line";
 import { createRegistry } from "./registry";
-import type { Circle, Line, Polyline } from "./schema";
+import type { Arc, Circle, Ellipse, Line, Polyline } from "./schema";
 
 const line: Line = { id: "l", type: "line", layerId: "x", a: [0, 0], b: [10, 0] };
 const circle: Circle = { id: "c", type: "circle", layerId: "x", c: [5, 5], r: 3 };
@@ -49,21 +57,78 @@ describe("hitTest", () => {
   });
 });
 
-describe("mapPoints (rigid motion)", () => {
-  const shift = (p: Vec2): Vec2 => add(p, [100, 50]);
+describe("transform", () => {
+  const shift = translation([0, 0], [100, 50]);
 
   it("moves a line's endpoints", () => {
-    expect(defaultRegistry.mapPoints(line, shift)).toEqual({ a: [100, 50], b: [110, 50] });
+    expect(defaultRegistry.transform(line, shift)).toEqual({ a: [100, 50], b: [110, 50] });
   });
 
-  it("moves a circle's centre and leaves the radius out of the patch", () => {
-    const patch = defaultRegistry.mapPoints(circle, shift) as Partial<Circle>;
-    expect(patch).toEqual({ c: [105, 55] });
-    expect("r" in patch).toBe(false);
+  it("moves a circle's centre; a scale scales its radius; a non-uniform scale throws", () => {
+    expect(defaultRegistry.transform(circle, shift)).toEqual({ c: [105, 55], r: 3 });
+    expect(defaultRegistry.transform(circle, scaling(2))).toEqual({ c: [10, 10], r: 6 });
+    const squash = { point: (p: Vec2): Vec2 => [p[0] * 2, p[1]], linear: [2, 0, 0, 1] as const };
+    expect(() => defaultRegistry.transform(circle, squash)).toThrow(/non-uniform/);
+  });
+
+  const arc: Arc = {
+    id: "a",
+    type: "arc",
+    layerId: "x",
+    c: [0, 0],
+    r: 1,
+    start: 0,
+    end: Math.PI / 2,
+  };
+  const ends = (e: Arc): Vec2[] =>
+    defaultRegistry
+      .snapPoints(e)
+      .filter((s) => s.kind === "endpoint")
+      .map((s) => s.point);
+
+  it("rotates an arc: its ends land on the rotated ends", () => {
+    const moved = { ...arc, ...defaultRegistry.transform(arc, rotation(Math.PI / 2)) } as Arc;
+    const [a, b] = ends(moved) as [Vec2, Vec2];
+    expect(nearlyEqual(a, [0, 1]) && nearlyEqual(b, [-1, 0])).toBe(true);
+  });
+
+  it("mirrors an arc into the mirrored quarter, still counter-clockwise", () => {
+    const flipped = {
+      ...arc,
+      ...defaultRegistry.transform(arc, reflection([0, 0], [0, 1])),
+    } as Arc;
+    // the quarter (1,0)→(0,1) mirrored across the y axis is (0,1)→(-1,0) run CCW
+    const [a, b] = ends(flipped) as [Vec2, Vec2];
+    expect(nearlyEqual(a, [0, 1]) && nearlyEqual(b, [-1, 0])).toBe(true);
+    expect(defaultRegistry.hitTest(flipped, [-Math.SQRT1_2, Math.SQRT1_2], 1e-9)).toBe(true);
+    expect(defaultRegistry.hitTest(flipped, [Math.SQRT1_2, Math.SQRT1_2], 0.1)).toBe(false);
+  });
+
+  it("mirrors a half ellipse onto the mirrored half", () => {
+    const e: Ellipse = {
+      id: "e",
+      type: "ellipse",
+      layerId: "x",
+      c: [0, 0],
+      major: [2, 0],
+      ratio: 0.5,
+      start: 0,
+      end: Math.PI,
+    };
+    const m = { ...e, ...defaultRegistry.transform(e, reflection([0, 0], [1, 0])) } as Ellipse;
+    expect(defaultRegistry.hitTest(m, [0, -1], 1e-9)).toBe(true); // the top half went to the bottom
+    expect(defaultRegistry.hitTest(m, [0, 1], 0.1)).toBe(false);
+  });
+
+  it("negates a polyline's bulges under a mirror", () => {
+    const p: Polyline = { ...square, bulges: [1, 0, 0, 0] };
+    expect(defaultRegistry.transform(p, reflection([0, 0], [1, 0]))).toMatchObject({
+      bulges: [-1, 0, 0, 0],
+    });
   });
 
   it("moves every polyline vertex", () => {
-    const patch = defaultRegistry.mapPoints(square, shift) as Partial<Polyline>;
+    const patch = defaultRegistry.transform(square, shift) as Partial<Polyline>;
     expect(patch.pts?.every((p, i) => nearlyEqual(p, add(square.pts[i] as Vec2, [100, 50])))).toBe(
       true,
     );

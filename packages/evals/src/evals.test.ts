@@ -86,11 +86,11 @@ describe("Select objects from the keyboard (what scripts and the agent use)", ()
     expect(runtime.message).toBe("0 found");
     runtime.submit("");
     // 5,0 is on both: the topmost (the line, drawn last) is picked, as in the reference
-    expect(Object.values(engine.doc.entities).map((e) => e.type)).toEqual(["circle"]);
+    expect(engine.doc.entities.values().map((e) => e.type)).toEqual(["circle"]);
     runtime.submit("ERASE");
     runtime.submit("all");
     expect(runtime.message).toBe("1 found");
     runtime.submit("");
-    expect(Object.keys(engine.doc.entities)).toEqual([]);
+    expect([...engine.doc.entities.ids()]).toEqual([]);
   });
 });

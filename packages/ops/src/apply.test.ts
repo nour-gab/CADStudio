@@ -1,9 +1,11 @@
 import {
+  aci,
   createDrawing,
   DEFAULT_LAYER_ID,
   type Drawing,
   type Entity,
   type Line,
+  newLayer,
 } from "@cadweb/doc-model";
 import { describe, expect, it } from "vitest";
 import { applyOp, applyOps } from "./apply";
@@ -30,14 +32,14 @@ const code = (fn: () => unknown) => {
 describe("entity.create", () => {
   it("adds the entity and returns a delete as its inverse", () => {
     const { doc, inverse } = applyOp(empty(), { t: "entity.create", entity: line("a") });
-    expect(doc.entities.a).toEqual(line("a"));
+    expect(doc.entities.get("a")).toEqual(line("a"));
     expect(inverse).toEqual({ t: "entity.delete", id: "a" });
   });
 
   it("does not mutate the input drawing", () => {
     const before = empty();
     applyOp(before, { t: "entity.create", entity: line("a") });
-    expect(Object.keys(before.entities)).toHaveLength(0);
+    expect([...before.entities.ids()]).toHaveLength(0);
   });
 
   it("rejects a duplicate id", () => {
@@ -62,7 +64,7 @@ describe("entity.delete", () => {
   it("removes the entity; the inverse re-creates it exactly", () => {
     const { doc: withLine } = applyOp(empty(), { t: "entity.create", entity: line("a") });
     const { doc, inverse } = applyOp(withLine, { t: "entity.delete", id: "a" });
-    expect(doc.entities.a).toBeUndefined();
+    expect(doc.entities.get("a")).toBeUndefined();
     expect(inverse).toEqual({ t: "entity.create", entity: line("a") });
   });
 
@@ -76,7 +78,7 @@ describe("entity.patch", () => {
 
   it("overwrites fields; the inverse restores the old values", () => {
     const { doc, inverse } = applyOp(start(), { t: "entity.patch", id: "a", set: { b: [20, 5] } });
-    expect((doc.entities.a as Line).b).toEqual([20, 5]);
+    expect((doc.entities.get("a") as Line).b).toEqual([20, 5]);
     expect(inverse).toEqual({ t: "entity.patch", id: "a", set: { b: [10, 0] } });
   });
 
@@ -109,13 +111,13 @@ describe("entity.patch", () => {
     const styled = applyOp(start(), {
       t: "entity.patch",
       id: "a",
-      set: { style: { color: "red" } },
+      set: { color: { kind: "aci", index: 1 } },
     });
-    expect((styled.doc.entities.a as Line).style).toEqual({ color: "red" });
-    expect(styled.inverse).toEqual({ t: "entity.patch", id: "a", set: { style: null } });
+    expect((styled.doc.entities.get("a") as Line).color).toEqual({ kind: "aci", index: 1 });
+    expect(styled.inverse).toEqual({ t: "entity.patch", id: "a", set: { color: null } });
 
     const removed = applyOp(styled.doc, styled.inverse);
-    expect("style" in (removed.doc.entities.a as Line)).toBe(false);
+    expect("color" in (removed.doc.entities.get("a") as Line)).toBe(false);
   });
 
   it("rejects a missing entity", () => {
@@ -135,7 +137,7 @@ describe("applyOps (atomic batches)", () => {
     ];
     const start = empty();
     const { doc, inverse } = applyOps(start, ops);
-    expect(Object.keys(doc.entities)).toEqual(["a"]);
+    expect([...doc.entities.ids()]).toEqual(["a"]);
     expect(applyOps(doc, inverse).doc).toEqual(start);
   });
 
@@ -147,7 +149,7 @@ describe("applyOps (atomic batches)", () => {
       { t: "entity.delete", id: "ghost" }, // fails
     ];
     expect(code(() => applyOps(start, ops))).toBe("NOT_FOUND");
-    expect(Object.keys(start.entities)).toHaveLength(0);
+    expect([...start.entities.ids()]).toHaveLength(0);
   });
 });
 
@@ -187,13 +189,7 @@ describe("errors are machine-readable", () => {
 });
 
 describe("layer ops", () => {
-  const layer = (id: string, name = id) => ({
-    id,
-    name,
-    color: "#ff0000",
-    visible: true,
-    locked: false,
-  });
+  const layer = (id: string, name = id) => newLayer(id, name, { color: aci(1) });
   const withLayer = (id = "walls") => applyOp(empty(), { t: "layer.create", layer: layer(id) }).doc;
 
   it("create adds the layer at the end of the order; its inverse deletes it", () => {
@@ -261,7 +257,7 @@ describe("layer ops", () => {
   it("an entity can be moved to an existing layer, never to a missing one", () => {
     const doc = applyOp(withLayer(), { t: "entity.create", entity: line("x") }).doc;
     const moved = applyOp(doc, { t: "entity.patch", id: "x", set: { layerId: "walls" } }).doc;
-    expect(moved.entities.x?.layerId).toBe("walls");
+    expect(moved.entities.get("x")?.layerId).toBe("walls");
     expect(code(() => applyOp(doc, { t: "entity.patch", id: "x", set: { layerId: "nope" } }))).toBe(
       "INVALID",
     );

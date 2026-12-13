@@ -4,6 +4,7 @@ import {
   bboxContainsPoint,
   distanceToPrimitive,
   lerp,
+  pointAt,
   type Vec2,
 } from "@cadweb/geometry";
 import fc from "fast-check";
@@ -36,6 +37,43 @@ const arbEntity: fc.Arbitrary<Entity> = fc.oneof(
     pts: fc.array(pt, { minLength: 2, maxLength: 6 }),
     closed: fc.boolean(),
   }),
+  fc.record({
+    id: fc.constant("a"),
+    type: fc.constant("arc" as const),
+    layerId: fc.constant("0"),
+    c: pt,
+    r: fc.double({ min: 0.1, max: 40, noNaN: true }),
+    start: fc.double({ min: -7, max: 7, noNaN: true }),
+    end: fc.double({ min: -7, max: 7, noNaN: true }),
+  }),
+  fc.record({
+    id: fc.constant("e"),
+    type: fc.constant("ellipse" as const),
+    layerId: fc.constant("0"),
+    c: pt,
+    major: fc
+      .tuple(
+        fc.double({ min: 0.1, max: 40, noNaN: true }),
+        fc.double({ min: -7, max: 7, noNaN: true }),
+      )
+      .map(([l, a]): Vec2 => [l * Math.cos(a), l * Math.sin(a)]),
+    ratio: fc.double({ min: 0.05, max: 1, noNaN: true }),
+    start: fc.double({ min: -7, max: 7, noNaN: true }),
+    end: fc.double({ min: -7, max: 7, noNaN: true }),
+  }),
+  fc.array(pt, { minLength: 2, maxLength: 6 }).chain((pts) =>
+    fc.record({
+      id: fc.constant("b"),
+      type: fc.constant("polyline" as const),
+      layerId: fc.constant("0"),
+      pts: fc.constant(pts),
+      closed: fc.boolean(),
+      bulges: fc.array(fc.oneof(fc.constant(0), fc.double({ min: -2, max: 2, noNaN: true })), {
+        minLength: pts.length,
+        maxLength: pts.length,
+      }),
+    }),
+  ),
 );
 const arbBox: fc.Arbitrary<BBox> = fc.tuple(pt, pt).map(([p, q]) => ({
   minX: Math.min(p[0], q[0]),
@@ -55,7 +93,16 @@ const samples = (e: Entity): Vec2[] => {
         const t = (i / 720) * 2 * Math.PI;
         return [e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)] as Vec2;
       });
+    case "arc":
+    case "ellipse":
+      return reg
+        .primitives(e)
+        .flatMap((q) => Array.from({ length: 2001 }, (_, i) => pointAt(q, i / 2000)));
     case "polyline": {
+      if (e.bulges)
+        return reg
+          .primitives(e)
+          .flatMap((q) => Array.from({ length: 2001 }, (_, i) => pointAt(q, i / 2000)));
       const pts = e.closed ? [...e.pts, e.pts[0] as Vec2] : e.pts;
       return pts.slice(1).flatMap((b, i) => seg(pts[i] as Vec2, b));
     }
@@ -122,6 +169,8 @@ describe("registry: every kind agrees with its own geometry", () => {
           const scale = 1 + Math.hypot(sp.point[0], sp.point[1]);
           if (sp.kind === "center" && e.type === "circle")
             expect(Math.abs(d - e.r)).toBeLessThan(1e-9 * scale);
+          else if (sp.kind === "center")
+            continue; // an arc's or ellipse's centre is off the curve
           else expect(d).toBeLessThan(1e-9 * scale);
           const viaPrims = Math.min(
             ...reg.primitives(e).map((q) => distanceToPrimitive(sp.point, q)),

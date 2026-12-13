@@ -2,7 +2,7 @@
 
 **Phase A · size M · depends on 19 · updates [ADR 0007](adr/0007-local-first-persistence.md)**
 
-> **In this repo: start state.** Step 19 ticked. **What exists:** the port `OpSink { append(record): void }` is **synchronous** (`packages/engine/src/ports.ts`), with `memorySink`; the Step 5½ order "sink first, then state"; `replay` and the incremental hash (ADR 0010); `apps/web/src/session.ts` builds one engine.
+> **In this repo: start state.** Step 19 ticked. **What exists:** the port `OpSink { append(record): void }` is **synchronous** (`packages/engine/src/ports.ts`), with `memorySink`; the Step 5½ order "sink first, then state"; `replay` and the incremental hash (ADR 0010); `apps/web/src/session.ts` builds one engine. From Step 19: the drawing's file form is `DrawingJson` (`JSON.stringify(doc)` writes it, `migrateDrawing(json)` reads v1 or v2 into a `Drawing` with an `EntityStore`), every record carries `schemaVersion` so old ops go through `migrateOpV1`, and drawing-scope variables (`GRIDMODE`, `SNAPUNIT`, ...) are in `doc.vars`, so they are saved with the drawing for free.
 >
 > **Touches:** `engine` (async-aware sink: the main design change, an update to ADR 0007), `apps/web/src/persist/` (IndexedDB adapter, `.cadweb` files), `apps/web/src/session.ts` → a document manager, `e2e` (reload test).
 >

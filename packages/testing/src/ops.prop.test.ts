@@ -68,7 +68,7 @@ describe("ops invariants (property tests)", () => {
       fc.property(arbIntents, (intents) => {
         const start = createDrawing("d");
         const { doc } = applyOps(start, buildOps(start, intents));
-        for (const e of Object.values(doc.entities)) {
+        for (const e of doc.entities.values()) {
           expect(EntitySchema.safeParse(e).success).toBe(true);
         }
       }),

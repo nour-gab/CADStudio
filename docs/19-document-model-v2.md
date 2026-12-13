@@ -127,10 +127,63 @@ The canonical hash ([ADR 0010](adr/0010-verifiable-log.md)) must not depend on t
 
 ## Exit criteria
 
-- [ ] v2 schema with all M2 entities; v1 logs replay.
-- [ ] Entity store ADR accepted; commit budget met.
-- [ ] Layer, linetype and variable ops are undoable and logged.
+- [x] v2 schema with ~~all~~ the M2 entities the kernel draws today (line, circle, arc, ellipse, polyline with bulges); point, xline, ray, spline and polyline widths moved to Step 25 (see below); v1 logs replay.
+- [x] Entity store ADR accepted ([ADR 0019](adr/0019-entity-store.md)); commit budget met (0.056 ms at 100k, budget 5 ms).
+- [x] Layer, linetype and variable ops are undoable and logged.
 
+
+## How this step was built in the repo
+
+```mermaid
+flowchart TB
+  subgraph dm["packages/doc-model/src"]
+    COLOR["color.ts<br/>Color, ACI table, lineweights"]
+    SCHEMA["schema.ts<br/>v2 file form (DrawingJsonSchema)"]
+    STORE["store.ts<br/>EntityStore (ADR 0019)"]
+    DRAW["drawing.ts<br/>Drawing, DrawingSchema, newLayer"]
+    MIG["migrate.ts<br/>v1 → v2 drawings and ops"]
+    KINDS["entities/<br/>line · circle · arc · ellipse · polyline"]
+  end
+  COLOR --> SCHEMA --> DRAW
+  STORE --> DRAW --> MIG
+  OPS["ops apply.ts<br/>store for entities;<br/>linetype.load/unload, var.set"] --> DRAW
+  VARS["commands Vars.attach(engine)<br/>drawing-scope → doc.vars"] -->|"var.set command"| ENG["engine"]
+  SCENE["renderer scene.ts<br/>ByLayer resolved at draw time"] --> COLOR
+```
+
+**What changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| benchmark three stores, then choose | measured the copying store (2.7 ms per op at 10k, linear), built the bucketed one, measured it (0.056 ms at 100k) | the bucketed store meets the budget 90× over; a HAMT would add a dependency or 300 lines for a gain nobody can feel ([ADR 0019](adr/0019-entity-store.md)) |
+| colour `bylayer` as a kind | ByLayer is an **absent** `color` (also `linetype`, `lineweight`) | one way to say one thing, so equal drawings hash equal; a palette "ByLayer" choice patches the field to `null` |
+| field names `layer`, `on` | kept `layerId`, `visible` | renaming would touch every test and the agent's tools for no behaviour; the DXF exporter (Step 30) maps names |
+| point, xline, ray, spline, polyline widths | not built (Step 25) | each needs a kernel kind (infinite lines, splines) or the renderer (widths) first; arcs and ellipses already had both from Step 18 |
+| registry v2 with stubs for grips, stretch, explode, properties | only `transform` (replaces `mapPoints`) | a stub that throws is a promise without a test; each later step adds its method with its tests |
+| `transform` with any affine map | conformal maps only (move, rotate, mirror, uniform scale); a non-uniform scale of a round shape throws | no command scales non-uniformly yet (`shortcut:` until block inserts with unequal X/Y scale) |
+| ACI table copied from the reference | computed from its pattern (24 hues × 5 levels × full/pale, fixed 1–9, greys 250–255) | no table to copy without the reference's files; a `shortcut:` marks it for exact DXF colour round trips |
+| — | layer commands take an ACI number or `#rrggbb` (and their parsed form, so logged args parse back) | typing `1` for red is the reference's way; the agent keeps hex |
+| — | `fromBulge` treats \|bulge\| < 1e-6 as straight | the registry property test found a denormal bulge giving an infinite radius (NaN); between 1e-8 and 1e-6 the far centre loses more precision than the bow is worth |
+
+**Variables in the drawing.** `Vars.attach(engine)` (called by the runtime) makes drawing-scope variables read `doc.vars` and write through a `var.set` command, so `GRIDMODE`, `SNAPUNIT` and the rest undo with `U`, are logged, and will be saved with the file. Setting the same value commits nothing. Values the host sets before attaching (an editor's `gridSize`) stay as the fallback, so creating an editor commits nothing.
+
+**Measurements** (Node, 100k lines): single-entity commit 0.056 ms median, 0.12 ms p95 (before: ≈27 ms, extrapolated from 2.7 ms at 10k); 1,000-entity commit 54 ms; `get` 0.15 µs; store from 100k entities 47 ms; first draw-order iteration after a change 23 ms, then cached.
+
+**Tests:** the store answers exactly like a plain record after any sequence of puts and deletes (size, draw order, `get`, JSON, and the same entity sum); old versions never change; registry properties now cover arcs, ellipses and bulged polylines (on-curve distance, box tests both ways, tight bounds, snap points on the curve, near queries); `transform` (rotated and mirrored arcs land on the mapped ends, mirrored half ellipse, bulges negate, scale scales radii, non-uniform scale throws); migration keeps geometry for random v1 drawings; a random v1 log replays after migration and its inverses restore the hash; random op sessions (with `var.set`, `linetype.load/unload`, layer linetypes, coloured entities) undo to the same hash; ACI samples and lineweights; ByLayer, ACI 7 and ByBlock in the scene; `GRIDMODE 0` then `U`; the commit budget.
+
+| Sabotage | Caught by |
+|---|---|
+| the entity hash depends on iteration order | store invisibility property, engine hash invariant, CLI replay |
+| the migration forgets a v1 polyline's `closed` | migration geometry property |
+| ByLayer resolved at commit time (layer colour baked into the entity) | "a layer colour change is seen", op inverse properties, runtime tests |
+
+**API notes for later steps**
+
+- Read entities with `doc.entities.get(id)`, `.has`, `.ids()` (draw order), `.values()`, `for … of`, `.size`; never index them. Build a drawing in a test with `{ ...createDrawing("d"), entities: EntityStore.from([...]) }`.
+- **The file form is `DrawingJson`** (`drawingToJson(doc)` or `JSON.stringify(doc)`); `DrawingSchema.parse(json)` gives a `Drawing`; `migrateDrawing(json)` accepts v1 or v2. Ops in a v1 log go through `migrateOpV1` (each record carries its `schemaVersion`). Step 20 uses these on load.
+- `newLayer(id, name, over)` makes a layer with the reference's defaults; the colour helpers are `aci(n)`, `rgbFromHex`, `colorToHex`, `isInk`.
+- The registry's `transform(e, t)` takes a geometry `Transform` (`translation`, `rotation`, `reflection`, `scaling`); `SCALE` (Step 26) is `scaling(k, base)`.
+- Drawing-scope variables change only through `vars.set` (which commits) once attached; tests that need a value without a commit pass it to the editor before the runtime attaches.
 
 ## When the step is built
 

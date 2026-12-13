@@ -249,7 +249,10 @@ export const reverse = (p: Primitive): Primitive => {
  * from a to b: a segment for 0, otherwise the arc. Round-trips with `bulgeOf`.
  */
 export const fromBulge = (a: Vec2, b: Vec2, bulge: number): Primitive => {
-  if (bulge === 0 || (a[0] === b[0] && a[1] === b[1])) return { kind: "segment", a, b };
+  // Below 1e-6 the arc bows out by under 5e-7 of the chord (50 nm on 100 mm), while its centre
+  // would sit over 1e6 chords away and lose more than that to rounding, or be infinite for a
+  // denormal bulge (found by the registry property test): it is a segment.
+  if (Math.abs(bulge) < 1e-6 || (a[0] === b[0] && a[1] === b[1])) return { kind: "segment", a, b };
   const sweep = 4 * Math.atan(bulge);
   const chord = sub(b, a);
   const d = len(chord);

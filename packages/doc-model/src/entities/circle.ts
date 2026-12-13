@@ -1,6 +1,7 @@
-import { clampToBox, distance } from "@cadweb/geometry";
+import { clampToBox, distance, linearDet } from "@cadweb/geometry";
 import type { EntityKind } from "../registry";
 import type { Circle } from "../schema";
+import { requireConformal } from "./curves";
 
 export const circleKind: EntityKind<Circle> = {
   type: "circle",
@@ -26,8 +27,10 @@ export const circleKind: EntityKind<Circle> = {
     );
     return near <= e.r && far >= e.r;
   },
-  // Rigid motions move the centre and leave the radius alone.
-  mapPoints: (e, f) => ({ c: f(e.c) }),
+  transform: (e, t) => {
+    requireConformal(t, "a circle");
+    return { c: t.point(e.c), r: e.r * Math.sqrt(Math.abs(linearDet(t))) };
+  },
   snapPoints: (e) => [
     { point: e.c, kind: "center" },
     { point: [e.c[0] + e.r, e.c[1]], kind: "quadrant" },

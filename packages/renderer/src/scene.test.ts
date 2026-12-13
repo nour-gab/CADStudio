@@ -1,4 +1,10 @@
-import { createDrawing, defaultRegistry, type Entity } from "@cadweb/doc-model";
+import {
+  type Color,
+  createDrawing,
+  defaultRegistry,
+  type Entity,
+  EntityStore,
+} from "@cadweb/doc-model";
 import { Editor, NO_PREVIEW, SpatialIndex } from "@cadweb/editor";
 import { createCircle, createLine, moveEntities, updateLayer } from "@cadweb/engine";
 import { arbActions, createTestEngine, freshEngine, runAction } from "@cadweb/engine/testkit";
@@ -10,7 +16,6 @@ import {
   buildScene,
   COLORS,
   CULL_MARGIN_PX,
-  normalizeColor,
   PALETTES,
   SceneBuilder,
   type SceneInput,
@@ -23,11 +28,12 @@ const make = () => {
   const editor = new Editor({ engine: createTestEngine(), gridSize: 0 });
   return { editor, input: (cam: Camera = camera) => sceneInput(editor, cam) };
 };
-const idsOf = (editor: Editor) => Object.keys(editor.engine.doc.entities);
-const recolor = (id: string, color: string) => ({
+const idsOf = (editor: Editor) => [...editor.engine.doc.entities.ids()];
+const RED: Color = { kind: "rgb", r: 255, g: 0, b: 0 };
+const recolor = (id: string, color: Color) => ({
   name: "test.colour",
   args: {},
-  build: () => [{ t: "entity.patch" as const, id, set: { style: { color } } }],
+  build: () => [{ t: "entity.patch" as const, id, set: { color } }],
 });
 
 describe("buildScene: examples", () => {
@@ -46,7 +52,7 @@ describe("buildScene: examples", () => {
     const { editor, input } = make();
     editor.engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
     editor.engine.execute(createLine({ a: [0, 5], b: [10, 5] }));
-    editor.engine.execute(recolor(idsOf(editor)[1] as string, "#ff0000"));
+    editor.engine.execute(recolor(idsOf(editor)[1] as string, RED));
     const builder = new SceneBuilder();
     const dark = builder.build(input());
     editor.vars.set("COLORTHEME", 1);
@@ -67,20 +73,21 @@ describe("buildScene: examples", () => {
   it("an entity's own colour beats its layer's", () => {
     const { editor, input } = make();
     editor.engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
-    editor.engine.execute(recolor(idsOf(editor)[0] as string, "#FF0000"));
+    editor.engine.execute(recolor(idsOf(editor)[0] as string, RED));
     expect(buildScene(input()).entities[0]?.color).toBe("#ff0000");
   });
 
-  it("a colour that is not #rgb or #rrggbb falls back to the layer's (white: the ink)", () => {
+  it("ACI colours go through the palette table; ACI 7 and ByBlock draw in the ink", () => {
     const { editor, input } = make();
     editor.engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
     const [id] = idsOf(editor) as [string];
-    editor.engine.execute(recolor(id, 'red" onload="alert(1)'));
-    expect(buildScene(input()).entities[0]?.color).toBe(COLORS.ink);
-    expect(normalizeColor("#AbC")).toBe("#aabbcc");
-    expect(normalizeColor("red")).toBeNull();
-    expect(normalizeColor("#12345")).toBeNull();
-    expect(normalizeColor(undefined)).toBeNull();
+    const colorOf = (c: Color) => {
+      editor.engine.execute(recolor(id, c));
+      return buildScene(input()).entities[0]?.color;
+    };
+    expect(colorOf({ kind: "aci", index: 5 })).toBe("#0000ff");
+    expect(colorOf({ kind: "aci", index: 7 })).toBe(COLORS.ink);
+    expect(colorOf({ kind: "byblock" })).toBe(COLORS.ink);
   });
 
   it("marks selected entities", () => {
@@ -165,7 +172,7 @@ describe("SceneBuilder: reuse between frames", () => {
     editor.engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
     const builder = new SceneBuilder();
     builder.build(input());
-    editor.engine.execute(updateLayer({ id: editor.layerId, set: { color: "#00ff00" } }));
+    editor.engine.execute(updateLayer({ id: editor.layerId, set: { color: 3 } }));
     expect(builder.build(input()).entities[0]?.color).toBe("#00ff00");
   });
 });
@@ -206,7 +213,8 @@ describe("buildScene: properties", () => {
         const scene = buildScene(input(camera));
         const window = bboxExpand(visibleBounds(camera), CULL_MARGIN_PX * pixelSize(camera));
         const doc = engine.doc;
-        const brute = Object.values(doc.entities)
+        const brute = doc.entities
+          .values()
           .filter((e) => doc.layers[e.layerId]?.visible)
           .filter((e) => bboxesIntersect(defaultRegistry.bounds(e), window))
           .map((e) => e.id)
@@ -227,7 +235,7 @@ describe("buildScene: properties", () => {
       fc.record({
         k: fc.constant("colour" as const),
         n: fc.nat(),
-        c: fc.constantFrom("#f00", "x"),
+        c: fc.constantFrom<Color>(RED, { kind: "aci", index: 7 }, { kind: "aci", index: 30 }),
       }),
     );
     fc.assert(
@@ -238,7 +246,7 @@ describe("buildScene: properties", () => {
         let selection: readonly string[] = [];
         let prev = builder.build(input(camera, selection));
         for (const s of steps) {
-          const ids = Object.keys(engine.doc.entities);
+          const ids = [...engine.doc.entities.ids()];
           if (s.k === "act") for (const a of s.actions) runAction(engine, a);
           if (s.k === "select") selection = [ids[s.n % (ids.length || 1)] ?? "nope"];
           if (s.k === "camera") camera = s.camera;
@@ -285,8 +293,7 @@ describe("ghost primitives come from the registry, like entities", () => {
         [2, 0],
       ],
     };
-    const doc = createDrawing("d");
-    doc.entities.p = e;
+    const doc = { ...createDrawing("d"), entities: EntityStore.from([e]) };
     const index = new SpatialIndex();
     index.rebuild(doc);
     const scene = buildScene({

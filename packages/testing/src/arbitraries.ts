@@ -1,14 +1,18 @@
 import {
+  type Arc,
   type Circle,
+  type Color,
   DEFAULT_LAYER_ID,
   type Drawing,
   defaultRegistry,
+  type Ellipse,
   type Entity,
   type Layer,
   type Line,
+  newLayer,
   type Polyline,
 } from "@cadweb/doc-model";
-import { add, type Vec2 } from "@cadweb/geometry";
+import { translation, type Vec2 } from "@cadweb/geometry";
 import type { Op } from "@cadweb/ops";
 import fc from "fast-check";
 
@@ -20,14 +24,29 @@ const coord = fc.double({ min: -10_000, max: 10_000, noNaN: true, noDefaultInfin
 export const arbVec2: fc.Arbitrary<Vec2> = fc.tuple(coord, coord);
 
 const layerId = fc.constant(DEFAULT_LAYER_ID);
+const angle = fc.double({ min: -7, max: 7, noNaN: true });
 
-export const arbLine: fc.Arbitrary<Line> = fc.record({
-  id: fc.uuid(),
-  type: fc.constant("line" as const),
-  layerId,
-  a: arbVec2,
-  b: arbVec2,
-});
+export const arbColor: fc.Arbitrary<Color> = fc.oneof(
+  fc.record({ kind: fc.constant("aci" as const), index: fc.integer({ min: 1, max: 255 }) }),
+  fc.record({
+    kind: fc.constant("rgb" as const),
+    r: fc.integer({ min: 0, max: 255 }),
+    g: fc.integer({ min: 0, max: 255 }),
+    b: fc.integer({ min: 0, max: 255 }),
+  }),
+  fc.constant({ kind: "byblock" as const }),
+);
+/** Some lines carry their own colour; the rest are ByLayer (no colour), as in real drawings. */
+export const arbLine: fc.Arbitrary<Line> = fc
+  .record({
+    id: fc.uuid(),
+    type: fc.constant("line" as const),
+    layerId,
+    a: arbVec2,
+    b: arbVec2,
+    color: fc.option(arbColor, { nil: undefined }),
+  })
+  .map(({ color, ...e }) => (color ? { ...e, color } : e));
 
 export const arbCircle: fc.Arbitrary<Circle> = fc.record({
   id: fc.uuid(),
@@ -37,15 +56,59 @@ export const arbCircle: fc.Arbitrary<Circle> = fc.record({
   r: fc.double({ min: 0.001, max: 10_000, noNaN: true, noDefaultInfinity: true }),
 });
 
-export const arbPolyline: fc.Arbitrary<Polyline> = fc.record({
+export const arbPolyline: fc.Arbitrary<Polyline> = fc.oneof(
+  fc.record({
+    id: fc.uuid(),
+    type: fc.constant("polyline" as const),
+    layerId,
+    pts: fc.array(arbVec2, { minLength: 2, maxLength: 8 }),
+    closed: fc.boolean(),
+  }),
+  fc.array(arbVec2, { minLength: 2, maxLength: 8 }).chain((pts) =>
+    fc.record({
+      id: fc.uuid(),
+      type: fc.constant("polyline" as const),
+      layerId,
+      pts: fc.constant(pts),
+      closed: fc.boolean(),
+      bulges: fc.array(fc.oneof(fc.constant(0), fc.double({ min: -3, max: 3, noNaN: true })), {
+        minLength: pts.length,
+        maxLength: pts.length,
+      }),
+    }),
+  ),
+);
+
+export const arbArc: fc.Arbitrary<Arc> = fc.record({
   id: fc.uuid(),
-  type: fc.constant("polyline" as const),
+  type: fc.constant("arc" as const),
   layerId,
-  pts: fc.array(arbVec2, { minLength: 2, maxLength: 8 }),
-  closed: fc.boolean(),
+  c: arbVec2,
+  r: fc.double({ min: 0.001, max: 10_000, noNaN: true, noDefaultInfinity: true }),
+  start: angle,
+  end: angle,
 });
 
-export const arbEntity: fc.Arbitrary<Entity> = fc.oneof(arbLine, arbCircle, arbPolyline);
+export const arbEllipse: fc.Arbitrary<Ellipse> = fc.record({
+  id: fc.uuid(),
+  type: fc.constant("ellipse" as const),
+  layerId,
+  c: arbVec2,
+  major: fc
+    .tuple(fc.double({ min: 0.001, max: 10_000, noNaN: true }), angle)
+    .map(([l, a]): Vec2 => [l * Math.cos(a), l * Math.sin(a)]),
+  ratio: fc.double({ min: 0.01, max: 1, noNaN: true }),
+  start: angle,
+  end: angle,
+});
+
+export const arbEntity: fc.Arbitrary<Entity> = fc.oneof(
+  arbLine,
+  arbCircle,
+  arbPolyline,
+  arbArc,
+  arbEllipse,
+);
 
 /**
  * An "intent" is what a user might try to do, described independently of the current drawing
@@ -59,7 +122,11 @@ export type Intent =
   | { kind: "createLayer"; layer: Layer }
   | { kind: "patchLayer"; pick: number; visible: boolean; locked: boolean; name: string }
   | { kind: "deleteLayer"; pick: number }
-  | { kind: "setLayer"; pick: number; layerPick: number };
+  | { kind: "setLayer"; pick: number; layerPick: number }
+  | { kind: "setVar"; name: string; value: number | null }
+  | { kind: "loadLinetype"; name: string }
+  | { kind: "unloadLinetype"; pick: number }
+  | { kind: "layerLinetype"; pick: number; ltPick: number };
 
 /** A small pool of names, so name clashes (and their rejection) actually happen. */
 const arbLayerName = fc.constantFrom(
@@ -75,13 +142,16 @@ const arbLayerName = fc.constantFrom(
   "furniture",
 );
 
-export const arbLayer: fc.Arbitrary<Layer> = fc.record({
-  id: fc.uuid(),
-  name: arbLayerName,
-  color: fc.constantFrom("#ffffff", "#ff0000", "#00ff00"),
-  visible: fc.boolean(),
-  locked: fc.boolean(),
-});
+export const arbLayer: fc.Arbitrary<Layer> = fc
+  .record({
+    id: fc.uuid(),
+    name: arbLayerName,
+    color: arbColor.filter((c) => c.kind !== "byblock"),
+    visible: fc.boolean(),
+    frozen: fc.boolean(),
+    locked: fc.boolean(),
+  })
+  .map(({ id, name, ...rest }) => newLayer(id, name, rest as Partial<Layer>));
 
 /**
  * Weighted so sessions build several layers and then delete from the MIDDLE of the order:
@@ -125,6 +195,33 @@ export const arbIntent: fc.Arbitrary<Intent> = fc.oneof(
       layerPick: fc.nat(),
     }),
   },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      kind: fc.constant("setVar" as const),
+      name: fc.constantFrom("SNAPUNIT", "GRIDMODE", "ltscale"),
+      value: fc.option(fc.integer({ min: 0, max: 20 }), { nil: null }),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      kind: fc.constant("loadLinetype" as const),
+      name: fc.constantFrom("DASHED", "Hidden", "CENTER"),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({ kind: fc.constant("unloadLinetype" as const), pick: fc.nat() }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      kind: fc.constant("layerLinetype" as const),
+      pick: fc.nat(),
+      ltPick: fc.nat(),
+    }),
+  },
 );
 
 const nameTaken = (doc: Drawing, name: string, exceptId?: string) =>
@@ -133,10 +230,12 @@ const nameTaken = (doc: Drawing, name: string, exceptId?: string) =>
   );
 
 export const intentToOp = (doc: Drawing, intent: Intent): Op | null => {
-  const ids = Object.keys(doc.entities).sort();
+  const ids = doc.entities.ids();
   switch (intent.kind) {
     case "create":
-      return doc.entities[intent.entity.id] ? null : { t: "entity.create", entity: intent.entity };
+      return doc.entities.get(intent.entity.id)
+        ? null
+        : { t: "entity.create", entity: intent.entity };
     case "delete": {
       if (ids.length === 0) return null;
       return { t: "entity.delete", id: ids[intent.pick % ids.length] as string };
@@ -144,8 +243,8 @@ export const intentToOp = (doc: Drawing, intent: Intent): Op | null => {
     case "move": {
       if (ids.length === 0) return null;
       const id = ids[intent.pick % ids.length] as string;
-      const entity = doc.entities[id] as Entity;
-      const set = defaultRegistry.mapPoints(entity, (p) => add(p, [intent.dx, intent.dy]));
+      const entity = doc.entities.get(id) as Entity;
+      const set = defaultRegistry.transform(entity, translation([0, 0], [intent.dx, intent.dy]));
       return { t: "entity.patch", id, set: set as Record<string, unknown> };
     }
     case "createLayer": {
@@ -161,7 +260,7 @@ export const intentToOp = (doc: Drawing, intent: Intent): Op | null => {
     }
     case "deleteLayer": {
       const layerId = doc.layerOrder[intent.pick % doc.layerOrder.length] as string;
-      const inUse = Object.values(doc.entities).some((e) => e.layerId === layerId);
+      const inUse = doc.entities.values().some((e) => e.layerId === layerId);
       if (layerId === DEFAULT_LAYER_ID || inUse) return null;
       return { t: "layer.delete", id: layerId };
     }
@@ -170,6 +269,30 @@ export const intentToOp = (doc: Drawing, intent: Intent): Op | null => {
       const id = ids[intent.pick % ids.length] as string;
       const layerId = doc.layerOrder[intent.layerPick % doc.layerOrder.length] as string;
       return { t: "entity.patch", id, set: { layerId } };
+    }
+    case "setVar":
+      return { t: "var.set", name: intent.name, value: intent.value };
+    case "loadLinetype":
+      return doc.linetypes[intent.name.toUpperCase()]
+        ? null
+        : {
+            t: "linetype.load",
+            linetype: { name: intent.name, description: "", pattern: [0.5, -0.25] },
+          };
+    case "unloadLinetype": {
+      const names = Object.keys(doc.linetypes).sort();
+      const name = names[intent.pick % names.length] as string;
+      const used = (lt?: string) => lt?.toUpperCase() === name;
+      if (name === "CONTINUOUS") return null;
+      if (Object.values(doc.layers).some((l) => used(l.linetype))) return null;
+      if (doc.entities.values().some((e) => used(e.linetype))) return null;
+      return { t: "linetype.unload", name };
+    }
+    case "layerLinetype": {
+      const layerId = doc.layerOrder[intent.pick % doc.layerOrder.length] as string;
+      const names = Object.keys(doc.linetypes).sort();
+      const lt = doc.linetypes[names[intent.ltPick % names.length] as string];
+      return { t: "layer.patch", id: layerId, set: { linetype: lt?.name } };
     }
   }
 };

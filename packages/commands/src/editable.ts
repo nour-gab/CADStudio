@@ -7,6 +7,6 @@ import type { Drawing } from "@cadweb/doc-model";
  */
 export const editableIds = (ids: readonly string[], doc: Drawing): string[] =>
   ids.filter((id) => {
-    const e = doc.entities[id];
+    const e = doc.entities.get(id);
     return e !== undefined && doc.layers[e.layerId]?.locked !== true;
   });

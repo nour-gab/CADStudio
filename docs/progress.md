@@ -47,7 +47,7 @@ Plan: [design/part-3-plan.md](design/part-3-plan.md). Each step doc opens with i
 
 - [x] [Step 17: command runtime, command line, system variables](17-command-runtime.md)
 - [x] [Step 18: geometry kernel v2](18-geometry-kernel-v2.md)
-- [ ] [Step 19: document model v2, entity store](19-document-model-v2.md)
+- [x] [Step 19: document model v2, entity store](19-document-model-v2.md)
 - [ ] [Step 20: saving, recovery, several drawings · gate A](20-saving-and-recovery.md)
 - [ ] [Step 21: workspace shell](21-workspace-shell.md) (part 1 built early: ribbon Home, status toggles, Catppuccin themes)
 - [ ] [Step 22: layers and properties](22-layers-and-properties.md)

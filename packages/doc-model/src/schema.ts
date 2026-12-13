@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ColorSchema, LayerColorSchema, LineweightSchema } from "./color";
 
 /**
  * Zod schemas are our single source of truth: they give us runtime validation
@@ -13,15 +14,15 @@ import { z } from "zod";
 export const NumSchema = z.number().transform((v) => (Object.is(v, -0) ? 0 : v));
 export const Vec2Schema = z.tuple([NumSchema, NumSchema]).readonly();
 
-export const StyleSchema = z.strictObject({
-  color: z.string().optional(),
-  lineweight: z.number().positive().optional(),
-});
-
+// Schema v2 (Step 19): DXF's per-entity properties. A property that is ABSENT is ByLayer.
 const entityBase = {
   id: z.string().min(1),
   layerId: z.string().min(1),
-  style: StyleSchema.optional(),
+  color: ColorSchema.optional(),
+  /** A linetype name from the drawing's table, or "ByBlock". */
+  linetype: z.string().min(1).optional(),
+  ltscale: z.number().positive().optional(),
+  lineweight: LineweightSchema.optional(),
 };
 
 export const LineSchema = z.strictObject({
@@ -38,44 +39,100 @@ export const CircleSchema = z.strictObject({
   r: z.number().positive(),
 });
 
-export const PolylineSchema = z.strictObject({
+/** Angles in radians; the arc runs counter-clockwise from `start` to `end`, as in DXF. */
+export const ArcSchema = z.strictObject({
   ...entityBase,
-  type: z.literal("polyline"),
-  pts: z.array(Vec2Schema).min(2),
-  closed: z.boolean(),
+  type: z.literal("arc"),
+  c: Vec2Schema,
+  r: z.number().positive(),
+  start: NumSchema,
+  end: NumSchema,
 });
+
+/** `major`: centre to the end of the major axis; `ratio` minor/major; eccentric angles, CCW. */
+export const EllipseSchema = z.strictObject({
+  ...entityBase,
+  type: z.literal("ellipse"),
+  c: Vec2Schema,
+  major: Vec2Schema.refine((v) => v[0] !== 0 || v[1] !== 0, "major axis must not be zero"),
+  ratio: z.number().positive().max(1),
+  start: NumSchema,
+  end: NumSchema,
+});
+
+/**
+ * `bulges[i]` bends the segment from pts[i] to the next point (the closing one for the last
+ * point): tan(sweep / 4), positive counter-clockwise, as DXF's LWPOLYLINE. Absent: all straight.
+ */
+export const PolylineSchema = z
+  .strictObject({
+    ...entityBase,
+    type: z.literal("polyline"),
+    pts: z.array(Vec2Schema).min(2),
+    closed: z.boolean(),
+    bulges: z.array(NumSchema).optional(),
+  })
+  .refine((p) => !p.bulges || p.bulges.length === p.pts.length, {
+    message: "bulges needs one entry per point",
+    path: ["bulges"],
+  });
 
 // A discriminated union picks the right schema by looking at the `type` field.
 export const EntitySchema = z.discriminatedUnion("type", [
   LineSchema,
   CircleSchema,
+  ArcSchema,
+  EllipseSchema,
   PolylineSchema,
 ]);
 
 export const LayerSchema = z.strictObject({
   id: z.string().min(1),
   name: z.string().min(1),
-  color: z.string(),
+  color: LayerColorSchema,
+  linetype: z.string().min(1),
+  lineweight: LineweightSchema,
+  /** On/off: an off layer is not drawn but its entities still regenerate. */
   visible: z.boolean(),
+  /** Frozen: not drawn and not selectable (Step 22 makes freezing skip regeneration too). */
+  frozen: z.boolean(),
   locked: z.boolean(),
+  plot: z.boolean(),
 });
 
-export const DrawingSchema = z.strictObject({
+/** A linetype: dash pattern in drawing units (positive dash, negative gap, 0 dot); empty = solid. */
+export const LinetypeSchema = z.strictObject({
+  name: z.string().min(1),
+  description: z.string(),
+  pattern: z.array(NumSchema),
+});
+
+/** Drawing-scope system variables (ADR 0017): they travel with the file and undo with it. */
+export const VarValueSchema = z.union([NumSchema, z.string()]);
+
+/** The file form: entities as a plain `id → entity` record. */
+export const DrawingJsonSchema = z.strictObject({
   id: z.string().min(1),
   units: z.enum(["mm", "cm", "m", "in"]),
-  schemaVersion: z.number().int().positive(),
+  schemaVersion: z.literal(2),
   entities: z.record(z.string(), EntitySchema),
   layers: z.record(z.string(), LayerSchema),
   layerOrder: z.array(z.string()),
+  /** Keyed by upper-case name; "Continuous" is always there. */
+  linetypes: z.record(z.string(), LinetypeSchema),
+  vars: z.record(z.string(), VarValueSchema),
 });
 
 export type Line = z.infer<typeof LineSchema>;
 export type Circle = z.infer<typeof CircleSchema>;
+export type Arc = z.infer<typeof ArcSchema>;
+export type Ellipse = z.infer<typeof EllipseSchema>;
 export type Polyline = z.infer<typeof PolylineSchema>;
 export type Entity = z.infer<typeof EntitySchema>;
 export type Layer = z.infer<typeof LayerSchema>;
-export type Drawing = z.infer<typeof DrawingSchema>;
+export type Linetype = z.infer<typeof LinetypeSchema>;
+export type DrawingJson = z.infer<typeof DrawingJsonSchema>;
 export type EntityType = Entity["type"];
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const DEFAULT_LAYER_ID = "layer-0";

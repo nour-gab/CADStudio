@@ -6,4 +6,5 @@ export * from "./offset";
 export * from "./primitive";
 export * from "./segment";
 export * from "./tolerance";
+export * from "./transform";
 export * from "./vec2";

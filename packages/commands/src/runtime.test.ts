@@ -18,7 +18,7 @@ const setup = (selection: () => readonly string[] = () => []) => {
   const type = (...inputs: string[]) => {
     for (const i of inputs) rt.submit(i);
   };
-  const ents = () => Object.values(engine.doc.entities);
+  const ents = () => engine.doc.entities.values();
   return { engine, vars, rt, type, ents, sink };
 };
 
@@ -169,17 +169,17 @@ describe("the command line", () => {
     expect(rt.prompt).toBe("Select objects: ");
     rt.select([id]);
     type("0,0", "5,5");
-    expect(engine.doc.entities[id]).toMatchObject({ a: [5, 5], b: [15, 5] });
+    expect(engine.doc.entities.get(id)).toMatchObject({ a: [5, 5], b: [15, 5] });
     selected = [id];
     type("MOVE", "1,1", "");
-    expect(engine.doc.entities[id]).toMatchObject({ a: [6, 6] });
+    expect(engine.doc.entities.get(id)).toMatchObject({ a: [6, 6] });
     type("MOVE");
     expect(rt.prompt).toBe("Specify base point or [Displacement] <Displacement>: ");
     type("", "-6,-6"); // Enter = Displacement: the point typed is the offset
-    expect(engine.doc.entities[id]).toMatchObject({ a: [0, 0] });
+    expect(engine.doc.entities.get(id)).toMatchObject({ a: [0, 0] });
     type("M", "D", "");
     expect(rt.running).toBe(false); // Enter at the displacement: no move
-    expect(engine.doc.entities[id]).toMatchObject({ a: [0, 0] });
+    expect(engine.doc.entities.get(id)).toMatchObject({ a: [0, 0] });
   });
 
   it("objects picked at one Select objects: are not carried into the next one", () => {
@@ -319,9 +319,10 @@ describe("spike: the hardest P0 prompt flow fits the runtime", () => {
           continue;
         }
         if (a.kind !== "point") continue;
-        const hit = Object.values(ctx.doc().entities).find(
-          (e) => e.type === "line" && Math.abs(e.a[1] - a.p[1]) < 1e-9,
-        );
+        const hit = ctx
+          .doc()
+          .entities.values()
+          .find((e) => e.type === "line" && Math.abs(e.a[1] - a.p[1]) < 1e-9);
         if (hit && (yield* commit(deleteEntities({ ids: [hit.id] })))) done.push(hit.id);
       }
     },
@@ -341,7 +342,7 @@ describe("spike: the hardest P0 prompt flow fits the runtime", () => {
       createRegistry([TRIMLIKE]),
     );
     runScript(rt, "TRIMLIKE 5,0 5,1 U 5,2  ");
-    expect(Object.values(engine.doc.entities).map((e) => (e as Line).a[1])).toEqual([1]);
+    expect(engine.doc.entities.values().map((e) => (e as Line).a[1])).toEqual([1]);
     expect(rt.running).toBe(false);
   });
 });
@@ -352,5 +353,29 @@ describe("autocomplete", () => {
     expect(completions(defaultCommands, "pl")).toEqual(["PLINE"]); // PL and POLYLINE both lead here
     expect(completions(defaultCommands, "'set")).toEqual(["SETVAR"]);
     expect(completions(defaultCommands, " ")).toEqual([]);
+  });
+});
+
+describe("drawing-scope variables live in the drawing (Step 19)", () => {
+  it("setting one commits var.set: it is in doc.vars, logged, and U takes it back", () => {
+    const { engine, vars, type, sink } = setup();
+    let told = 0;
+    vars.subscribe(() => told++);
+    type("GRIDMODE", "0");
+    expect(engine.doc.vars.GRIDMODE).toBe(0);
+    expect(vars.num("GRIDMODE")).toBe(0);
+    expect(sink.records.at(-1)?.ops[0]?.op).toEqual({ t: "var.set", name: "GRIDMODE", value: 0 });
+    type("U");
+    expect(engine.doc.vars.GRIDMODE).toBeUndefined();
+    expect(vars.num("GRIDMODE")).toBe(1); // back to the default
+    expect(told).toBe(2); // the set and the undo both told the status bar
+  });
+
+  it("user-scope variables never touch the drawing; setting the same value commits nothing", () => {
+    const { engine, vars, sink } = setup();
+    vars.set("PICKBOX", 4);
+    vars.set("SNAPMODE", 1); // already 1
+    expect(engine.doc.vars).toEqual({});
+    expect(sink.records).toHaveLength(0);
   });
 });

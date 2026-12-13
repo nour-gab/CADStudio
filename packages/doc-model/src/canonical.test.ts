@@ -7,8 +7,14 @@ import {
   metaHash,
   updateEntitySum,
 } from "./canonical";
-import { createDrawing } from "./drawing";
+import { createDrawing, type Drawing } from "./drawing";
 import { DEFAULT_LAYER_ID, type Entity } from "./schema";
+import { EntityStore } from "./store";
+
+const withEntities = (...es: Entity[]): Drawing => ({
+  ...createDrawing("d"),
+  entities: EntityStore.from(es),
+});
 
 const line = (id: string, x: number): Entity => ({
   id,
@@ -32,20 +38,14 @@ describe("canonicalJson", () => {
 
 describe("hashDrawing", () => {
   it("is the same for equal drawings, whatever order entities were inserted in", () => {
-    const a = createDrawing("d");
-    a.entities.x = line("x", 0);
-    a.entities.y = line("y", 5);
-    const b = createDrawing("d");
-    b.entities.y = line("y", 5);
-    b.entities.x = line("x", 0);
+    const a = withEntities(line("x", 0), line("y", 5));
+    const b = withEntities(line("y", 5), line("x", 0));
     expect(hashDrawing(a)).toBe(hashDrawing(b));
   });
 
   it("changes when anything changes", () => {
-    const a = createDrawing("d");
-    a.entities.x = line("x", 0);
-    const b = createDrawing("d");
-    b.entities.x = line("x", 0.000001);
+    const a = withEntities(line("x", 0));
+    const b = withEntities(line("x", 0.000001));
     expect(hashDrawing(a)).not.toBe(hashDrawing(b));
   });
 
@@ -56,12 +56,11 @@ describe("hashDrawing", () => {
 
 describe("incremental hashing", () => {
   it("updating the running sum after an edit gives the same hash as hashing from scratch", () => {
-    const before = createDrawing("d");
-    before.entities.x = line("x", 0);
-    before.entities.y = line("y", 5);
-    const after = createDrawing("d");
-    after.entities.x = line("x", 9); // edited
-    after.entities.z = line("z", 2); // created; y deleted
+    const before = withEntities(line("x", 0), line("y", 5));
+    const after = withEntities(
+      line("x", 9), // edited
+      line("z", 2), // created, y deleted
+    );
     const sum = updateEntitySum(entitySum(before.entities), before, after, ["x", "y", "z"]);
     expect(combineHash(metaHash(after), sum)).toBe(hashDrawing(after));
   });

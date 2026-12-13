@@ -225,7 +225,7 @@ describe("renderSvg: properties", () => {
           if (s.k === "camera") camera = s.camera;
           if (s.k === "grid") gridSize = s.size;
           if (s.k === "select") {
-            const ids = Object.keys(engine.doc.entities);
+            const ids = [...engine.doc.entities.ids()];
             selection = ids.length ? [ids[s.n % ids.length] as string] : [];
           }
           const scene = builder.build({ ...input(camera, selection), gridSize });

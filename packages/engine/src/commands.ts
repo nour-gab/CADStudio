@@ -1,12 +1,24 @@
 import {
+  aci,
   DEFAULT_LAYER_ID,
   type Drawing,
   type Entity,
   type EntityRegistry,
+  LayerColorSchema,
   NumSchema,
+  newLayer,
+  rgbFromHex,
+  VarValueSchema,
   Vec2Schema,
 } from "@cadweb/doc-model";
-import { anchoredTranslation, distance, mirror, rotate, type Vec2 } from "@cadweb/geometry";
+import {
+  distance,
+  reflection,
+  rotation,
+  type Transform,
+  translation,
+  type Vec2,
+} from "@cadweb/geometry";
 import { invalidFromIssues, type Op, OpError } from "@cadweb/ops";
 import { z } from "zod";
 import type { IdGenerator } from "./ports";
@@ -66,7 +78,7 @@ const differentPoints = (args: { a: Vec2; b: Vec2 }) =>
   args.a[0] !== args.b[0] || args.a[1] !== args.b[1];
 
 const requireEntity = (doc: Drawing, entityId: string): Entity => {
-  const e = doc.entities[entityId];
+  const e = doc.entities.get(entityId);
   if (!e) throw new OpError("NOT_FOUND", `entity ${entityId}`, { entityId });
   return e;
 };
@@ -161,17 +173,17 @@ export const createRectangle = defineCommand({
   },
 });
 
-// ---------- transform (rigid motions) ----------
+// ---------- transform ----------
 const transform = (
   doc: Drawing,
   registry: EntityRegistry,
   entityIds: readonly string[],
-  f: (p: Vec2) => Vec2,
+  t: Transform,
 ): Op[] =>
   entityIds.map((entityId) => ({
     t: "entity.patch" as const,
     id: entityId,
-    set: registry.mapPoints(requireEntity(doc, entityId), f) as Record<string, unknown>,
+    set: registry.transform(requireEntity(doc, entityId), t) as Record<string, unknown>,
   }));
 
 // Move and copy take the base point and its destination, not a vector (ADR 0012): `from` lands
@@ -187,7 +199,7 @@ export const moveEntities = defineCommand({
   summary: "Move entities so that the base point from lands exactly on to.",
   args: z.strictObject({ ids, ...fromTo }),
   build: (args, doc, { registry }) =>
-    transform(doc, registry, args.ids, anchoredTranslation(args.from, args.to)),
+    transform(doc, registry, args.ids, translation(args.from, args.to)),
 });
 
 export const rotateEntities = defineCommand({
@@ -195,7 +207,7 @@ export const rotateEntities = defineCommand({
   summary: "Rotate entities by angle (radians, counter-clockwise) around the point about.",
   args: z.strictObject({ ids, angle: finite, about: Vec2Schema }),
   build: (args, doc, { registry }) =>
-    transform(doc, registry, args.ids, (p) => rotate(p, args.angle, args.about)),
+    transform(doc, registry, args.ids, rotation(args.angle, args.about)),
 });
 
 export const mirrorEntities = defineCommand({
@@ -208,7 +220,7 @@ export const mirrorEntities = defineCommand({
       path: ["lineB"],
     }),
   build: (args, doc, { registry }) =>
-    transform(doc, registry, args.ids, (p) => mirror(p, args.lineA, args.lineB)),
+    transform(doc, registry, args.ids, reflection(args.lineA, args.lineB)),
 });
 
 // ---------- copy / delete ----------
@@ -218,10 +230,10 @@ export const copyEntities = defineCommand({
     "Copy entities so that the copy's base point from lands exactly on to. The originals stay.",
   args: z.strictObject({ ids, ...fromTo }),
   build: (args, doc, { registry, ids }) => {
-    const f = anchoredTranslation(args.from, args.to);
+    const t = translation(args.from, args.to);
     return args.ids.map((entityId) => {
       const source = requireEntity(doc, entityId);
-      const moved = registry.mapPoints(source, f);
+      const moved = registry.transform(source, t);
       return {
         t: "entity.create" as const,
         entity: { ...source, ...moved, id: ids.next() } as Entity,
@@ -242,18 +254,31 @@ export const deleteEntities = defineCommand({
 });
 
 // ---------- layers ----------
-const color = z.string().min(1).describe("colour, e.g. #ff0000");
+// A colour as users type it: an ACI number (1 red ... 7 white/black ... 255) or a true colour.
+// The parsed form is also accepted, so a logged command parses back (invariant 6).
+const color = z
+  .union([
+    z.number().int().min(1).max(255),
+    z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    LayerColorSchema,
+  ])
+  .describe("ACI colour number 1-255 (7 = white/black), or a true colour #rrggbb")
+  .transform((c) =>
+    typeof c === "number" ? aci(c) : typeof c === "string" ? (rgbFromHex(c) ?? aci(7)) : c,
+  );
 
 export const createLayer = defineCommand({
   name: "layer.create",
   summary: "Create a layer. Names are unique, ignoring case.",
   args: z.strictObject({
     name: z.string().min(1),
-    color: color.default("#ffffff"),
+    color: color.prefault(7),
     visible: z.boolean().default(true),
     locked: z.boolean().default(false),
   }),
-  build: (args, _doc, { ids }) => [{ t: "layer.create", layer: { id: ids.next(), ...args } }],
+  build: (args, _doc, { ids }) => [
+    { t: "layer.create", layer: newLayer(ids.next(), args.name, args) },
+  ],
 });
 
 export const updateLayer = defineCommand({
@@ -291,6 +316,15 @@ export const assignLayer = defineCommand({
     }),
 });
 
+// ---------- drawing variables ----------
+export const setVar = defineCommand({
+  name: "var.set",
+  summary:
+    "Set a drawing-scope system variable (it is saved with the drawing and undoes with it). Validation by the variable's type happens in Vars.",
+  args: z.strictObject({ name: id, value: VarValueSchema }),
+  build: (args) => [{ t: "var.set", name: args.name.toUpperCase(), value: args.value }],
+});
+
 // ---------- the list ----------
 const factories = [
   createLine,
@@ -306,6 +340,7 @@ const factories = [
   updateLayer,
   deleteLayer,
   assignLayer,
+  setVar,
 ] as const;
 
 /** Every built-in command. The M2 command registry builds on this list. */

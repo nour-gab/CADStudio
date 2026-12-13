@@ -44,7 +44,7 @@ export class SpatialIndex {
   rebuild(doc: Drawing): void {
     this.#tree.clear();
     this.#items.clear();
-    const items = Object.values(doc.entities).map((e) => this.#item(e));
+    const items = doc.entities.values().map((e) => this.#item(e));
     for (const item of items) this.#items.set(item.id, item);
     this.#tree.load(items);
   }
@@ -68,7 +68,7 @@ export class SpatialIndex {
         this.#tree.remove(old);
         this.#items.delete(id);
       }
-      const entity = doc.entities[id];
+      const entity = doc.entities.get(id);
       if (entity) {
         const item = this.#item(entity);
         this.#tree.insert(item);
@@ -107,7 +107,7 @@ export class SpatialIndex {
   pick(doc: Drawing, p: Vec2, tol: number): string | null {
     let best: { id: string; d: number } | null = null;
     for (const id of this.hitAll(doc, p, tol)) {
-      const d = this.#registry.distance(doc.entities[id] as Entity, p);
+      const d = this.#registry.distance(doc.entities.get(id) as Entity, p);
       if (!best || d <= best.d) best = { id, d }; // `<=`: later in draw order wins ties
     }
     return best?.id ?? null;
@@ -133,7 +133,7 @@ export class SpatialIndex {
   #candidates(doc: Drawing, box: BBox): Entity[] {
     const out: Entity[] = [];
     for (const id of this.search(box)) {
-      const e = doc.entities[id];
+      const e = doc.entities.get(id);
       const layer = e && doc.layers[e.layerId];
       if (e && layer?.visible && !layer.locked) out.push(e);
     }
