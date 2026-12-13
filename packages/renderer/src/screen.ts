@@ -1,4 +1,11 @@
-import { type BBox, clipSegmentToBox, type Primitive, type Vec2 } from "@cadweb/geometry";
+import {
+  type BBox,
+  clipSegmentToBox,
+  length,
+  type Primitive,
+  pointAt,
+  type Vec2,
+} from "@cadweb/geometry";
 import { type Camera, worldToScreen } from "@cadweb/view";
 
 /**
@@ -103,6 +110,24 @@ const visibleArc = (c: Vec2, r: number, box: BBox): Vec2[] => {
   return pts;
 };
 
+/** Neighbouring world points that are the same joint (exactly, or within rounding of a bulge arc). */
+const sameJoint = (p: Vec2 | null, q: Vec2): boolean =>
+  p !== null &&
+  ((p[0] === q[0] && p[1] === q[1]) ||
+    Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) <=
+      1e-12 * Math.max(1, Math.abs(q[0]), Math.abs(q[1])));
+
+/**
+ * Chords for an arc or elliptical arc whose sagitta stays under ARC_TOLERANCE_PX (as visibleArc).
+ * shortcut: at most 4096 chords, and the whole arc is tessellated, not only its visible part;
+ * a huge zoomed-in arc gets coarse. Clip to the screen first when Step 29's renderer needs it.
+ */
+const arcChords = (camera: Camera, p: Extract<Primitive, { kind: "arc" | "ellipse" }>): number => {
+  const r = (p.kind === "arc" ? p.r : length(p.major)) * camera.zoom;
+  const step = 4 * Math.asin(Math.min(1, Math.sqrt(ARC_TOLERANCE_PX / (2 * Math.max(r, 1e-9)))));
+  return Math.min(4096, Math.max(1, Math.ceil(Math.abs(p.sweep) / step)));
+};
+
 /**
  * An entity's primitives (world units) as shapes in screen pixels, clipped to `box`. Primitives that
  * follow each other end to start (a polyline's segments) become one path; a closed outline that is
@@ -121,7 +146,7 @@ export const toScreen = (
       case "segment": {
         // Neighbouring segments share their joint: map it once, so the run joins with ===.
         const a =
-          prevWorldEnd && prevScreenEnd && prevWorldEnd[0] === p.a[0] && prevWorldEnd[1] === p.a[1]
+          prevScreenEnd && sameJoint(prevWorldEnd, p.a)
             ? prevScreenEnd
             : worldToScreen(camera, p.a);
         const b = worldToScreen(camera, p.b);
@@ -149,6 +174,24 @@ export const toScreen = (
           for (let i = 1; i < arc.length; i++) runs.add(arc[i - 1] as Vec2, arc[i] as Vec2, box);
           runs.break();
         }
+        break;
+      }
+      case "arc":
+      case "ellipse": {
+        // a bulge polyline's arcs and segments stay one path: joints are shared screen points
+        const n = arcChords(camera, p);
+        const start = pointAt(p, 0);
+        let prev: Vec2 =
+          prevScreenEnd && sameJoint(prevWorldEnd, start)
+            ? prevScreenEnd
+            : worldToScreen(camera, start);
+        for (let i = 1; i <= n; i++) {
+          const next = worldToScreen(camera, pointAt(p, i / n));
+          runs.add(prev, next, box);
+          prev = next;
+        }
+        prevWorldEnd = pointAt(p, 1);
+        prevScreenEnd = prev;
         break;
       }
     }

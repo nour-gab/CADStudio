@@ -2,6 +2,7 @@ import {
   type BBox,
   bboxContainsPoint,
   distancePointToSegment,
+  fromBulge,
   type Primitive,
   type Vec2,
 } from "@cadweb/geometry";
@@ -125,6 +126,42 @@ const arbCamera: fc.Arbitrary<Camera> = fc.record({
   zoom: fc.double({ min: 1e-3, max: 1e4, noNaN: true }),
   width: fc.integer({ min: 50, max: 2000 }),
   height: fc.integer({ min: 50, max: 2000 }),
+});
+
+describe("toScreen: arcs and ellipses (Step 18)", () => {
+  it("a bulge polyline (segment, arc, segment) is one path, every point within the arc tolerance", () => {
+    const arc = fromBulge([10, 0], [10, 10], 1); // a half circle bulging right, radius 5
+    const shapes = toScreen(cam, [seg([0, 0], [10, 0]), arc, seg([10, 10], [0, 10])]);
+    expect(shapes).toHaveLength(1);
+    const c = worldToScreen(cam, [10, 5]);
+    const pts = paths(shapes)[0]?.pts ?? [];
+    const onArc = pts.filter((p) => p[0] > c[0] + 1e-9);
+    expect(onArc.length).toBeGreaterThan(5);
+    for (const p of onArc)
+      expect(Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - 10)).toBeLessThan(1e-9);
+    // chord midpoints stray at most the tolerance
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1] as Vec2, pts[i] as Vec2];
+      if (a[0] <= c[0] || b[0] <= c[0]) continue;
+      const m: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      expect(10 - Math.hypot(m[0] - c[0], m[1] - c[1])).toBeLessThanOrEqual(
+        ARC_TOLERANCE_PX + 1e-9,
+      );
+    }
+  });
+
+  it("an ellipse draws as a closed path through its vertices", () => {
+    const e: Primitive = {
+      kind: "ellipse",
+      c: [0, 0],
+      major: [20, 0],
+      ratio: 0.5,
+      start: 0,
+      sweep: 2 * Math.PI,
+    };
+    const [shape] = toScreen({ ...createCamera(200, 100), zoom: 1 }, [e]);
+    expect(shape?.kind === "path" && shape.closed).toBe(true);
+  });
 });
 
 describe("toScreen: properties", () => {

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test": "vitest run --passWithNoTests",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "fuzz": "FUZZ_RUNS=${FUZZ_RUNS:-100000} vitest run --testTimeout=0 src/kernel.test.ts"
   }
 }

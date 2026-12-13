@@ -89,10 +89,62 @@ Intersection of two primitives ≤ 2 µs (segment/arc), ≤ 50 µs (spline pairs
 
 ## Exit criteria
 
-- [ ] Every pair intersects correctly against the sampler on 100k random pairs.
-- [ ] Offset and fillet solvers pass their named-case suite.
-- [ ] ADR 0004 updated; arcs and ellipses clip in `screen.ts`.
+- [x] Every pair intersects correctly against the sampler on 100k random pairs.
+- [x] Offset and fillet solvers pass their named-case suite.
+- [x] ADR 0004 updated; arcs and ellipses clip in `screen.ts` (tessellated, then clipped).
 
+
+## How this step was built in the repo
+
+```mermaid
+flowchart TB
+  subgraph geometry["packages/geometry/src"]
+    TOLF["tolerance.ts<br/>TOL, orient2d"]
+    CURVE["curve.ts<br/>per-kind functions"]
+    INT["intersect.ts<br/>Hit: cross · touch · overlap"]
+    OFF["offset.ts"]
+    FIL["fillet.ts"]
+    PRIM["primitive.ts<br/>union + Part 1 wrappers"]
+  end
+  PRIM --> CURVE --> INT --> OFF --> FIL
+  TOLF --> CURVE
+  INT -->|intersectPrimitives| SNAP["editor snaps (unchanged)"]
+  CURVE -->|pointAt| SCREEN["renderer screen.ts<br/>arcs, ellipses tessellated"]
+```
+
+**What changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| splines (de Boor, fit points, subdivision) | not built | P2; the numeric intersection is generic over `pointAt`/`tangentAt`, so a spline kind plugs in when `SPLINE` is scheduled (Step 25) |
+| 15 pair functions | 4 exact carriers (line/line, line/round, round/round, line/ellipse) + 1 numeric routine | a circle and an arc share a carrier (filter by angle); a line against an ellipse is a line against the unit circle after a linear map, exact and 1.2 µs instead of 160 µs |
+| `split`, `paramOf`, `length` per kind | as planned, plus `withStart`/`withEnd` (trim or extend one end), `sideOf`, `fromBulge`/`bulgeOf` | what OFFSET joins, FILLET and EXTEND need |
+| one `Tolerance` object | `TOL` (relative: param, tangent, parallel, point) | the Part 1 constants stay as its values, so no behaviour changed |
+| exact predicates | `orient2d`: Shewchuk's floating-point filter, exact BigInt fallback | ~20 lines instead of adaptive expansions; the fallback is rare |
+| offset with self-intersection cleanup | neighbour joins (extend to meet, else a bridge), pieces eaten by a concave corner dropped | full loop removal is a `shortcut:` until OFFSET's parity sessions need it (Step 26) |
+| ellipse offset | chord chain (256 per turn) | the true offset is not an ellipse; the reference makes a spline (`shortcut:`) |
+| `screen.ts` clips arcs and ellipses | tessellated in screen pixels to `ARC_TOLERANCE_PX`, at most 4096 chords; bulge joints shared so a polyline stays one path | the visible-part trick for huge arcs is a `shortcut:` for Step 29 |
+
+The Part 1 functions (`segmentCircleIntersections`, `circleCircleIntersections`, `intersectPrimitives`, `distanceToPrimitive`) are one-line wrappers over the new kernel, so their old tests now test it.
+
+**Measurements** (Node, this machine): segment/segment 0.14 µs, segment/arc 0.28 µs, arc/circle 0.28 µs, ellipse/segment 1.2 µs, ellipse/circle 48 µs, ellipse/ellipse 47 µs (budget 2 µs analytic, 50 µs numeric). `offsetChain` of a 1,000-piece bulge polyline: 1.4 ms (budget 5 ms). Long fuzz, 100k random pairs of every kind: green in 2.5 min (`pnpm --filter @cadweb/geometry fuzz`).
+
+**Tests:** differential (hits lie on both curves; every clear crossing of 200-chord samples is a hit), symmetry, translation and scale invariance 1e-6 to 1e6, `pointAt(paramOf)`, split keeps length and ends, bbox holds the curve, offset d then −d and on the asked side, bulge round trip, the named tough cases (tangent circles inside and out at three scales, collinear and same-circle overlaps through angle 0, near-parallel 1e-12 rad, a 50 m wall in mm, extension, ellipse vertices and tangency), `orient2d` on cases plain floating point gets wrong, offset joins (L both sides, closed square, eaten piece, bulge chain), fillet (right angle, crossing lines by picks, radius too large, parallel half circle, r = 0, line and circle) and chamfer.
+
+| Sabotage | Caught by |
+|---|---|
+| tangent circles reported as two hits | tangent-circles case |
+| overlap kind lost (same-circle arcs) | same-circle overlap case |
+| offset side flipped for clockwise arcs | offset property, after adding the side check (it passed before: "d away" and "there and back" both still hold) |
+| absolute epsilon instead of relative | on-both-curves and scale-invariance properties |
+
+**API notes for later steps**
+
+- Parameters: t in [0, 1] for every kind; `intersect(a, b, {extendA, extendB})` returns `Hit[]` ordered along a; overlaps are ranges (`ta`, `tb`) and must not cut in TRIM.
+- EXTEND: intersect the object with `extendA: true` and keep hits with t > 1 (or < 0 at the start); `withEnd`/`withStart` move an end onto a point of the carrier.
+- OFFSET: `offset(p, d)` for one object (empty when it collapses: "Cannot offset that object" in the reference), `offsetChain(pieces, d, closed)` for polylines; d > 0 is left of the direction of travel, so the command picks the sign from `sideOf(p, pickedPoint)`.
+- FILLET / CHAMFER: `filletSolve(a, b, r, pickA, pickB)` and `chamferSolve(...)` return the cut parameters and the new arc or line, or a reason matching the reference's message.
+- Bulge polylines (Step 19): `fromBulge(a, b, bulge)` per vertex gives segments and arcs; `bulgeOf(arc)` back.
 
 ## When the step is built
 

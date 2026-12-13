@@ -1,12 +1,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { distanceToPrimitive } from "./curve";
 import {
   circleCircleIntersections,
-  distanceToPrimitive,
   intersectPrimitives,
-  type Primitive,
   segmentCircleIntersections,
-} from "./primitive";
+} from "./intersect";
+import type { Primitive } from "./primitive";
 import { distance, nearlyEqual, type Vec2 } from "./vec2";
 
 const close = (a: Vec2, b: Vec2) => nearlyEqual(a, b, 1e-9);
@@ -58,7 +58,9 @@ const arbPrim: fc.Arbitrary<Primitive> = fc.oneof(
 const scaled = (q: Primitive, s: number): Primitive =>
   q.kind === "segment"
     ? { kind: "segment", a: [q.a[0] * s, q.a[1] * s], b: [q.b[0] * s, q.b[1] * s] }
-    : { kind: "circle", c: [q.c[0] * s, q.c[1] * s], r: q.r * s };
+    : q.kind === "circle"
+      ? { kind: "circle", c: [q.c[0] * s, q.c[1] * s], r: q.r * s }
+      : q;
 
 describe("intersectPrimitives: properties", () => {
   it("every intersection lies on both primitives, at any scale", () => {
