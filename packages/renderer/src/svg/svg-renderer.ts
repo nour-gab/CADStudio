@@ -83,6 +83,7 @@ export const entitiesSvg = (
       shapeSvg(
         pathData(toScreen(camera, e.primitives, box)),
         e.selected ? palette.selected : e.color,
+        (e.dash ? ` stroke-dasharray="${e.dash}"` : "") + (e.faded ? ' stroke-opacity="0.5"' : ""),
       ),
     )
     .filter(Boolean)

@@ -4,6 +4,7 @@ import {
   type Entity,
   type EntityRegistry,
   isInk,
+  layerShown,
 } from "@cadweb/doc-model";
 import type { Editor, Preview, SnapKind, SnapResult, SpatialIndex } from "@cadweb/editor";
 import { bboxExpand, type Primitive, type Vec2 } from "@cadweb/geometry";
@@ -44,6 +45,16 @@ export const PALETTES = {
     grid: "#dce0e8", // crust
     gridMajor: "#bcc0cc", // surface1
   },
+  /** COLORTHEME 2: pure black and white, saturated accents (low vision, projectors). */
+  contrast: {
+    background: "#000000",
+    ink: "#ffffff",
+    selected: "#00ffff",
+    ghost: "#ffff00",
+    crossing: "#00ff00",
+    grid: "#262626",
+    gridMajor: "#4d4d4d",
+  },
 } as const satisfies Record<string, Palette>;
 
 /** The default palette (dark, like the reference's model space). */
@@ -57,6 +68,10 @@ export type SceneEntity = {
   /** Always `#rrggbb`, lower case: every adapter can parse it, and no user string reaches markup. */
   readonly color: string;
   readonly selected: boolean;
+  /** SVG dash array in screen pixels ("12 6"); "" is a solid line. */
+  readonly dash: string;
+  /** On a locked layer: drawn at half strength (the reference's LAYLOCKFADECTL 50). */
+  readonly faded: boolean;
   /**
    * What to draw, in world units: the registry's curve primitives (ADR 0004). Renderers draw
    * primitives and never look at `entity.type`, so a new entity kind needs no renderer change.
@@ -111,8 +126,26 @@ export const sceneInput = (editor: Editor, camera: Camera): SceneInput => ({
   camera,
   // GRIDMODE (F7) shows the grid; GRIDUNIT is its spacing. COLORTHEME 1 is the light theme.
   gridSize: editor.vars.num("GRIDMODE") === 1 ? editor.gridSize : 0,
-  palette: editor.vars.num("COLORTHEME") === 1 ? PALETTES.light : PALETTES.dark,
+  palette:
+    [PALETTES.dark, PALETTES.light, PALETTES.contrast][editor.vars.num("COLORTHEME")] ??
+    PALETTES.dark,
 });
+
+/**
+ * The dash array of an entity in screen pixels: its linetype (own, else its layer's) times
+ * LTSCALE times its own ltscale. Dots (0) draw as 1 px; a pattern denser than 2 px a repeat is
+ * drawn solid, as the reference does, so a zoomed-out hidden line doesn't turn to grey mush.
+ */
+export const dashArray = (doc: Drawing, e: Entity, px: number): string => {
+  const name = (e.linetype ?? doc.layers[e.layerId]?.linetype ?? "CONTINUOUS").toUpperCase();
+  const pattern = doc.linetypes[name]?.pattern;
+  if (!pattern?.length) return "";
+  const ltscale = typeof doc.vars.LTSCALE === "number" ? doc.vars.LTSCALE : 1;
+  const k = (ltscale * (e.ltscale ?? 1)) / px;
+  const dashes = pattern.map((v) => Math.max(Math.abs(v) * k, 1));
+  if (dashes.reduce((a, b) => a + b, 0) < 2 * dashes.length) return "";
+  return (dashes.length % 2 ? [...dashes, ...dashes] : dashes).map((d) => +d.toFixed(2)).join(" ");
+};
 
 /** Pad the culling window by a few pixels so entities touching the screen edge are never dropped. */
 export const CULL_MARGIN_PX = 4;
@@ -176,18 +209,27 @@ export class SceneBuilder {
     }
     const window = bboxExpand(visibleBounds(camera), CULL_MARGIN_PX * pixelSize(camera));
     const selected = new Set(selection);
+    const px = pixelSize(camera);
     const entities: SceneEntity[] = [];
     for (const id of index.search(window)) {
       const entity = doc.entities.get(id);
       const layer = entity && doc.layers[entity.layerId];
-      if (!entity || !layer?.visible) continue; // hidden layers are not drawn
+      if (!entity || !layer || !layerShown(doc, entity.layerId)) continue; // off or frozen
       // ByLayer is resolved HERE, at draw time, so a later layer colour change shows (Step 19).
       // ACI 7 (white/black) draws in the theme's ink.
       const c = entity.color ?? layer.color;
       const color = isInk(c) ? palette.ink : colorToHex(c);
       const isSelected = selected.has(id);
+      const dash = dashArray(doc, entity, px);
+      const faded = layer.locked;
       const old = this.#made.get(entity);
-      if (old && old.color === color && old.selected === isSelected) {
+      if (
+        old &&
+        old.color === color &&
+        old.selected === isSelected &&
+        old.dash === dash &&
+        old.faded === faded
+      ) {
         entities.push(old);
         continue;
       }
@@ -196,6 +238,8 @@ export class SceneBuilder {
         entity,
         color,
         selected: isSelected,
+        dash,
+        faded,
         primitives: old?.primitives ?? registry.primitives(entity),
       };
       this.#made.set(entity, se);

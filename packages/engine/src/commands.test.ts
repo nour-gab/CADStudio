@@ -1,3 +1,4 @@
+import { DEFAULT_LAYER_ID } from "@cadweb/doc-model";
 import { OpError } from "@cadweb/ops";
 import { describe, expect, it } from "vitest";
 import {
@@ -6,10 +7,14 @@ import {
   createLayer,
   createLine,
   deleteLayer,
+  loadLinetype,
   mirrorEntities,
   moveEntities,
   parseCommand,
+  setCurrentLayer,
   toolSchemas,
+  updateEntities,
+  updateLayer,
 } from "./commands";
 import { createTestEngine } from "./testkit";
 
@@ -49,8 +54,12 @@ describe("arguments are validated before anything runs", () => {
     expect(rec.args).toEqual({
       name: "walls",
       color: { kind: "aci", index: 7 },
+      linetype: "CONTINUOUS",
+      lineweight: -3,
       visible: true,
+      frozen: false,
       locked: false,
+      plot: true,
     });
   });
 });
@@ -100,5 +109,57 @@ describe("negative zero in arguments", () => {
   it("is normalised, so logged args equal their JSON form (found by INVARIANT 6)", () => {
     const cmd = parseCommand("rotate", { ids: ["a"], angle: -0, about: [-0, 0] });
     expect(JSON.parse(JSON.stringify(cmd.args))).toEqual(cmd.args);
+  });
+});
+
+describe("Step 22: layers v2, current layer, entity.update", () => {
+  const setup = () => {
+    const engine = createTestEngine();
+    engine.execute(createLayer({ name: "Walls", color: 1 }));
+    const walls = Object.values(engine.doc.layers).find((l) => l.name === "Walls")?.id as string;
+    return { engine, walls };
+  };
+  it("new entities go on CLAYER; renaming the current layer keeps it current", () => {
+    const { engine, walls } = setup();
+    engine.execute(setCurrentLayer({ id: walls }));
+    engine.execute(createLine({ a: [0, 0], b: [1, 0] }));
+    expect(engine.doc.entities.values()[0]?.layerId).toBe(walls);
+    engine.execute(updateLayer({ id: walls, set: { name: "Murs" } }));
+    expect(engine.doc.vars.CLAYER).toBe("Murs");
+    engine.undo();
+    expect(engine.doc.vars.CLAYER).toBe("Walls");
+  });
+  it("refuses: freezing or deleting the current layer, making a frozen layer current", () => {
+    const { engine, walls } = setup();
+    engine.execute(setCurrentLayer({ id: walls }));
+    expect(() => engine.execute(updateLayer({ id: walls, set: { frozen: true } }))).toThrow(
+      /current layer/,
+    );
+    expect(() => engine.execute(deleteLayer({ id: walls }))).toThrow(/current layer/);
+    engine.execute(setCurrentLayer({ id: DEFAULT_LAYER_ID }));
+    engine.execute(updateLayer({ id: walls, set: { frozen: true } }));
+    expect(() => engine.execute(setCurrentLayer({ id: walls }))).toThrow(/frozen/);
+  });
+  it("entity.update sets general properties; null goes back to ByLayer", () => {
+    const { engine, walls } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [1, 0], layerId: walls }));
+    const id = engine.doc.entities.ids()[0] as string;
+    engine.execute(
+      updateEntities({
+        changes: [{ id, set: { color: { kind: "aci", index: 3 }, lineweight: 50 } }],
+      }),
+    );
+    expect(engine.doc.entities.get(id)).toMatchObject({
+      color: { kind: "aci", index: 3 },
+      lineweight: 50,
+    });
+    engine.execute(updateEntities({ changes: [{ id, set: { color: null } }] }));
+    expect(engine.doc.entities.get(id)).not.toHaveProperty("color");
+  });
+  it("linetype.load takes the bundled pattern by name, refuses unknown names", () => {
+    const engine = createTestEngine();
+    engine.execute(loadLinetype({ name: "hidden" }));
+    expect(engine.doc.linetypes.HIDDEN?.pattern).toEqual([6, -3]);
+    expect(() => engine.execute(loadLinetype({ name: "WIGGLY" }))).toThrow(/cadweb.lin/);
   });
 });

@@ -1,0 +1,36 @@
+Command: -LAYER
+Current layer:  "0"
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: M
+Enter name for new layer (becomes the current layer) <0>: A-WALL
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: C
+Enter color name or number (1-255) or #rrggbb: 1
+Enter name list of layer(s) for color 1 (red) <A-WALL>:
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: LW
+Enter lineweight (0.0mm-2.11mm): 0.5
+Enter name list of layers(s) for lineweight 0.50mm <A-WALL>:
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: N
+Enter name list for new layer(s): A-DOOR,A-GLAZ
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: F
+Enter name list of layer(s) to freeze <A-WALL>: A-GLAZ
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: R
+Enter old layer name: A-DOOR
+Enter new layer name: A-DOORS
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: ?
+Enter layer name(s) to list <*>:
+Layer name           State                   Color        Linetype     Lineweight
+"0"                  On  Thawed Unlocked     7 (white)    Continuous   Default
+"A-WALL"             On  Thawed Unlocked     1 (red)      Continuous   0.50mm
+"A-DOORS"            On  Thawed Unlocked     7 (white)    Continuous   Default
+"A-GLAZ"             On  Frozen Unlocked     7 (white)    Continuous   Default
+Current layer:  "A-WALL"
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]:
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 100,0
+Specify next point or [Undo]:
+Command: -LAYER
+Current layer:  "A-WALL"
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: F
+Enter name list of layer(s) to freeze <A-WALL>: A-WALL
+Cannot freeze layer "A-WALL".  It is the CURRENT layer.
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]:

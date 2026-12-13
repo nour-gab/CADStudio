@@ -15,6 +15,16 @@ import type { Entity, EntityType } from "./schema";
 export type SnapPointKind = "endpoint" | "midpoint" | "center" | "quadrant";
 export type SnapPoint = { readonly point: Vec2; readonly kind: SnapPointKind };
 
+/** One geometry field of an entity (Properties palette, the agent's inspect observation). */
+export type PropertyField = {
+  readonly key: string;
+  readonly label: string;
+  readonly kind: "coord" | "length" | "angle" | "area" | "number" | "count" | "bool";
+  readonly value: number | boolean;
+  /** Derived (length, area): shown, not edited. */
+  readonly readonly?: true;
+};
+
 /**
  * Everything the rest of the system needs to know about ONE entity type.
  * Tools, the renderer, snapping and exporters ask the registry; they never `switch (entity.type)`.
@@ -41,6 +51,10 @@ export interface EntityKind<T extends Entity = Entity> {
    * trim/extend/fillet, work on these, so a new entity type only has to describe its primitives.
    */
   primitives(e: T): Primitive[];
+  /** Geometry fields, in palette order (Step 22). */
+  properties(e: T): PropertyField[];
+  /** The patch that sets one editable field to `value`; null if the key or value is not allowed. */
+  setProperty(e: T, key: string, value: number | boolean): Partial<T> | null;
   /**
    * Optional fast paths for entities with many vertices (an imported 100k-vertex contour): the same
    * answer as filtering snapPoints / primitives to those within `r` of `p`, in the same order, but
@@ -60,6 +74,8 @@ export interface EntityRegistry {
   transform(e: Entity, t: Transform): Partial<Entity>;
   snapPoints(e: Entity): SnapPoint[];
   primitives(e: Entity): Primitive[];
+  properties(e: Entity): PropertyField[];
+  setProperty(e: Entity, key: string, value: number | boolean): Partial<Entity> | null;
   /** snapPoints within `r` of `p`, in snapPoints order. */
   snapPointsNear(e: Entity, p: Vec2, r: number): SnapPoint[];
   /** primitives within `r` of `p`, in primitives order. */
@@ -108,6 +124,8 @@ export const createRegistry = (kinds: readonly AnyKind[]): EntityRegistry => {
     transform: (e, t) => get(e.type).transform(e, t),
     snapPoints: (e) => get(e.type).snapPoints(e),
     primitives: (e) => get(e.type).primitives(e),
+    properties: (e) => get(e.type).properties(e),
+    setProperty: (e, key, value) => get(e.type).setProperty(e, key, value),
     snapPointsNear: (e, p, r) => {
       const k = get(e.type);
       return k.snapPointsNear

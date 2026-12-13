@@ -356,7 +356,8 @@ describe("spike: the hardest P0 prompt flow fits the runtime", () => {
 
 describe("autocomplete", () => {
   it("by prefix of a name or alias, commands before system variables, each once", () => {
-    expect(completions(defaultCommands, "c")).toEqual(["CIRCLE", "COLORTHEME", "CIRCLERAD"]);
+    expect(completions(defaultCommands, "ci")).toEqual(["CIRCLE", "CIRCLERAD"]);
+    expect(completions(defaultCommands, "co")).toEqual(["COLORTHEME"]);
     expect(completions(defaultCommands, "pl")).toEqual(["PLINE"]); // PL and POLYLINE both lead here
     expect(completions(defaultCommands, "'set")).toEqual(["SETVAR"]);
     expect(completions(defaultCommands, " ")).toEqual([]);

@@ -273,7 +273,7 @@ describe("Controller: the status line", () => {
 
   it("shows the prompt's options to click, the last transcript lines, and autocompletes", () => {
     const { c } = make();
-    expect(c.complete("c")).toEqual(["CIRCLE", "COLORTHEME", "CIRCLERAD"]);
+    expect(c.complete("ci")).toEqual(["CIRCLE", "CIRCLERAD"]);
     c.submit("c");
     expect(c.status().options).toEqual(["3P", "2P"]);
     expect(c.complete("c")).toEqual([]); // mid-command, text is an answer, not a command

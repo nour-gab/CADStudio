@@ -32,6 +32,8 @@ const withEntity = (
       entity,
       color: over.color ?? "#ffffff",
       selected: over.selected ?? false,
+      dash: "",
+      faded: false,
       primitives: defaultRegistry.primitives(entity),
     },
   ],

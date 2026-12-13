@@ -1,7 +1,7 @@
-import { DEFAULT_LAYER_ID } from "@cadweb/doc-model";
+import { currentLayerId } from "@cadweb/doc-model";
 import type { Engine } from "@cadweb/engine";
 import { defaultCommands } from "./registry";
-import { Runtime, type RuntimeHost } from "./runtime";
+import { Runtime, type RuntimeHost, type ShellAction } from "./runtime";
 import { Vars } from "./vars";
 
 /**
@@ -18,14 +18,20 @@ export const scriptInputs = (text: string): string[] => {
 /** A runtime with no screen: the CLI, the parity harness and the eval runner drive this. */
 export const headlessRuntime = (
   engine: Engine,
-  opts: { vars?: Vars; selection?: () => readonly string[] } = {},
+  opts: {
+    vars?: Vars;
+    selection?: () => readonly string[];
+    /** Stands in for the app (tests): files, palettes, view. Absent: those commands say so. */
+    shell?: (action: ShellAction) => boolean;
+  } = {},
 ): Runtime => {
   const host: RuntimeHost = {
     engine,
     vars: opts.vars ?? new Vars(),
-    layerId: () => DEFAULT_LAYER_ID,
+    layerId: () => currentLayerId(engine.doc),
     selection: opts.selection ?? (() => []),
     tolerance: () => 0,
+    ...(opts.shell && { shell: opts.shell }),
   };
   return new Runtime(host, defaultCommands);
 };

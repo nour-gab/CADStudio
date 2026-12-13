@@ -14,7 +14,12 @@ export type SceneDiff = {
  * entity changing (a layer's colour, a click), so they are compared too.
  */
 const sameLook = (a: SceneEntity, b: SceneEntity): boolean =>
-  a === b || (a.entity === b.entity && a.color === b.color && a.selected === b.selected);
+  a === b ||
+  (a.entity === b.entity &&
+    a.color === b.color &&
+    a.selected === b.selected &&
+    a.dash === b.dash &&
+    a.faded === b.faded);
 
 const NOTHING: readonly never[] = [];
 

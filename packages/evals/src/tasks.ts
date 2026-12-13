@@ -104,4 +104,289 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "ERASE 0,0 \n", // 0,0 is on the line, not on the circle
   },
+  {
+    id: "architecture/wall-layer",
+    discipline: "architecture",
+    difficulty: 2,
+    split: "train",
+    start: "",
+    instruction:
+      "Create a layer A-WALL in red (colour 1) with a 0.50 mm lineweight, make it current, and draw the wall line from 0,0 to 5000,0 on it.",
+    checker: "props",
+    params: {
+      layers: [
+        {
+          name: "A-WALL",
+          color: 1,
+          lineweight: 50,
+        },
+      ],
+      current: "A-WALL",
+      entities: [
+        {
+          shape: {
+            type: "line",
+            a: [0, 0],
+            b: [5000, 0],
+          },
+          layer: "A-WALL",
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "-LAYER M A-WALL C 1  LW 0.5  \nLINE 0,0 5000,0 \n",
+  },
+  {
+    id: "mechanical/load-centre-linetype",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "",
+    instruction: "Load the CENTER linetype so centre lines can be drawn.",
+    checker: "props",
+    params: {
+      linetypes: ["CENTER"],
+    },
+    tolerance: 0.001,
+    solution: "LINETYPE L CENTER \n",
+  },
+  {
+    id: "mechanical/hidden-edge",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "train",
+    start: "LINETYPE L HIDDEN \n-LAYER N HIDDEN \nLINE 0,10 100,10 \n",
+    instruction:
+      "The line from 0,10 to 100,10 is a hidden edge: give it the HIDDEN linetype and put it on layer HIDDEN.",
+    checker: "props",
+    params: {
+      entities: [
+        {
+          shape: {
+            type: "line",
+            a: [0, 10],
+            b: [100, 10],
+          },
+          layer: "HIDDEN",
+          linetype: "HIDDEN",
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "CHPROP 50,10  LT HIDDEN LA HIDDEN \n",
+  },
+  {
+    id: "architecture/match-wall",
+    discipline: "architecture",
+    difficulty: 2,
+    split: "heldout",
+    start: "-LAYER M A-WALL C 1  \nLINE 0,0 1000,0 \n-LAYER S 0 \nLINE 0,500 1000,500 \n",
+    instruction:
+      "The second wall (0,500 to 1000,500) was drawn on the wrong layer: give it the same properties as the first wall (0,0 to 1000,0).",
+    checker: "props",
+    params: {
+      entities: [
+        {
+          shape: {
+            type: "line",
+            a: [0, 500],
+            b: [1000, 500],
+          },
+          layer: "A-WALL",
+          color: "bylayer",
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "MATCHPROP 0,0 0,500 \n",
+  },
+  {
+    id: "civil/hide-annotation",
+    discipline: "civil",
+    difficulty: 1,
+    split: "train",
+    start:
+      "-LAYER M C-ROAD \nLINE 0,0 100,0 \n-LAYER M C-ANNO \nLINE 0,10 100,10 \n-LAYER S C-ROAD \n",
+    instruction:
+      "Turn off the annotation layer (the one holding the line from 0,10 to 100,10) by picking that line.",
+    checker: "props",
+    params: {
+      layers: [
+        {
+          name: "C-ANNO",
+          visible: false,
+        },
+        {
+          name: "C-ROAD",
+          visible: true,
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "LAYOFF 0,10 \n",
+  },
+  {
+    id: "general/all-layers-on",
+    discipline: "general",
+    difficulty: 1,
+    split: "train",
+    start: "-LAYER N A,B OFF A,B \n",
+    instruction: "Turn every layer back on.",
+    checker: "props",
+    params: {
+      layers: [
+        {
+          name: "A",
+          visible: true,
+        },
+        {
+          name: "B",
+          visible: true,
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "LAYON\n",
+  },
+  {
+    id: "industrial/freeze-fixtures",
+    discipline: "industrial",
+    difficulty: 1,
+    split: "train",
+    start:
+      "-LAYER M I-MACH \nLINE 0,0 100,0 \n-LAYER M I-FIXT \nLINE 0,10 100,10 \n-LAYER S I-MACH \n",
+    instruction:
+      "Freeze the fixtures layer (it holds the line from 0,10 to 100,10) by picking that line.",
+    checker: "props",
+    params: {
+      layers: [
+        {
+          name: "I-FIXT",
+          frozen: true,
+        },
+        {
+          name: "I-MACH",
+          frozen: false,
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "LAYFRZ 0,10 \n",
+  },
+  {
+    id: "general/thaw-all",
+    discipline: "general",
+    difficulty: 1,
+    split: "heldout",
+    start: "-LAYER N A,B F A,B \n",
+    instruction: "Thaw every layer.",
+    checker: "props",
+    params: {
+      layers: [
+        {
+          name: "A",
+          frozen: false,
+        },
+        {
+          name: "B",
+          frozen: false,
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "LAYTHW\n",
+  },
+  {
+    id: "electrical/isolate-wiring",
+    discipline: "electrical",
+    difficulty: 2,
+    split: "train",
+    start:
+      "-LAYER M A-WALL \nLINE 0,0 1000,0 \n-LAYER M E-LITE \nCIRCLE 500,500 50\n-LAYER M E-WIRE \nLINE 0,100 1000,100 \n-LAYER S 0 \n",
+    instruction:
+      "Isolate the wiring layer (it holds the line from 0,100 to 1000,100) so only it stays on.",
+    checker: "props",
+    params: {
+      layers: [
+        {
+          name: "E-WIRE",
+          visible: true,
+        },
+        {
+          name: "E-LITE",
+          visible: false,
+        },
+        {
+          name: "A-WALL",
+          visible: false,
+        },
+      ],
+      current: "E-WIRE",
+    },
+    tolerance: 0.001,
+    solution: "LAYISO 0,100 \n",
+  },
+  {
+    id: "electrical/unisolate",
+    discipline: "electrical",
+    difficulty: 1,
+    split: "heldout",
+    start:
+      "-LAYER M A-WALL \nLINE 0,0 1000,0 \n-LAYER M E-WIRE \nLINE 0,100 1000,100 \nLAYISO 0,100 \n",
+    instruction: "Bring back the layers that were hidden by isolating the wiring layer.",
+    checker: "props",
+    params: {
+      layers: [
+        {
+          name: "A-WALL",
+          visible: true,
+        },
+        {
+          name: "E-WIRE",
+          visible: true,
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "LAYUNISO\n",
+  },
+  {
+    id: "architecture/door-to-current",
+    discipline: "architecture",
+    difficulty: 1,
+    split: "train",
+    start: "CIRCLE 0,0 450\n-LAYER M A-DOOR \n",
+    instruction:
+      "The door swing (the circle at 0,0, radius 450) is on layer 0: move it to the current layer.",
+    checker: "props",
+    params: {
+      entities: [
+        {
+          shape: {
+            type: "circle",
+            c: [0, 0],
+            r: 450,
+          },
+          layer: "A-DOOR",
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "LAYCUR 450,0 \n",
+  },
+  {
+    id: "civil/current-from-object",
+    discipline: "civil",
+    difficulty: 1,
+    split: "train",
+    start: "-LAYER M C-TOPO \nLINE 0,0 100,50 \n-LAYER S 0 \n",
+    instruction:
+      "Make the layer of the line from 0,0 to 100,50 the current layer, by picking the line.",
+    checker: "props",
+    params: {
+      current: "C-TOPO",
+    },
+    tolerance: 0.001,
+    solution: "LAYMCUR 0,0\n",
+  },
 ].map((t) => TaskSchema.parse(t));

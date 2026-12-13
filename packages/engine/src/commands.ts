@@ -1,12 +1,16 @@
 import {
   aci,
+  CADWEB_LIN,
+  currentLayerId,
   DEFAULT_LAYER_ID,
   type Drawing,
   type Entity,
   type EntityRegistry,
   LayerColorSchema,
+  LineweightSchema,
   NumSchema,
   newLayer,
+  parseLin,
   rgbFromHex,
   VarValueSchema,
   Vec2Schema,
@@ -72,7 +76,7 @@ const ids = z
   .min(1)
   .refine((xs) => new Set(xs).size === xs.length, "ids must be unique")
   .describe("ids of existing entities");
-const layerId = id.optional().describe("layer to draw on (default: layer 0)");
+const layerId = id.optional().describe("layer to draw on (default: the current layer, CLAYER)");
 const finite = NumSchema;
 const differentPoints = (args: { a: Vec2; b: Vec2 }) =>
   args.a[0] !== args.b[0] || args.a[1] !== args.b[1];
@@ -90,13 +94,13 @@ export const createLine = defineCommand({
   args: z
     .strictObject({ a: Vec2Schema, b: Vec2Schema, layerId })
     .refine(differentPoints, { message: "a and b must be different points", path: ["b"] }),
-  build: (args, _doc, { ids }) => [
+  build: (args, doc, { ids }) => [
     {
       t: "entity.create",
       entity: {
         id: ids.next(),
         type: "line",
-        layerId: args.layerId ?? DEFAULT_LAYER_ID,
+        layerId: args.layerId ?? currentLayerId(doc),
         a: args.a,
         b: args.b,
       },
@@ -108,13 +112,13 @@ export const createCircle = defineCommand({
   name: "circle.create",
   summary: "Draw a circle from its centre c and radius r.",
   args: z.strictObject({ c: Vec2Schema, r: z.number().positive(), layerId }),
-  build: (args, _doc, { ids }) => [
+  build: (args, doc, { ids }) => [
     {
       t: "entity.create",
       entity: {
         id: ids.next(),
         type: "circle",
-        layerId: args.layerId ?? DEFAULT_LAYER_ID,
+        layerId: args.layerId ?? currentLayerId(doc),
         c: args.c,
         r: args.r,
       },
@@ -130,13 +134,13 @@ export const createPolyline = defineCommand({
     closed: z.boolean().default(false),
     layerId,
   }),
-  build: (args, _doc, { ids }) => [
+  build: (args, doc, { ids }) => [
     {
       t: "entity.create",
       entity: {
         id: ids.next(),
         type: "polyline",
-        layerId: args.layerId ?? DEFAULT_LAYER_ID,
+        layerId: args.layerId ?? currentLayerId(doc),
         pts: args.pts,
         closed: args.closed,
       },
@@ -156,7 +160,7 @@ export const createRectangle = defineCommand({
     }),
   // The corners are built from the given coordinates only, never by adding a width: the opposite
   // corner is exactly the point the user picked (ADR 0012).
-  build: (args, _doc, { ids }) => {
+  build: (args, doc, { ids }) => {
     const { a, b } = args;
     return [
       {
@@ -164,7 +168,7 @@ export const createRectangle = defineCommand({
         entity: {
           id: ids.next(),
           type: "polyline",
-          layerId: args.layerId ?? DEFAULT_LAYER_ID,
+          layerId: args.layerId ?? currentLayerId(doc),
           closed: true,
           pts: [a, [b[0], a[1]], b, [a[0], b[1]]],
         },
@@ -267,42 +271,98 @@ const color = z
     typeof c === "number" ? aci(c) : typeof c === "string" ? (rgbFromHex(c) ?? aci(7)) : c,
   );
 
+const linetype = z
+  .string()
+  .min(1)
+  .describe('a loaded linetype name, e.g. "CONTINUOUS" or "HIDDEN"');
+const layerFields = {
+  color,
+  linetype,
+  lineweight: LineweightSchema.describe("lineweight in 1/100 mm (25 = 0.25 mm), -3 = default"),
+  visible: z.boolean().describe("on (drawn) or off"),
+  frozen: z.boolean().describe("frozen: not drawn, not selectable, not snappable"),
+  locked: z.boolean().describe("locked: drawn faded, cannot be edited"),
+  plot: z.boolean(),
+  description: z.string(),
+};
+const isCurrent = (doc: Drawing, layerId: string) => currentLayerId(doc) === layerId;
+
 export const createLayer = defineCommand({
   name: "layer.create",
   summary: "Create a layer. Names are unique, ignoring case.",
   args: z.strictObject({
     name: z.string().min(1),
     color: color.prefault(7),
+    linetype: linetype.default("CONTINUOUS"),
+    lineweight: layerFields.lineweight.default(-3),
     visible: z.boolean().default(true),
+    frozen: z.boolean().default(false),
     locked: z.boolean().default(false),
+    plot: z.boolean().default(true),
+    description: z.string().optional(),
   }),
-  build: (args, _doc, { ids }) => [
-    { t: "layer.create", layer: newLayer(ids.next(), args.name, args) },
-  ],
+  build: (args, _doc, { ids }) => {
+    const { description, ...rest } = args;
+    const layer = newLayer(ids.next(), args.name, { ...rest, ...(description && { description }) });
+    return [{ t: "layer.create", layer }];
+  },
 });
 
 export const updateLayer = defineCommand({
   name: "layer.update",
-  summary: "Rename a layer or change its colour, visibility or lock.",
+  summary:
+    "Change a layer: name, colour, linetype, lineweight, on/off, freeze, lock, plot, description. The current layer cannot be frozen; renaming it keeps it current.",
   args: z.strictObject({
     id,
     set: z
       .strictObject({
         name: z.string().min(1).optional(),
-        color: color.optional(),
-        visible: z.boolean().optional(),
-        locked: z.boolean().optional(),
+        ...Object.fromEntries(Object.entries(layerFields).map(([k, v]) => [k, v.optional()])),
+      } as { name: z.ZodOptional<z.ZodString> } & {
+        [K in keyof typeof layerFields]: z.ZodOptional<(typeof layerFields)[K]>;
       })
       .refine((s) => Object.keys(s).length > 0, "set at least one field"),
   }),
-  build: (args) => [{ t: "layer.patch", id: args.id, set: args.set }],
+  build: (args, doc) => {
+    const layer = doc.layers[args.id];
+    if (!layer) throw new OpError("NOT_FOUND", `layer ${args.id}`, { layerId: args.id });
+    const current = isCurrent(doc, args.id);
+    if (current && args.set.frozen)
+      throw new OpError("INVALID", "the current layer cannot be frozen", {
+        layerId: args.id,
+        path: ["set", "frozen"],
+      });
+    const ops: Op[] = [{ t: "layer.patch", id: args.id, set: args.set }];
+    // CLAYER holds a NAME (as in DXF): a rename of the current layer must carry CLAYER along.
+    if (current && args.set.name !== undefined && args.set.name !== layer.name)
+      ops.push({ t: "var.set", name: "CLAYER", value: args.set.name });
+    return ops;
+  },
 });
 
 export const deleteLayer = defineCommand({
   name: "layer.delete",
-  summary: "Delete an empty layer. Layer 0 and layers that hold entities cannot be deleted.",
+  summary:
+    "Delete an empty layer. Layer 0, the current layer and layers that hold entities cannot be deleted.",
   args: z.strictObject({ id }),
-  build: (args) => [{ t: "layer.delete", id: args.id }],
+  build: (args, doc) => {
+    if (isCurrent(doc, args.id) && args.id !== DEFAULT_LAYER_ID)
+      throw new OpError("IN_USE", "the current layer cannot be deleted", { layerId: args.id });
+    return [{ t: "layer.delete", id: args.id }];
+  },
+});
+
+export const setCurrentLayer = defineCommand({
+  name: "layer.current",
+  summary: "Make a layer current: new entities are drawn on it. Frozen layers cannot be current.",
+  args: z.strictObject({ id }),
+  build: (args, doc) => {
+    const layer = doc.layers[args.id];
+    if (!layer) throw new OpError("NOT_FOUND", `layer ${args.id}`, { layerId: args.id });
+    if (layer.frozen)
+      throw new OpError("INVALID", `layer ${layer.name} is frozen`, { layerId: args.id });
+    return [{ t: "var.set", name: "CLAYER", value: layer.name }];
+  },
 });
 
 export const assignLayer = defineCommand({
@@ -314,6 +374,60 @@ export const assignLayer = defineCommand({
       requireEntity(doc, entityId);
       return { t: "entity.patch" as const, id: entityId, set: { layerId: args.layerId } };
     }),
+});
+
+// ---------- properties ----------
+export const updateEntities = defineCommand({
+  name: "entity.update",
+  summary:
+    'Change entity fields: general properties (layerId, color {"kind":"aci","index":1} or {"kind":"rgb","r":0,"g":128,"b":255} or {"kind":"byblock"}, linetype, ltscale, lineweight) or geometry (a, b, c, r, pts, ...). A field set to null goes back to ByLayer.',
+  args: z.strictObject({
+    changes: z
+      .array(
+        z.strictObject({
+          id,
+          set: z
+            .record(z.string(), z.unknown())
+            .refine((s) => Object.keys(s).length > 0, "set at least one field")
+            .refine((s) => !("id" in s || "type" in s), "id and type cannot change"),
+        }),
+      )
+      .min(1)
+      .refine((cs) => new Set(cs.map((c) => c.id)).size === cs.length, "ids must be unique"),
+  }),
+  // The op re-validates the whole entity (EntitySchema), so a bad field fails with its path.
+  build: (args, doc) =>
+    args.changes.map((c) => {
+      requireEntity(doc, c.id);
+      return { t: "entity.patch" as const, id: c.id, set: c.set }; // null removes = ByLayer
+    }),
+});
+
+const BUNDLED = new Map(parseLin(CADWEB_LIN).map((l) => [l.name.toUpperCase(), l]));
+
+export const loadLinetype = defineCommand({
+  name: "linetype.load",
+  summary:
+    "Load a linetype into the drawing: one of the bundled ones by name (DASHED, HIDDEN, CENTER, PHANTOM, DOT, DASHDOT, DIVIDE, BORDER, each also with 2 and X2), or your own pattern.",
+  args: z.strictObject({
+    name: z.string().min(1),
+    description: z.string().optional(),
+    pattern: z
+      .array(NumSchema)
+      .optional()
+      .describe("dash lengths: positive dash, negative gap, 0 dot (drawing units)"),
+  }),
+  build: (args) => {
+    const bundled = BUNDLED.get(args.name.toUpperCase());
+    if (!args.pattern && !bundled)
+      throw new OpError("NOT_FOUND", `linetype ${args.name} is not in cadweb.lin`, {
+        path: ["name"],
+      });
+    const linetype = args.pattern
+      ? { name: args.name, description: args.description ?? "", pattern: args.pattern }
+      : (bundled as NonNullable<typeof bundled>);
+    return [{ t: "linetype.load", linetype }];
+  },
 });
 
 // ---------- drawing variables ----------
@@ -339,7 +453,10 @@ const factories = [
   createLayer,
   updateLayer,
   deleteLayer,
+  setCurrentLayer,
   assignLayer,
+  updateEntities,
+  loadLinetype,
   setVar,
 ] as const;
 

@@ -1,4 +1,4 @@
-import type { Entity, SnapPoint, SnapPointKind } from "@cadweb/doc-model";
+import { type Entity, layerShown, type SnapPoint, type SnapPointKind } from "@cadweb/doc-model";
 import {
   bboxExpand,
   distance,
@@ -15,13 +15,13 @@ import type { SnapCandidate, SnapContext, SnapProvider } from "./types";
  */
 const PRUNE_SLACK = 1 + 1e-6;
 
-/** Entities near the cursor on VISIBLE layers, in draw order. Locked layers still snap (as in AutoCAD). */
+/** Entities near the cursor on layers that are on and thawed, in draw order. Locked layers still snap (as in AutoCAD). */
 const nearby = (ctx: SnapContext, reach: number): Entity[] => {
   const [x, y] = ctx.cursor;
   const out: Entity[] = [];
   for (const id of ctx.index.search(bboxExpand({ minX: x, minY: y, maxX: x, maxY: y }, reach))) {
     const e = ctx.doc.entities.get(id);
-    if (e && ctx.doc.layers[e.layerId]?.visible) out.push(e);
+    if (e && layerShown(ctx.doc, e.layerId)) out.push(e);
   }
   return out;
 };

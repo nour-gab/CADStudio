@@ -8,6 +8,8 @@ export * from "./entities/circle";
 export * from "./entities/ellipse";
 export * from "./entities/line";
 export * from "./entities/polyline";
+export * from "./layers";
+export * from "./lin";
 export * from "./migrate";
 export * from "./registry";
 export * from "./schema";

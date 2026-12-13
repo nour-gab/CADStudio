@@ -1,3 +1,4 @@
+import { defaultCommands, runScript } from "@cadweb/commands";
 import { describe, expect, it } from "vitest";
 import { CHECKERS } from "./checkers";
 import { runTask, session } from "./runner";
@@ -21,6 +22,23 @@ describe("eval tasks", () => {
         reasons: [],
         transcript: undefined,
       });
+    }
+  });
+
+  it("start and solution scripts end back at Command: and no input is refused", () => {
+    for (const t of TASKS) {
+      const { runtime } = session();
+      for (const script of [t.start, t.solution]) {
+        runScript(runtime, script);
+        const bad = runtime.history.filter((l) =>
+          /required|Invalid|Unknown|Cannot|not found/.test(l),
+        );
+        expect({ id: t.id, running: runtime.running, bad }).toEqual({
+          id: t.id,
+          running: false,
+          bad: [],
+        });
+      }
     }
   });
 
@@ -92,5 +110,78 @@ describe("Select objects from the keyboard (what scripts and the agent use)", ()
     expect(runtime.message).toBe("1 found");
     runtime.submit("");
     expect([...engine.doc.entities.ids()]).toEqual([]);
+  });
+});
+
+describe("every command ships with an eval task (CLAUDE.md, from M2)", () => {
+  /** Utilities, the app's file and view commands, and palettes: nothing in the drawing to check. */
+  const EXEMPT = new Set([
+    "U",
+    "UNDO",
+    "REDO",
+    "SETVAR",
+    "LAYER",
+    "PROPERTIES",
+    "NEW",
+    "OPEN",
+    "QSAVE",
+    "SAVEAS",
+    "CLOSE",
+    "ZOOM",
+  ]);
+  it("a task's reference solution uses each command (by name or alias)", () => {
+    const used = new Set(
+      TASKS.flatMap((t) =>
+        t.solution.split(/[ \n]/).map((w) => w.replace(/^[_.']+/, "").toUpperCase()),
+      ),
+    );
+    const missing = defaultCommands.all
+      .filter((d) => !EXEMPT.has(d.name) && ![d.name, ...d.aliases].some((n) => used.has(n)))
+      .map((d) => d.name);
+    expect(missing).toEqual([]);
+  });
+});
+
+describe("sabotage: properties", () => {
+  it("layer made but not current, or the wrong colour, fails the wall task", () => {
+    const t = byId("architecture/wall-layer");
+    expect(
+      runTask(t, "-LAYER N A-WALL C 1 A-WALL LW 0.5 A-WALL \nLINE 0,0 5000,0 \n").reasons.join(),
+    ).toMatch(/current layer is 0/);
+    expect(runTask(t, "-LAYER M A-WALL C 3  LW 0.5  \nLINE 0,0 5000,0 \n").reasons.join()).toMatch(
+      /colour/,
+    );
+  });
+  it("MATCHPROP the wrong way round leaves the second wall on layer 0", () => {
+    const r = runTask(byId("architecture/match-wall"), "MATCHPROP 0,500 0,0 \n");
+    expect(r.reasons.join()).toMatch(/on layer 0, expected A-WALL/);
+  });
+  it("LAYOFF on the road instead of the annotation", () => {
+    expect(runTask(byId("civil/hide-annotation"), "LAYOFF 0,0 Y\n").pass).toBe(false);
+  });
+  it("frozen layers cannot be picked: picking at the frozen line finds nothing", () => {
+    const { engine, runtime } = session();
+    for (const i of [
+      "-LAYER",
+      "M",
+      "X",
+      "",
+      "LINE",
+      "0,0",
+      "10,0",
+      "",
+      "-LAYER",
+      "S",
+      "0",
+      "F",
+      "X",
+      "",
+      "ERASE",
+      "all",
+    ])
+      runtime.submit(i);
+    expect(runtime.message).toBe("0 found");
+    runtime.submit("");
+    expect(engine.doc.entities.size).toBe(1);
   });
 });

@@ -1,5 +1,5 @@
 import { createTestEngine } from "@cadweb/engine/testkit";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defaultCommands } from "./registry";
 import { ribbonPanels } from "./ribbon";
 import { headlessRuntime } from "./scr";
@@ -11,18 +11,19 @@ describe("ribbon model", () => {
     const placed = defaultCommands.all.filter((d) => d.ribbon).map((d) => d.name);
     const shown = panels.flatMap((p) => p.buttons.map((b) => b.command));
     expect(shown.sort()).toEqual(placed.sort());
-    expect(panels.map((p) => p.name)).toEqual(["Draw", "Modify"]);
+    expect(panels.map((p) => p.name)).toEqual(["Draw", "Modify", "Layers", "Properties"]);
   });
 
   it("every button and variant is input the runtime accepts, the same as typing it", () => {
+    const shell = vi.fn(() => true);
     for (const b of panels.flatMap((p) => p.buttons))
       for (const input of [b.input, ...b.variants.map((v) => v.input)]) {
-        const rt = headlessRuntime(createTestEngine());
+        const rt = headlessRuntime(createTestEngine(), { shell });
         for (const t of input) rt.submit(t);
         expect(rt.failure, input.join(" ")).toBeNull();
-        expect(rt.message, input.join(" ")).toBeNull();
-        expect(rt.running, input.join(" ")).toBe(true);
+        expect(rt.history.join("\n"), input.join(" ")).not.toMatch(/Unknown command|Invalid/);
       }
+    expect(shell).toHaveBeenCalledWith({ do: "palette", name: "layers", open: true });
   });
 
   it("Circle 2-Point is _CIRCLE then 2P", () => {

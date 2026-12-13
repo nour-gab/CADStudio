@@ -15,6 +15,7 @@ import {
 import type { EntityKind, SnapPoint } from "../registry";
 import type { Polyline } from "../schema";
 import { curveTouchesBox, flips, requireConformal } from "./curves";
+import { polylineFields, setPolyline } from "./fields";
 
 const bulged = (e: Polyline): boolean => e.bulges?.some((b) => b !== 0) ?? false;
 
@@ -85,6 +86,8 @@ export const polylineKind: EntityKind<Polyline> = {
       ? pieces(e).map((q) => ({ point: pointAt(q, 0.5), kind: "midpoint" as const }))
       : segments(e).map(([a, b]) => ({ point: lerp(a, b, 0.5), kind: "midpoint" as const }))),
   ],
+  properties: polylineFields,
+  setProperty: setPolyline,
   primitives: (e) =>
     bulged(e) ? pieces(e) : segments(e).map(([a, b]) => ({ kind: "segment" as const, a, b })),
   // Fast paths: one pass, no full lists. A 100k-vertex contour under the cursor stays interactive.

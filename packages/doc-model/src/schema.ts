@@ -98,6 +98,7 @@ export const LayerSchema = z.strictObject({
   frozen: z.boolean(),
   locked: z.boolean(),
   plot: z.boolean(),
+  description: z.string().optional(),
 });
 
 /** A linetype: dash pattern in drawing units (positive dash, negative gap, 0 dot); empty = solid. */

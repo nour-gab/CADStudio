@@ -4,6 +4,7 @@ import {
   defaultRegistry,
   type Entity,
   type EntityRegistry,
+  layerShown,
 } from "@cadweb/doc-model";
 import { type BBox, bboxContainsBox, bboxExpand, type Vec2 } from "@cadweb/geometry";
 import type { TransactionRecord } from "@cadweb/ops";
@@ -129,13 +130,12 @@ export class SpatialIndex {
       .map((e) => e.id);
   }
 
-  /** Broad phase, then drop what can't be picked: hidden or locked layers. In draw order. */
+  /** Broad phase, then drop what can't be picked: off, frozen or locked layers. In draw order. */
   #candidates(doc: Drawing, box: BBox): Entity[] {
     const out: Entity[] = [];
     for (const id of this.search(box)) {
       const e = doc.entities.get(id);
-      const layer = e && doc.layers[e.layerId];
-      if (e && layer?.visible && !layer.locked) out.push(e);
+      if (e && layerShown(doc, e.layerId) && !doc.layers[e.layerId]?.locked) out.push(e);
     }
     return out;
   }

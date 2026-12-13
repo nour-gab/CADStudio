@@ -1,0 +1,30 @@
+Command: -LAYER
+Current layer:  "0"
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: M
+Enter name for new layer (becomes the current layer) <0>: A-WALL
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: C
+Enter color name or number (1-255) or #rrggbb: 1
+Enter name list of layer(s) for color 1 (red) <A-WALL>:
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]:
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 100,0
+Specify next point or [Undo]:
+Command: -LAYER
+Current layer:  "A-WALL"
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]: S
+Enter layer name to make current: 0
+Enter an option [?/Make/Set/New/Rename/ON/OFF/Color/Ltype/LWeight/Plot/Freeze/Thaw/LOck/Unlock/Description]:
+Command: LINE
+Specify first point: 0,50
+Specify next point or [Undo]: 100,50
+Specify next point or [Undo]:
+Command: CIRCLE
+Specify center point for circle or [3P/2P]: 0,0
+Specify radius of circle or [Diameter]: 10
+Command: MATCHPROP
+Select source object: 100,0
+Current active settings:  Color Layer Ltype Ltscale Lineweight
+Select destination object(s): 0,50
+Select destination object(s): 10,0
+Select destination object(s):

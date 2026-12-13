@@ -9,8 +9,8 @@ import {
   Runtime,
   Vars,
 } from "@cadweb/commands";
-import { DEFAULT_LAYER_ID, type Entity, type EntityRegistry } from "@cadweb/doc-model";
-import { deleteEntities, type Engine } from "@cadweb/engine";
+import { currentLayerId, type Entity, type EntityRegistry } from "@cadweb/doc-model";
+import { deleteEntities, type Engine, setCurrentLayer } from "@cadweb/engine";
 import type { Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError } from "@cadweb/ops";
 import { Selection } from "./selection";
@@ -82,7 +82,6 @@ export class Editor {
   readonly #registry: EntityRegistry;
 
   #select: SelectState = selectTool.initial();
-  #layerId: string = DEFAULT_LAYER_ID;
   #cursor: Vec2 | null = null;
   #snap: SnapResult | null = null;
   #pixelSize = 1;
@@ -157,7 +156,7 @@ export class Editor {
   }
   /** The layer new entities go on. Falls back to layer 0 if it disappears (undo, agent). */
   get layerId(): string {
-    return this.engine.doc.layers[this.#layerId] ? this.#layerId : DEFAULT_LAYER_ID;
+    return currentLayerId(this.engine.doc); // CLAYER: saved with the drawing, undoable
   }
   /** The command line's prompt, or the select tool's hint at `Command:`. */
   get hint(): string {
@@ -220,13 +219,14 @@ export class Editor {
     });
   }
 
+  /** Make a layer current (sets CLAYER through the engine). False if it is missing or frozen. */
   setLayer(layerId: string): boolean {
-    if (!this.engine.doc.layers[layerId]) return false;
+    if (layerId === this.layerId) return !!this.engine.doc.layers[layerId];
+    let ok = false;
     this.#batch(() => {
-      this.#layerId = layerId;
-      this.#changed();
+      ok = this.#guard(() => this.engine.execute(setCurrentLayer({ id: layerId })));
     });
-    return true;
+    return ok;
   }
 
   pointer(input: PointerEventInput): void {
@@ -417,7 +417,14 @@ export class Editor {
     const result = selectTool.reduce(this.#select, input, this.#context());
     this.#select = result.state;
     // At `Select objects:` picks build up the set (Enter ends it): a click adds, a miss keeps it.
-    const building = this.runtime.request?.kind === "selection";
+    const r = this.runtime.request;
+    const building = r?.kind === "selection";
+    if (r?.kind === "selection" && r.single) {
+      // One pick (a click or a window) answers at once and is not left selected (MATCHPROP).
+      if (result.select && result.select !== "clear" && result.select.ids.length > 0)
+        this.runtime.select(result.select.ids);
+      return;
+    }
     if (result.select === "clear") {
       if (!building) this.selection.clear();
     } else if (result.select) {

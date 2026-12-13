@@ -1,6 +1,6 @@
 import type { Command } from "@cadweb/engine";
 import { type DocContext, runnable } from "./dry-run";
-import type { Answer, Reply, Request, ScriptContext, Step } from "./runtime";
+import type { Answer, Reply, Request, ScriptContext, ShellAction, Step } from "./runtime";
 
 /**
  * The verbs of a command script. `yield* ask(...)` waits for the user's answer;
@@ -13,6 +13,12 @@ export function* ask(request: Request): Generator<Step, Answer, Reply> {
 
 export function* commit(command: Command): Generator<Step, boolean, Reply> {
   const reply = yield { kind: "commit", command };
+  return reply.kind === "done" && reply.ok;
+}
+
+/** Ask the app (files, palettes, view); false when there is none (CLI, evals) or it declined. */
+export function* shell(action: ShellAction): Generator<Step, boolean, Reply> {
+  const reply = yield { kind: "shell", action };
   return reply.kind === "done" && reply.ok;
 }
 

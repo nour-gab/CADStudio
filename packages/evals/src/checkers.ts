@@ -1,4 +1,4 @@
-import type { Drawing, Entity } from "@cadweb/doc-model";
+import { currentLayerId, type Drawing, type Entity, layerByName } from "@cadweb/doc-model";
 import type { Vec2 } from "@cadweb/geometry";
 import { z } from "zod";
 import { type CheckResult, type Shape, ShapeSchema } from "./task";
@@ -60,4 +60,113 @@ const shapes: Checker = (doc, params, tol) => {
   return { pass: reasons.length === 0, score: matched / total, reasons };
 };
 
-export const CHECKERS: Readonly<Record<string, Checker>> = { shapes };
+/** A colour as tasks write it: ACI number, `#rrggbb`, or ByLayer/ByBlock for entities. */
+const ColorParam = z.union([z.number().int(), z.string()]);
+const colorMatches = (c: Entity["color"], want: number | string): boolean => {
+  if (typeof want === "number") return c?.kind === "aci" && c.index === want;
+  const w = want.toLowerCase();
+  if (w === "bylayer") return c === undefined;
+  if (w === "byblock") return c?.kind === "byblock";
+  return (
+    c?.kind === "rgb" &&
+    `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, "0")).join("")}` === w
+  );
+};
+
+const LayerParam = z.strictObject({
+  name: z.string(),
+  color: ColorParam.optional(),
+  linetype: z.string().optional(),
+  lineweight: z.number().optional(),
+  visible: z.boolean().optional(),
+  frozen: z.boolean().optional(),
+  locked: z.boolean().optional(),
+  plot: z.boolean().optional(),
+});
+const PropsParams = z.strictObject({
+  layers: z.array(LayerParam).optional(),
+  current: z.string().optional(),
+  linetypes: z.array(z.string()).optional(),
+  entities: z
+    .array(
+      z.strictObject({
+        shape: ShapeSchema,
+        layer: z.string().optional(),
+        color: ColorParam.optional(),
+        /** "BYLAYER" = no own linetype. */
+        linetype: z.string().optional(),
+        ltscale: z.number().optional(),
+        lineweight: z.union([z.number(), z.literal("bylayer")]).optional(),
+      }),
+    )
+    .optional(),
+});
+
+/**
+ * `props`: layer settings, the current layer, loaded linetypes, and entities' general properties
+ * (layer, colour, linetype, lineweight). Each expectation is one point; the score is the share met.
+ * Unlike `shapes` it does not mind extra entities: these tasks are about properties, not drawing.
+ */
+const props: Checker = (doc, params, tol) => {
+  const p = PropsParams.parse(params);
+  const reasons: string[] = [];
+  let met = 0;
+  let total = 0;
+  const expect = (ok: boolean, why: string) => {
+    total++;
+    if (ok) met++;
+    else reasons.push(why);
+  };
+  for (const want of p.layers ?? []) {
+    const l = layerByName(doc, want.name);
+    expect(!!l, `missing layer ${want.name}`);
+    if (!l) continue;
+    if (want.color !== undefined)
+      expect(colorMatches(l.color, want.color), `layer ${want.name}: colour`);
+    for (const k of ["linetype", "lineweight", "visible", "frozen", "locked", "plot"] as const) {
+      const v = want[k];
+      if (v === undefined) continue;
+      const got = k === "linetype" ? l.linetype.toUpperCase() : l[k];
+      expect(
+        got === (typeof v === "string" ? v.toUpperCase() : v),
+        `layer ${want.name}: ${k} is ${got}, expected ${v}`,
+      );
+    }
+  }
+  if (p.current !== undefined) {
+    const cur = doc.layers[currentLayerId(doc)]?.name ?? "";
+    expect(
+      cur.toLowerCase() === p.current.toLowerCase(),
+      `current layer is ${cur}, expected ${p.current}`,
+    );
+  }
+  for (const name of p.linetypes ?? [])
+    expect(!!doc.linetypes[name.toUpperCase()], `linetype ${name} not loaded`);
+  for (const want of p.entities ?? []) {
+    const e = doc.entities.values().find((x) => matches(x, want.shape, tol));
+    expect(!!e, `missing: ${describe(want.shape)}`);
+    if (!e) continue;
+    const label = describe(want.shape);
+    if (want.layer !== undefined)
+      expect(
+        doc.layers[e.layerId]?.name.toLowerCase() === want.layer.toLowerCase(),
+        `${label}: on layer ${doc.layers[e.layerId]?.name}, expected ${want.layer}`,
+      );
+    if (want.color !== undefined) expect(colorMatches(e.color, want.color), `${label}: colour`);
+    if (want.linetype !== undefined)
+      expect(
+        (e.linetype ?? "BYLAYER").toUpperCase() === want.linetype.toUpperCase(),
+        `${label}: linetype ${e.linetype ?? "BYLAYER"}, expected ${want.linetype}`,
+      );
+    if (want.ltscale !== undefined)
+      expect(Math.abs((e.ltscale ?? 1) - want.ltscale) <= tol, `${label}: ltscale`);
+    if (want.lineweight !== undefined)
+      expect(
+        (e.lineweight ?? "bylayer") === want.lineweight,
+        `${label}: lineweight ${e.lineweight ?? "bylayer"}, expected ${want.lineweight}`,
+      );
+  }
+  return { pass: reasons.length === 0, score: total ? met / total : 1, reasons };
+};
+
+export const CHECKERS: Readonly<Record<string, Checker>> = { shapes, props };

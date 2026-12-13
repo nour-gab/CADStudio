@@ -1,4 +1,4 @@
-import type { Drawing } from "@cadweb/doc-model";
+import { type Drawing, layerShown } from "@cadweb/doc-model";
 
 export type SelectionMode = "replace" | "add" | "toggle" | "remove";
 
@@ -88,7 +88,7 @@ export class Selection {
     this.#assign(
       this.#ids.filter((id) => {
         const e = doc.entities.get(id);
-        return e !== undefined && doc.layers[e.layerId]?.visible !== false;
+        return e !== undefined && layerShown(doc, e.layerId);
       }),
     );
   }

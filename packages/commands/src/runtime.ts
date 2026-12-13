@@ -1,4 +1,10 @@
-import type { Drawing, Entity, EntityRegistry } from "@cadweb/doc-model";
+import {
+  type Drawing,
+  type Entity,
+  type EntityRegistry,
+  layerShown,
+  layerThawed,
+} from "@cadweb/doc-model";
 import type { Command, Engine } from "@cadweb/engine";
 import { type BBox, distance, type Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError, type Pick, type PickVia, type Run } from "@cadweb/ops";
@@ -37,8 +43,15 @@ export type KeywordRequest = {
   readonly prompt: string;
   readonly keywords: readonly Keyword[];
   readonly default?: string;
+  /** Enter (empty input) answers `none`: leaves an option loop (`-LAYER`), no `<default>` shown. */
+  readonly allowNone?: boolean;
 };
-export type SelectionRequest = { readonly kind: "selection"; readonly prompt: string };
+export type SelectionRequest = {
+  readonly kind: "selection";
+  readonly prompt: string;
+  /** The first pick answers, no Enter (MATCHPROP: `Select source object:`, each destination). */
+  readonly single?: boolean;
+};
 export type TextRequest = {
   readonly kind: "text";
   readonly prompt: string;
@@ -59,8 +72,21 @@ export type Answer =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "none" };
 
+/**
+ * What only the app around the runtime can do (Step 21): files, palettes, the view. The CLI and
+ * the eval runner have no app, so these reply `ok: false` there and the script says so.
+ */
+export type ShellAction =
+  | { readonly do: "new" | "open" | "close" }
+  | { readonly do: "save"; readonly as: boolean }
+  | { readonly do: "palette"; readonly name: "layers" | "properties"; readonly open?: boolean }
+  | { readonly do: "zoom"; readonly to: "extents" | "previous" }
+  | { readonly do: "zoom"; readonly window: BBox }
+  | { readonly do: "zoom"; readonly scale: number };
+
 /** What a script asks the runtime to DO. Scripts never touch the engine themselves. */
 export type Effect =
+  | { readonly kind: "shell"; readonly action: ShellAction }
   | { readonly kind: "commit"; readonly command: Command }
   /** Take back this command's own last commit (`Undo` inside LINE). */
   | { readonly kind: "undoOwn" }
@@ -95,7 +121,7 @@ export type CommandDef = {
 };
 
 export type RibbonPlacement = {
-  readonly panel: "Draw" | "Modify";
+  readonly panel: "Draw" | "Modify" | "Layers" | "Properties";
   readonly label: string;
   /** A split button's options: each is the command then these typed answers (`2P`). */
   readonly variants?: readonly { readonly label: string; readonly answers: readonly string[] }[];
@@ -112,6 +138,8 @@ export interface RuntimeHost {
   layerId(): string;
   selection(): readonly string[];
   tolerance(): number;
+  /** The app's files, palettes and view; absent when headless. True if it did it. */
+  shell?(action: ShellAction): boolean;
 }
 
 // ---------- the runtime ----------
@@ -422,7 +450,9 @@ export class Runtime {
         if (!raw)
           return r.default !== undefined
             ? this.#answer(frame, { kind: "keyword", name: r.default }, raw)
-            : this.#refuse("Invalid option keyword.");
+            : r.allowNone
+              ? this.#answer(frame, { kind: "none" }, raw)
+              : this.#refuse("Invalid option keyword.");
         const k = keyword();
         return k
           ? this.#answer(frame, k, raw)
@@ -437,33 +467,39 @@ export class Runtime {
 
   /**
    * `Select objects:` from the keyboard, as in the reference: a point picks the topmost object
-   * there, ALL picks every visible object, each reported as "n found"; Enter ends the selection.
+   * there, ALL picks every object not frozen (off layers too, the reference's well-known trap),
+   * each reported as "n found"; Enter ends the selection.
    * This is how scripts, the CLI and the agent select (a mouse adds through the host's selection).
    */
   #selectionInput(frame: Frame, raw: string): boolean {
+    const single = frame.request?.kind === "selection" && frame.request.single === true;
     if (!raw) {
+      if (single) return this.#answer(frame, { kind: "selection", ids: [] }, raw);
       const ids = [...new Set([...this.#host.selection(), ...frame.picked])];
       frame.picked = [];
       return this.#answer(frame, { kind: "selection", ids }, raw);
     }
     const doc = this.#host.engine.doc;
-    const visible = doc.entities.ids().filter((id) => {
-      const e = doc.entities.get(id);
-      return !!e && doc.layers[e.layerId]?.visible === true;
-    });
+    const on = (test: typeof layerShown) =>
+      doc.entities.ids().filter((id) => {
+        const e = doc.entities.get(id);
+        return !!e && test(doc, e.layerId);
+      });
     let found: string[];
-    if (raw.toUpperCase() === "ALL") found = visible;
+    if (raw.toUpperCase() === "ALL") found = on(layerThawed);
     else {
       const typed = parseTypedPoint(raw, this.#host.vars.get("LASTPOINT") as Vec2);
       if (!typed?.ok) return this.#refuse(typed?.message ?? "*Invalid selection*");
       const tol = this.#host.tolerance();
       const reg = this.#host.engine.registry;
       // the topmost: last in draw order (lib is ES2022, so no findLast)
-      const hit = [...visible]
+      const hit = on(layerShown)
         .reverse()
         .find((id) => reg.distance(doc.entities.get(id) as Entity, typed.point) <= tol);
       found = hit ? [hit] : [];
     }
+    if (single && found.length > 0)
+      return this.#answer(frame, { kind: "selection", ids: found }, raw);
     this.#history.push(`${this.prompt}${raw}`);
     const fresh = found.filter((id) => !frame.picked.includes(id));
     frame.picked.push(...fresh);
@@ -550,6 +586,8 @@ export class Runtime {
       case "message":
         this.#say(e.text);
         return true;
+      case "shell":
+        return this.#host.shell?.(e.action) ?? false;
     }
   }
 

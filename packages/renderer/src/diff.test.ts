@@ -147,9 +147,13 @@ describe("diffScene: properties", () => {
         // nothing is reported updated that looks the same
         for (const e of d.updated) {
           const o = prev.entities.find((p) => p.key === e.key);
-          expect(o?.entity === e.entity && o.color === e.color && o.selected === e.selected).toBe(
-            false,
-          );
+          const same =
+            o?.entity === e.entity &&
+            o.color === e.color &&
+            o.selected === e.selected &&
+            o.dash === e.dash &&
+            o.faded === e.faded;
+          expect(same).toBe(false);
         }
       }),
     );

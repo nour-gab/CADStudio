@@ -1,12 +1,20 @@
 import {
   type Color,
   createDrawing,
+  DEFAULT_LAYER_ID,
   defaultRegistry,
   type Entity,
   EntityStore,
 } from "@cadweb/doc-model";
 import { Editor, NO_PREVIEW, SpatialIndex } from "@cadweb/editor";
-import { createCircle, createLine, moveEntities, updateLayer } from "@cadweb/engine";
+import {
+  createCircle,
+  createLayer,
+  createLine,
+  loadLinetype,
+  moveEntities,
+  updateLayer,
+} from "@cadweb/engine";
 import { arbActions, createTestEngine, freshEngine, runAction } from "@cadweb/engine/testkit";
 import { bboxExpand, bboxesIntersect } from "@cadweb/geometry";
 import { type Camera, createCamera, pixelSize, visibleBounds } from "@cadweb/view";
@@ -16,6 +24,7 @@ import {
   buildScene,
   COLORS,
   CULL_MARGIN_PX,
+  dashArray,
   PALETTES,
   SceneBuilder,
   type SceneInput,
@@ -259,7 +268,14 @@ describe("buildScene: properties", () => {
           const old = new Map(prev.entities.map((e) => [e.key, e]));
           for (const e of next.entities) {
             const o = old.get(e.key);
-            if (o && o.entity === e.entity && o.color === e.color && o.selected === e.selected)
+            if (
+              o &&
+              o.entity === e.entity &&
+              o.color === e.color &&
+              o.selected === e.selected &&
+              o.dash === e.dash &&
+              o.faded === e.faded
+            )
               expect(e).toBe(o);
           }
           prev = next;
@@ -307,5 +323,47 @@ describe("ghost primitives come from the registry, like entities", () => {
       gridSize: 0,
     });
     expect(scene.entities[0]?.primitives).toEqual(defaultRegistry.primitives(e));
+  });
+});
+
+describe("Step 22: layer state and linetypes in the scene", () => {
+  it("off and frozen layers are not drawn; locked ones fade; a layer's linetype dashes", () => {
+    const { editor, input } = make();
+    const e = editor.engine;
+    e.execute(loadLinetype({ name: "HIDDEN" }));
+    for (const name of ["Off", "Frz", "Lck"]) e.execute(createLayer({ name }));
+    const id = (n: string) => Object.values(e.doc.layers).find((l) => l.name === n)?.id as string;
+    e.execute(updateLayer({ id: id("Off"), set: { visible: false } }));
+    e.execute(updateLayer({ id: id("Frz"), set: { frozen: true } }));
+    e.execute(updateLayer({ id: id("Lck"), set: { locked: true, linetype: "HIDDEN" } }));
+    for (const [i, n] of ["Off", "Frz", "Lck"].entries())
+      e.execute(createLine({ a: [0, i], b: [50, i], layerId: id(n) }));
+    const scene = buildScene(input());
+    expect(scene.entities.map((x) => [x.entity.layerId, x.faded, x.dash])).toEqual([
+      [id("Lck"), true, expect.stringMatching(/^[\d.]+ [\d.]+$/)],
+    ]);
+    expect(renderSvg(scene)).toContain('stroke-opacity="0.5"');
+  });
+
+  it("dashArray: LTSCALE × entity ltscale ÷ pixel size; too dense draws solid", () => {
+    const d = createDrawing("d");
+    const doc = {
+      ...d,
+      linetypes: { ...d.linetypes, HIDDEN: { name: "HIDDEN", description: "", pattern: [6, -3] } },
+      vars: { LTSCALE: 2 },
+    };
+    const line: Entity = {
+      id: "a",
+      type: "line",
+      layerId: DEFAULT_LAYER_ID,
+      a: [0, 0],
+      b: [100, 0],
+    };
+    const hidden: Entity = { ...line, linetype: "hidden" };
+    expect(dashArray(doc, hidden, 1)).toBe("12 6");
+    expect(dashArray(doc, hidden, 4)).toBe("3 1.5");
+    expect(dashArray(doc, hidden, 100)).toBe("");
+    expect(dashArray(doc, line, 1)).toBe("");
+    expect(dashArray(doc, { ...hidden, ltscale: 0.5 }, 1)).toBe("6 3");
   });
 });

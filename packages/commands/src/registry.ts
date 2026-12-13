@@ -1,5 +1,8 @@
+import { APP_COMMANDS } from "./commands/app";
 import { CIRCLE, LINE, PLINE, RECTANG } from "./commands/draw";
+import { LAYER_COMMANDS } from "./commands/layer";
 import { ERASE, MOVE } from "./commands/modify";
+import { PROPERTY_COMMANDS } from "./commands/props";
 import { REDO, SETVAR, U, UNDO } from "./commands/utility";
 import type { CommandDef, CommandLookup } from "./runtime";
 import { VARS } from "./vars";
@@ -16,6 +19,9 @@ export const COMMANDS: readonly CommandDef[] = [
   UNDO,
   REDO,
   SETVAR,
+  ...LAYER_COMMANDS,
+  ...PROPERTY_COMMANDS,
+  ...APP_COMMANDS,
 ];
 
 export type CommandRegistry = CommandLookup & { readonly all: readonly CommandDef[] };

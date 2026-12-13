@@ -48,9 +48,10 @@ export const VARS: readonly VarDef[] = [
   {
     name: "COLORTHEME",
     scope: "user",
-    schema: flag,
+    schema: int(0, 2),
     default: 0,
-    summary: "interface and canvas theme: 0 dark (Catppuccin Mocha), 1 light (Catppuccin Latte)",
+    summary:
+      "interface and canvas theme: 0 dark (Catppuccin Mocha), 1 light (Catppuccin Latte), 2 high contrast",
   },
   {
     name: "SNAPMODE",
@@ -93,6 +94,27 @@ export const VARS: readonly VarDef[] = [
     schema: int(0, 8),
     default: 4,
     summary: "decimal places shown for lengths",
+  },
+  {
+    name: "CLAYER",
+    scope: "drawing",
+    schema: z.string().min(1),
+    default: "0",
+    summary: "the current layer, by name: new objects are drawn on it",
+  },
+  {
+    name: "LTSCALE",
+    scope: "drawing",
+    schema: NumSchema.pipe(z.number().positive()),
+    default: 1,
+    summary: "global linetype scale: every dash pattern is multiplied by it",
+  },
+  {
+    name: "QPMODE",
+    scope: "user",
+    schema: flag,
+    default: 0,
+    summary: "Quick Properties: show a small properties panel when objects are selected",
   },
   {
     name: "LASTPOINT",
