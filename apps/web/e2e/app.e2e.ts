@@ -50,9 +50,12 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     if (outDir) rmSync(outDir, { recursive: true, force: true });
   });
 
-  /** A fresh page that records every uncaught exception and console error. */
+  /**
+   * A fresh page that records every uncaught exception and console error. Each in its own browser
+   * context: drawings live in IndexedDB now, and one test's drawing must not reopen in the next.
+   */
   const open = async () => {
-    const page = await browser.newPage();
+    const page = await (await browser.createBrowserContext()).newPage();
     page.setDefaultTimeout(5000); // a broken app fails in seconds, not puppeteer's 30
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
@@ -112,6 +115,44 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     await page.keyboard.press("z");
     await page.keyboard.up("Control");
     await shows(page, "count", "1 entity");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("the work survives a reload: same drawing, and U still takes back the whole LINE (Step 20)", async () => {
+    const { page, errors } = await open();
+    const bar = 'input[aria-label="command line"]';
+    for (const cmd of ["L", "0,0", "100,0", "100,50", ""]) {
+      await page.type(bar, cmd);
+      await page.keyboard.press("Enter");
+    }
+    await page.type(bar, "C");
+    await page.keyboard.press("Enter");
+    for (const cmd of ["0,0", "20"]) {
+      await page.type(bar, cmd);
+      await page.keyboard.press("Enter");
+    }
+    await shows(page, "count", "3 entities");
+    await shows(page, "save-state", "Saved in browser");
+    await shows(page, "title", "Drawing1 • · cadweb"); // • : not in a file yet
+
+    await page.reload();
+    await page.waitForSelector('[data-testid="canvas"] svg');
+    await shows(page, "count", "3 entities");
+    await shows(page, "title", "Drawing1 • · cadweb");
+    await page.type(bar, "U");
+    await page.keyboard.press("Enter");
+    await shows(page, "count", "2 entities"); // the circle
+    await page.type(bar, "U");
+    await page.keyboard.press("Enter");
+    await shows(page, "count", "0 entities"); // both segments of the LINE at once
+    await shows(page, "history", /LINE/);
+
+    // A second drawing in its own tab; the first is still there.
+    await page.click('button[title="New drawing"]');
+    await shows(page, "title", "Drawing2 · cadweb");
+    await page.click('.file-tabs button[role="tab"][aria-selected="false"]');
+    await shows(page, "title", "Drawing1 · cadweb"); // undone back to empty: same hash as saved, no dot
     expect(errors).toEqual([]);
     await page.close();
   });

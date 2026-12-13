@@ -76,6 +76,12 @@ export const TransactionRecordSchema = z.strictObject({
   /** Drawing hash before and after: verifies replay, and identifies states across languages. */
   hashBefore: z.string().min(1),
   hashAfter: z.string().min(1),
+  /**
+   * The command run this transaction belongs to (Step 20): a LINE of three segments is three
+   * transactions of one run, and U takes back the whole run, also after a reload. `id` is the run's
+   * first txId; `name` is what U prints. Optional and additive (log v1).
+   */
+  run: z.strictObject({ id: z.string().min(1), name: z.string().min(1) }).optional(),
   /** For undo / redo records: the txId of the transaction being undone or redone. */
   undoes: z.string().min(1).optional(),
   redoes: z.string().min(1).optional(),
@@ -92,3 +98,4 @@ export type PickVia = z.infer<typeof PickViaSchema>;
 export type Source = z.infer<typeof SourceSchema>;
 export type LoggedOp = z.infer<typeof LoggedOpSchema>;
 export type TransactionRecord = z.infer<typeof TransactionRecordSchema>;
+export type Run = NonNullable<TransactionRecord["run"]>;

@@ -2,7 +2,7 @@
 
 **Phase B · size L · depends on 17, 20 · checked against [ADR 0015](adr/0015-familiar-workflow-own-identity.md)**
 
-> **In this repo: start state.** Steps 17 and 20 ticked. **What exists:** `apps/web/src/controller.ts` (pure, Node-tested: input routing, Space-pan, wheel, `status()`), `App.tsx` (thin shell, test ids `canvas`, `hint`, `count`, `cursor`), `style.css`, the e2e harness from Step 15.
+> **In this repo: start state.** Steps 17 and 20 ticked. **What exists:** `apps/web/src/controller.ts` (pure, Node-tested: input routing, Space-pan, wheel, `status()`), `App.tsx` (thin shell, test ids `canvas`, `hint`, `count`, `cursor`), `style.css`, the e2e harness from Step 15. From Step 20: `apps/web/src/documents.ts` (`Documents`: open drawings, each with its own controller; New, Open, Save, Save As, Recent, recovery) and a minimal drawing-tab strip and file buttons in `App.tsx`; `NEW`/`OPEN`/`QSAVE`/`SAVEAS` are not command-line commands yet (a `shortcut:` for this step: the registry needs a way to reach `Documents`).
 >
 > **Touches:** `apps/web/src/` (new `workspace/` store, `ribbon/`, `statusbar/`, `palettes/`, `menus/`, `keymap.ts`, `icons/`), `packages/commands` (ribbon placement per command), e2e tests.
 >

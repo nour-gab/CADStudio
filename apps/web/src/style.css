@@ -16,6 +16,7 @@
   --accent-2: #cba6f7; /* mauve */
   --warn: #f9e2af; /* yellow */
   --ok: #a6e3a1; /* green */
+  --error: #f38ba8; /* red */
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -32,6 +33,7 @@
   --accent-2: #8839ef;
   --warn: #df8e1d;
   --ok: #40a02b;
+  --error: #d20f39;
 }
 
 * {
@@ -52,7 +54,7 @@ body {
 }
 .app {
   display: grid;
-  grid-template-rows: auto auto 1fr auto auto auto;
+  grid-template-rows: auto auto auto 1fr auto auto auto;
   height: 100%;
 }
 .spacer {
@@ -201,7 +203,8 @@ button.active {
 .variants summary:hover {
   background: var(--surface0);
 }
-.variants .menu {
+.variants .menu,
+.recent .menu {
   position: absolute;
   z-index: 10;
   top: 100%;
@@ -215,11 +218,13 @@ button.active {
   border-radius: 8px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
 }
-.variants .menu button {
+.variants .menu button,
+.recent .menu button {
   text-align: left;
   background: transparent;
 }
-.variants .menu button:hover {
+.variants .menu button:hover,
+.recent .menu button:hover {
   background: var(--surface0);
 }
 
@@ -266,6 +271,59 @@ button.active {
   width: 100%;
   height: 100%;
 }
+/* ---- drawings (Step 20) ---- */
+.loading {
+  padding: 24px;
+}
+.recent {
+  position: relative;
+}
+.recent summary {
+  list-style: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.recent summary::-webkit-details-marker {
+  display: none;
+}
+.recent summary:hover {
+  background: var(--surface0);
+}
+.file-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px 8px 0;
+  background: var(--mantle);
+  border-bottom: 1px solid var(--surface0);
+}
+.file-tab {
+  display: flex;
+  border-radius: 6px 6px 0 0;
+  font-size: 12px;
+}
+.file-tab .name,
+.file-tab .close {
+  padding: 2px 8px;
+  background: transparent;
+}
+.file-tab.active {
+  background: var(--base);
+}
+.file-tab .close:hover,
+.file-tab.new:hover {
+  background: var(--surface0);
+}
+.file-tab.new {
+  padding: 2px 8px;
+}
+.statusbar .save {
+  color: var(--subtext0);
+}
+.statusbar .save.error {
+  color: var(--error);
+}
+
 .layout-tabs {
   display: flex;
   gap: 2px;

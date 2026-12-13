@@ -1,7 +1,11 @@
 import { type RibbonButton, ribbonPanels } from "@cadweb/commands";
+import type { DrawingMeta } from "@cadweb/engine";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type Controller, opensCommandBar, TOGGLES } from "./controller";
-import { createSession } from "./session";
+import { type Doc, Documents } from "./documents";
+import { browserFiles, browserLocks } from "./persist/browser-ports";
+import { openIdbStore } from "./persist/idb";
+import { storagePreferences } from "./session";
 
 type Tab = "Home" | "View";
 const TABS: readonly Tab[] = ["Home", "View"];
@@ -29,6 +33,61 @@ const useSession = (session: Controller): number => {
   return useSyncExternalStore(store.subscribe, store.snapshot);
 };
 
+/** Re-render when the list of drawings, the active one, or a save state changes. */
+const useDocuments = (docs: Documents): number => {
+  const store = useMemo(() => {
+    let version = 0;
+    return {
+      subscribe: (notify: () => void) =>
+        docs.subscribe(() => {
+          version++;
+          notify();
+        }),
+      snapshot: () => version,
+    };
+  }, [docs]);
+  return useSyncExternalStore(store.subscribe, store.snapshot);
+};
+
+/** What the status bar says about saving: the log is the save, so this is about the browser copy. */
+const saveState = (d: Doc): string => {
+  const { pending, error } = d.log.state;
+  if (error) return `Not saved: ${error}`;
+  return pending > 0 ? "Saving…" : "Saved in browser";
+};
+
+/**
+ * Starts the drawings (reopening the ones that were open: crash recovery), then shows the
+ * workspace. Storage is asked to be persistent so the browser does not evict drawings under pressure.
+ */
+export function App() {
+  const [docs, setDocs] = useState<Documents | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    void (async () => {
+      try {
+        void navigator.storage?.persist?.();
+        const d = new Documents({
+          store: await openIdbStore(),
+          files: browserFiles(),
+          locks: browserLocks(),
+          prefs: storagePreferences(typeof localStorage === "undefined" ? undefined : localStorage),
+          // Safari has no requestIdleCallback
+          idle: (f) =>
+            "requestIdleCallback" in globalThis ? requestIdleCallback(() => f()) : setTimeout(f, 0),
+        });
+        await d.start();
+        setDocs(d);
+      } catch (e) {
+        setFailed(e instanceof Error ? e.message : String(e));
+      }
+    })();
+  }, []);
+  if (failed) return <p className="loading">Cannot start: {failed}</p>;
+  if (!docs) return <p className="loading">Opening drawings…</p>;
+  return <Workspace docs={docs} />;
+}
+
 /** ", L" for a tooltip: the command's first alias, the one students type. */
 const aliasOf = (session: Controller, name: string): string => {
   const alias = session.editor.commands.find(name)?.aliases[0];
@@ -55,9 +114,12 @@ const keyOf = (e: KeyboardEvent) => ({
  * The DOM shell. It converts browser events to numbers for the Controller and prints what the
  * Controller computes (frame, status). No geometry, no tool logic, no undo logic lives here.
  */
-export function App() {
-  const session = useMemo(createSession, []);
+function Workspace({ docs }: { docs: Documents }) {
+  useDocuments(docs);
+  const doc = docs.active;
+  const session = doc.controller;
   useSession(session);
+  const [recent, setRecent] = useState<readonly DrawingMeta[]>([]);
   const canvas = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [command, setCommand] = useState("");
@@ -100,13 +162,24 @@ export function App() {
   // command in the command bar (type `L` Enter, as in AutoCAD). The command bar's own keys stay its.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const k = keyOf(e);
+      // File keys work everywhere, also while typing in the command line.
+      if (k.ctrl && !k.alt && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        void docs.save(k.shift);
+        return;
+      }
+      if (k.ctrl && !k.alt && !k.shift && e.key === "o") {
+        e.preventDefault();
+        void docs.openFile();
+        return;
+      }
       if (e.key === "F2") {
         e.preventDefault();
         setShowHistory((v) => !v);
         return;
       }
       if (e.target instanceof HTMLInputElement) return;
-      const k = keyOf(e);
       if (opensCommandBar(k)) {
         e.preventDefault();
         setCommand((c) => c + e.key);
@@ -125,7 +198,24 @@ export function App() {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [session]);
+  }, [session, docs]);
+
+  // Leaving: snapshot when the page is hidden (it may never come back), and warn before closing
+  // while writes are still on their way to disk.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") docs.checkpointAll();
+    };
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (docs.pending) e.preventDefault();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("beforeunload", onUnload);
+    };
+  }, [docs]);
 
   const { svg } = session.frame();
   const status = session.status();
@@ -189,6 +279,45 @@ export function App() {
           cw
         </span>
         <div className="qat" role="toolbar" aria-label="quick access">
+          <button type="button" onClick={() => void docs.create()} title="New drawing">
+            New
+          </button>
+          <button
+            type="button"
+            onClick={() => void docs.openFile()}
+            title="Open a .cadweb file (Ctrl+O)"
+          >
+            Open
+          </button>
+          <button type="button" onClick={() => void docs.save()} title="Save (Ctrl+S)">
+            Save
+          </button>
+          <button type="button" onClick={() => void docs.save(true)} title="Save As (Ctrl+Shift+S)">
+            Save As
+          </button>
+          <details
+            className="recent"
+            onToggle={(e) => {
+              if (e.currentTarget.open) void docs.recent().then(setRecent);
+            }}
+          >
+            <summary title="Recent drawings">Recent</summary>
+            <div className="menu" role="menu">
+              {recent.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => {
+                    e.currentTarget.closest("details")?.removeAttribute("open");
+                    void docs.openRecent(m.id);
+                  }}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          </details>
           <button type="button" onClick={() => run(["_U"])} title="Undo (Ctrl+Z)">
             ↶
           </button>
@@ -196,7 +325,10 @@ export function App() {
             ↷
           </button>
         </div>
-        <span className="title">untitled · cadweb</span>
+        <span className="title" data-testid="title">
+          {doc.name}
+          {docs.modified(doc) ? " •" : ""} · cadweb
+        </span>
         <button
           type="button"
           className="theme"
@@ -269,6 +401,41 @@ export function App() {
             </>
           )}
         </div>
+      </div>
+
+      <div className="file-tabs" role="tablist" aria-label="open drawings">
+        {docs.docs.map((d, i) => (
+          <span key={d.id} className={i === docs.activeIndex ? "file-tab active" : "file-tab"}>
+            <button
+              type="button"
+              role="tab"
+              className="name"
+              aria-selected={i === docs.activeIndex}
+              onClick={() => docs.activate(i)}
+              title={docs.modified(d) ? `${d.name} (changes not saved to a file)` : d.name}
+            >
+              {d.name}
+              {docs.modified(d) ? " •" : ""}
+            </button>
+            <button
+              type="button"
+              className="close"
+              aria-label={`Close ${d.name}`}
+              title={`Close ${d.name} (it stays in Recent)`}
+              onClick={() => void docs.close(i)}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <button
+          type="button"
+          className="file-tab new"
+          onClick={() => void docs.create()}
+          title="New drawing"
+        >
+          +
+        </button>
       </div>
 
       <div
@@ -406,7 +573,11 @@ export function App() {
           </button>
         ))}
         {status.message && <span className="message">{status.message}</span>}
+        {docs.message && !status.message && <span className="message">{docs.message}</span>}
         <span className="spacer" />
+        <span data-testid="save-state" className={doc.log.state.error ? "save error" : "save"}>
+          {saveState(doc)}
+        </span>
         <span>{status.snap ?? ""}</span>
         <span data-testid="count">{status.count}</span>
       </div>

@@ -84,10 +84,67 @@ Open a 100k-entity drawing from a snapshot ≤ 1.5 s; autosave adds ≤ 1 ms to 
 
 ## Exit criteria
 
-- [ ] Killing the tab mid-command and reopening gives the same hash and the same undo history.
-- [ ] Several drawings open in tabs; Save, Save As and recent work.
-- [ ] ADR 0007 updated with the async sink.
+- [x] Killing the tab mid-command and reopening gives the same hash and the same undo history (up to the last durable write; property-tested at every cut, e2e reload in Firefox).
+- [x] Several drawings open in tabs; Save, Save As and recent work.
+- [x] ADR 0007 updated with the ~~async~~ queued sink.
 
+
+## How this step was built in the repo
+
+```mermaid
+flowchart TB
+  subgraph engine["packages/engine/src (headless)"]
+    SNAP["snapshot.ts<br/>EngineSnapshot: drawing, hash, seq, undo, redo"]
+    ENG["engine.ts<br/>snapshot(), resume(), absorb(); records carry run"]
+    PERS["persist.ts<br/>DrawingStore port, PersistentLog, openFromStore,<br/>memoryDrawingStore"]
+    FILE["cadweb-file.ts<br/>writeCadweb / readCadweb"]
+  end
+  subgraph web["apps/web/src"]
+    IDB["persist/idb.ts<br/>DrawingStore on IndexedDB"]
+    PORTS["persist/browser-ports.ts<br/>File System Access or download/upload; Web Locks"]
+    DOCS["documents.ts<br/>Documents: tabs, New, Open, Save, Save As, Recent, recovery"]
+    APP["App.tsx<br/>drawing tabs, file buttons, save state"]
+  end
+  SNAP --> ENG --> PERS
+  ENG --> FILE
+  PERS --> IDB
+  DOCS --> PERS
+  DOCS --> FILE
+  DOCS --> PORTS
+  APP --> DOCS
+```
+
+**What changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| async-aware engine sink with rollback on failure | `OpSink` stays synchronous; `PersistentLog` queues and writes in order; failures are shown and retried, never rolled back | the engine and every test keep their synchronous contract; a rollback would delete work the student can still see and save ([ADR 0007 update](adr/0007-local-first-persistence.md#update-step-20-the-sink-stays-synchronous-the-disk-follows-in-order)) |
+| open = snapshot + replay | snapshot **with both undo stacks**, + later records | replaying the whole log to rebuild undo would break the 1.5 s budget on big drawings |
+| — | records carry `run: {id, name}` | after a reload `U` must still take back a whole LINE; this also deleted the runtime's in-memory `#runOf` map (and its `shortcut:`) |
+| `.cadweb` = snapshot + log tail | one snapshot (history included) and a name | the tail is always empty at Save; the full log stays in the browser |
+| recovery dialog for drawings newer than their last save | the drawings that were open reopen by themselves ("Recovered N drawings."); a `•` marks changes not in a file | nothing is ever lost in the browser, so there is nothing to choose; the dot answers "is this in my file?" |
+| mismatch opens read-only | the tail from the first record that fails verification is dropped, the rest opens, with a message | the student keeps working on the last state that can be trusted |
+| `SAVETIME`-like variable | snapshot every 200 records on idle, and when the page is hidden | one constant until someone needs to tune it |
+| `NEW`, `OPEN`, `QSAVE`, `SAVEAS` at the command line | buttons, drawing tabs, Ctrl+S, Ctrl+Shift+S, Ctrl+O | app-level commands need the registry to reach the document manager: `shortcut:` for Step 21's shell |
+| two tabs, same drawing | a Web Lock; the second tab says it is open elsewhere (and starts a new drawing on startup) | read-only viewing needs read-only editors, not built yet |
+
+**Measurements** (Node, this machine): open a 100k-entity snapshot 0.72 s (budget 1.5 s); a commit with the persistent log 0.050 ms vs 0.043 ms without (budget: +1 ms); snapshot of 100k entities to JSON 146 ms (done on idle, not per commit).
+
+**Tests:** 1,000 random sessions cut at a random point: `resume(snapshot, later records)` equals the live engine (drawing, hash, seq, undo, redo); crash at any write (300 sessions, random checkpoints, the store dies after k writes): reopening gives exactly the state after the last durable write; a failed write keeps its place and `retry()` finishes in order; a stored record that fails verification is dropped with its tail; a tampered snapshot is refused; `.cadweb` round trip with history, newer-version and non-file errors; after `resume`, `U` takes back a whole LINE and prints `LINE`; `Documents` (reload recovery with undo, Save/Open across stores, a bad file, close + Recent, the theme shared by all drawings, the lock); e2e in a real browser: draw, reload, same drawing, `U` twice takes back the circle then the whole LINE, a second drawing in its own tab.
+
+| Sabotage | Caught by |
+|---|---|
+| a write counted as done before it completes (state ahead of the disk, out of order) | crash-at-any-write property |
+| snapshot opened without the hash check | tampered snapshot test |
+| the undo stack not saved in the snapshot | snapshot + replay property, reopen-then-U runtime test |
+
+**API notes for later steps**
+
+- `Documents` (apps/web) owns the open drawings: `docs.active.controller` is today's single controller; Step 21 renders the tabs and Recent from it (`docs.docs`, `activate`, `create`, `close`, `recent`, `openRecent`, `openFile`, `save(as)`, `message`).
+- A drawing's state for any other storage (an export, a server later) is `engine.snapshot()` / `Engine.resume(snapshot, records, ports)`; files are `writeCadweb` / `readCadweb`.
+- `DrawingStore` is the port for a server-side store later; `memoryDrawingStore()` for tests and the CLI.
+- Every record has `run` when it came from a command run; U groups by it (`engine.undoTop.run`).
+- e2e pages each get their own browser context (drawings persist per origin).
 
 ## When the step is built
 

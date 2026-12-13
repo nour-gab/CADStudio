@@ -1,7 +1,7 @@
 import type { Drawing, Entity, EntityRegistry } from "@cadweb/doc-model";
 import type { Command, Engine } from "@cadweb/engine";
 import { type BBox, distance, type Vec2 } from "@cadweb/geometry";
-import { formatOpError, OpError, type Pick, type PickVia } from "@cadweb/ops";
+import { formatOpError, OpError, type Pick, type PickVia, type Run } from "@cadweb/ops";
 import { formatNumber, formatPrompt, type Keyword, matchKeyword } from "./prompt";
 import { parseTypedPoint } from "./typed-input";
 import { type Vars, varDef } from "./vars";
@@ -126,10 +126,9 @@ type Frame = {
   picked: string[];
   commits: number;
   answers: number;
-  /** This command run, once it has committed: U takes back all of its transactions at once. */
+  /** This command run, once it has committed (logged in each record): U takes it back whole. */
   run?: Run;
 };
-type Run = { readonly name: string };
 
 const NUMBER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
 
@@ -160,8 +159,6 @@ export class Runtime {
   readonly #ctx: ScriptContext;
   readonly #stack: Frame[] = [];
   readonly #history: string[] = [];
-  /** Which command run committed each transaction. shortcut: grows with the session like the engine's undo stack; trim both together when Step 20 caps history. */
-  readonly #runOf = new Map<string, Run>();
   readonly #listeners = new Set<() => void>();
   #message: string | null = null;
   #failure: string | null = null;
@@ -529,9 +526,11 @@ export class Runtime {
     switch (e.kind) {
       case "commit":
         try {
-          const record = engine.execute(e.command, { picks: this.#picksFor(frame, e.command) });
-          frame.run ??= { name: frame.def.name };
-          this.#runOf.set(record.txId, frame.run);
+          const record = engine.execute(e.command, {
+            picks: this.#picksFor(frame, e.command),
+            run: frame.run ?? { name: frame.def.name },
+          });
+          frame.run = record.run;
           frame.commits++;
           return true;
         } catch (err) {
@@ -563,9 +562,9 @@ export class Runtime {
     const top = () => (kind === "undo" ? engine.undoTop : engine.redoTop);
     const first = top();
     if (first === undefined) return false;
-    const run = this.#runOf.get(first);
+    const run = first.run;
     do engine[kind]();
-    while (run && top() !== undefined && this.#runOf.get(top() as string) === run);
+    while (run && top()?.run?.id === run.id);
     if (run && kind === "undo") this.#say(run.name);
     return true;
   }

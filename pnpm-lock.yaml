@@ -71,6 +71,9 @@ importers:
       '@cadweb/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
+      '@cadweb/ops':
+        specifier: workspace:*
+        version: link:../../packages/ops
       '@cadweb/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer

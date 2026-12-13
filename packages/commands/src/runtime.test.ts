@@ -1,5 +1,12 @@
 import type { Circle, Line, Polyline } from "@cadweb/doc-model";
-import { createLine, deleteEntities, memorySink } from "@cadweb/engine";
+import {
+  createLine,
+  deleteEntities,
+  Engine,
+  fixedClock,
+  memorySink,
+  sequentialIds,
+} from "@cadweb/engine";
 import { createTestEngine } from "@cadweb/engine/testkit";
 import type { TransactionRecord } from "@cadweb/ops";
 import { describe, expect, it } from "vitest";
@@ -377,5 +384,19 @@ describe("drawing-scope variables live in the drawing (Step 19)", () => {
     vars.set("SNAPMODE", 1); // already 1
     expect(engine.doc.vars).toEqual({});
     expect(sink.records).toHaveLength(0);
+  });
+});
+
+describe("undo history survives a reopen (Step 20)", () => {
+  it("after resume, U still takes back a whole LINE run and names it", () => {
+    const { engine, type } = setup();
+    type("LINE", "0,0", "10,0", "10,10", "0,10", "");
+    expect(engine.doc.entities.size).toBe(3);
+    const snap = JSON.parse(JSON.stringify(engine.snapshot()));
+    const reopened = Engine.resume(snap, [], { ids: sequentialIds(), clock: fixedClock() });
+    const rt = headlessRuntime(reopened, { vars: new Vars() });
+    rt.submit("U");
+    expect(reopened.doc.entities.size).toBe(0);
+    expect(rt.history.at(-1)).toBe("LINE");
   });
 });

@@ -27,6 +27,7 @@
     "@cadweb/editor": "workspace:*",
     "@cadweb/engine": "workspace:*",
     "@cadweb/geometry": "workspace:*",
+    "@cadweb/ops": "workspace:*",
     "@cadweb/renderer": "workspace:*",
     "@cadweb/view": "workspace:*",
     "react": "^19.3.1",

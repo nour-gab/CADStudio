@@ -1,7 +1,6 @@
 import { type Preferences, Vars } from "@cadweb/commands";
-import { createDrawing } from "@cadweb/doc-model";
 import { Editor } from "@cadweb/editor";
-import { Engine, systemClock, uuidV7Ids } from "@cadweb/engine";
+import type { Engine } from "@cadweb/engine";
 import { createCamera, Viewport } from "@cadweb/view";
 import { Controller } from "./controller";
 
@@ -32,17 +31,9 @@ export const storagePreferences = (storage: Storage | undefined): Preferences =>
 
 /**
  * One drawing session = one engine + one editor + one viewport + the controller between input and
- * them. The app passes the real ports (time-ordered UUIDv7 ids, the system clock); tests pass
- * createTestEngine(). Nothing else in the app holds state about the drawing.
+ * them. Each open drawing has its own (Documents keeps the list); nothing else holds drawing state.
  */
-export const createSession = (): Controller => {
-  const engine = new Engine({
-    drawing: createDrawing("untitled"),
-    ids: uuidV7Ids(),
-    clock: systemClock,
-  });
-  const storage = typeof localStorage === "undefined" ? undefined : localStorage;
-  const prefs = storagePreferences(storage);
+export const createController = (engine: Engine, prefs: Preferences): Controller => {
   const editor = new Editor({ engine, vars: new Vars(prefs) });
   // First visit: follow the system's light or dark setting; after that the student's choice.
   if (
@@ -51,6 +42,5 @@ export const createSession = (): Controller => {
   )
     editor.vars.set("COLORTHEME", 1);
   // A placeholder size: the canvas reports its real size before the first paint (ResizeObserver).
-  const viewport = new Viewport(createCamera(800, 600));
-  return new Controller(editor, viewport);
+  return new Controller(editor, new Viewport(createCamera(800, 600)));
 };

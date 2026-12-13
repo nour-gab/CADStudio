@@ -2,7 +2,9 @@ import {
   combineHash,
   createDrawing,
   type Drawing,
+  DrawingSchema,
   defaultRegistry,
+  drawingToJson,
   type EntityRegistry,
   entitySum,
   metaHash,
@@ -17,16 +19,23 @@ import {
   OpError,
   type Pick as OpPick,
   PickSchema,
+  type Run,
   type Source,
   type TransactionRecord,
 } from "@cadweb/ops";
 import { memorySink } from "./adapters";
 import type { Command } from "./commands";
 import type { Clock, IdGenerator, OpSink } from "./ports";
+import { type EngineSnapshot, EngineSnapshotSchema, type HistoryEntry } from "./snapshot";
 
 export type ExecuteOptions = {
   /** How the user obtained the command's point arguments (snapped, typed, free). Logged, not replayed. */
   picks?: readonly OpPick[];
+  /**
+   * The command run this transaction belongs to: `{ name }` starts a run (its id becomes this
+   * transaction's txId), `{ id, name }` from an earlier record continues it.
+   */
+  run?: { readonly id?: string; readonly name: string };
 };
 
 /** Does `path` lead to a point ([x, y], two finite numbers) inside `args`? */
@@ -69,8 +78,6 @@ export type EngineOptions = {
   onListenerError?: (error: unknown, event: EngineEvent) => void;
 };
 
-/** What we remember about each committed user action so it can be undone and redone. */
-type HistoryEntry = { forward: Op[]; inverse: Op[]; txId: string };
 type Kind = "do" | "undo" | "redo";
 /** The state after applying some ops, computed before anything is changed. */
 type Next = { doc: Drawing; inverse: Op[]; meta: bigint; sum: bigint };
@@ -142,13 +149,55 @@ export class Engine {
   get registry(): EntityRegistry {
     return this.#registry;
   }
-  /** The txId that undo would take back next (the runtime groups a command's transactions by it). */
-  get undoTop(): string | undefined {
-    return this.#undoStack.at(-1)?.txId;
+  /** What undo would take back next, and its command run (the runtime undoes a run at a time). */
+  get undoTop(): { readonly txId: string; readonly run?: Run } | undefined {
+    return this.#undoStack.at(-1);
   }
-  /** The txId that redo would bring back next. */
-  get redoTop(): string | undefined {
-    return this.#redoStack.at(-1)?.txId;
+  /** What redo would bring back next. */
+  get redoTop(): { readonly txId: string; readonly run?: Run } | undefined {
+    return this.#redoStack.at(-1);
+  }
+
+  /**
+   * Everything needed to carry on later (Step 20): the drawing in its file form, its hash, the next
+   * seq and both history stacks. Opening = resume(snapshot, later records), so undo survives reloads
+   * without replaying the whole log.
+   */
+  snapshot(): EngineSnapshot {
+    return {
+      drawing: drawingToJson(this.#doc),
+      hash: this.hash,
+      seq: this.#seq,
+      undo: this.#undoStack.map((e) => ({ ...e })),
+      redo: this.#redoStack.map((e) => ({ ...e })),
+    };
+  }
+
+  /**
+   * The inverse of snapshot, then the records written after it (verified one by one, as restore).
+   * Throws an OpError if the snapshot's drawing does not hash to the hash it claims.
+   */
+  static resume(
+    snapshot: unknown,
+    records: readonly TransactionRecord[],
+    opts: Omit<EngineOptions, "drawing">,
+  ): Engine {
+    const snap = EngineSnapshotSchema.parse(snapshot);
+    const engine = new Engine({ ...opts, drawing: DrawingSchema.parse(snap.drawing) });
+    if (engine.hash !== snap.hash)
+      throw new OpError("INVALID", "snapshot: the drawing does not match its hash", {
+        path: ["snapshot", "hash"],
+      });
+    engine.#seq = snap.seq;
+    engine.#undoStack.push(...(snap.undo as HistoryEntry[]));
+    engine.#redoStack.push(...(snap.redo as HistoryEntry[]));
+    for (const record of records) engine.#absorb(record);
+    return engine;
+  }
+
+  /** The seq the next record will get. */
+  get seq(): number {
+    return this.#seq;
   }
 
   get canUndo(): boolean {
@@ -179,12 +228,17 @@ export class Engine {
     const ops = command.build(this.#doc, { registry: this.#registry, ids: this.#ids });
     if (ops.length === 0)
       throw new OpError("INVALID", `command "${command.name}" produced no operations`);
-    return this.#commit(ops, "do", {
-      command: command.name,
-      args: command.args,
-      ...(picks.length > 0 && { picks: picks.map((p) => PickSchema.parse(p)) }),
-      source: this.#opts.source ?? "canvas",
-    });
+    return this.#commit(
+      ops,
+      "do",
+      {
+        command: command.name,
+        args: command.args,
+        ...(picks.length > 0 && { picks: picks.map((p) => PickSchema.parse(p)) }),
+        source: this.#opts.source ?? "canvas",
+      },
+      opts.run,
+    );
   }
 
   /** Undo the last action. The undo is itself logged as a new transaction (the log is append-only). */
@@ -239,6 +293,7 @@ export class Engine {
     ops: Op[],
     kind: Kind,
     fields: Pick<TransactionRecord, "command" | "args" | "picks" | "source" | "undoes" | "redoes">,
+    run?: ExecuteOptions["run"],
   ): TransactionRecord {
     const next = this.#next(ops);
     const logged: LoggedOp[] = ops.map((op, i) => ({
@@ -246,15 +301,17 @@ export class Engine {
       op,
       inverse: next.inverse[ops.length - 1 - i] as Op,
     }));
+    const txId = this.#ids.next();
     const { episodeId, taskId, meta } = this.#opts;
     const record: TransactionRecord = {
       logVersion: LOG_VERSION,
-      txId: this.#ids.next(),
+      txId,
       seq: this.#seq,
       drawingId: this.#doc.id,
       schemaVersion: this.#doc.schemaVersion,
       sessionId: this.#sessionId,
       ...fields,
+      ...(run && { run: { id: run.id ?? txId, name: run.name } }),
       actor: this.#opts.actor ?? { type: "human", id: "local" },
       clientTs: this.#opts.clock.now(),
       ops: logged,
@@ -277,7 +334,15 @@ export class Engine {
     return record;
   }
 
-  /** Take a record from an existing log: verify it against the current state, then install it. */
+  /**
+   * Take a record from an existing log (a reopened drawing's tail): verify it against the current
+   * state (seq, drawing, hashes, undo/redo targets), then install it. Throws an OpError and changes
+   * nothing if it does not fit. Not sent to the sink, listeners not notified.
+   */
+  absorb(record: TransactionRecord): void {
+    this.#absorb(record);
+  }
+
   #absorb(record: TransactionRecord): void {
     const at = `log record seq ${record.seq} (${record.txId})`;
     const fail = (why: string) => {
@@ -304,7 +369,8 @@ export class Engine {
     this.#sum = next.sum;
     this.#seq = record.seq + 1;
     if (kind === "do") {
-      this.#undoStack.push({ forward, inverse: next.inverse, txId: record.txId });
+      const entry: HistoryEntry = { forward, inverse: next.inverse, txId: record.txId };
+      this.#undoStack.push(record.run ? { ...entry, run: record.run } : entry);
       this.#redoStack.length = 0; // a new action branches history
     } else if (kind === "undo") {
       this.#redoStack.push(this.#undoStack.pop() as HistoryEntry);
