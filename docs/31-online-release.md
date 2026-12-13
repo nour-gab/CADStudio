@@ -2,6 +2,14 @@
 
 **Phase D · size M · depends on everything in Part 3**
 
+> **In this repo: start state.** Every Part 3 step ticked. **What exists:** the production build and preview server used by the e2e harness (Step 15), CI with `pnpm check`, `pnpm e2e`, `pnpm docs:check`.
+>
+> **Touches:** `apps/web` (manifest, service worker, launch queue, help pages), `.github/workflows/` (deploy, budgets), `infra/` (static hosting, headers).
+>
+> **Hands off:** M2. **Gate D is run in this step**; Part 4 gets planned from its outline.
+>
+> **Checkpoint:** `pnpm check`, `pnpm e2e`, budgets green in CI; gate D checklist in the as-built section.
+
 ## Why
 
 "Use it online" means: open a link on a lab computer, work offline on a train, install it like a desktop app, double-click a `.dxf` and have it open. And the release has to stay fast and correct after M2, so the budgets move into CI.
@@ -66,4 +74,9 @@ sequenceDiagram
 ## Exit criteria
 
 - [ ] Gate D: DXF interop with three programs, 60 fps at 200k, offline install, M2 exit test green in Chrome and Firefox, parity at target.
-- [ ] Part 4 planned in detail from the [outline](../part-3-plan.md#part-4-and-later-the-rest-of-the-replica).
+- [ ] Part 4 planned in detail from the [outline](design/part-3-plan.md#part-4-and-later-the-rest-of-the-replica).
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

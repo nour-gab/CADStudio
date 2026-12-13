@@ -41,6 +41,26 @@ Part 2, the browser editor:
 - [x] [Step 15: browser test](15-browser-test.md)
 - [ ] [Step 16: recap](16-recap-part-2.md)
 
-## M2 and later
+## M2: Part 3, a behavioural replica of desktop CAD drafting
 
-Part 3 (M2) is planned as steps 17–31 in [design/part-3-plan.md](design/part-3-plan.md), with a spec per step in [design/part-3/](design/part-3/). Each step gets its tutorial doc when it starts. Overall plan: [design/roadmap.md](design/roadmap.md).
+Plan: [design/part-3-plan.md](design/part-3-plan.md). Each step doc opens with its start state, what it touches, what it hands off, and its checkpoint. Step 17 starts with the Part 3 prep (Step 16 ticked, e2e fix, `pnpm docs:check`). Step 18 may run in parallel with 17, and Step 28 any time after 19.
+
+- [ ] [Step 17: command runtime, command line, system variables](17-command-runtime.md)
+- [ ] [Step 18: geometry kernel v2](18-geometry-kernel-v2.md)
+- [ ] [Step 19: document model v2, entity store](19-document-model-v2.md)
+- [ ] [Step 20: saving, recovery, several drawings · gate A](20-saving-and-recovery.md)
+- [ ] [Step 21: workspace shell](21-workspace-shell.md)
+- [ ] [Step 22: layers and properties](22-layers-and-properties.md)
+- [ ] [Step 23: selection sets and grips](23-selection-and-grips.md)
+- [ ] [Step 24: drafting aids · gate B](24-drafting-aids.md)
+- [ ] [Step 25: draw commands](25-draw-commands.md)
+- [ ] [Step 26: modify I](26-modify-i.md)
+- [ ] [Step 27: modify II, clipboard](27-modify-ii.md)
+- [ ] [Step 28: inquiry, units, templates · gate C](28-inquiry-units-templates.md)
+- [ ] [Step 29: WebGL renderer](29-webgl-renderer.md)
+- [ ] [Step 30: DXF in and out](30-dxf.md)
+- [ ] [Step 31: online release · gate D](31-online-release.md)
+
+## M3 and later
+
+Part 4 (annotation and output) is planned at gate D from the [outline](design/part-3-plan.md#part-4-and-later-the-rest-of-the-replica). Overall plan: [design/roadmap.md](design/roadmap.md).

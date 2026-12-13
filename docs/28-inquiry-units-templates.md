@@ -2,6 +2,14 @@
 
 **Phase C · size M · depends on 17, 19**
 
+> **In this repo: start state.** Steps 17 and 19 ticked (can run any time after them). **What exists:** the prompt formatter from Step 17 prints decimals only; `units` in the drawing; `AUNITS`, `LUNITS`, `LUPREC`, `AUPREC`, `ANGBASE`, `ANGDIR` sysvars declared.
+>
+> **Touches:** `commands/src/units/` (formatter and parser), `commands` (inquiry scripts, `UNITS`, `LIMITS`), templates in `apps/web/public/templates/`, `parity/`.
+>
+> **Hands off:** `formatLength`, `parseLength`, `formatAngle`, `parseAngle` used by every prompt, palette and `LIST`.
+>
+> **Checkpoint:** `pnpm check`.
+
 ## Why
 
 Engineering students check their work by measuring (`DIST`, `AREA`, `LIST`), and the disciplines write numbers differently: millimetres in mechanical, feet-and-inches in US architecture, bearings in civil. Getting a length's text exactly right is part of the replica.
@@ -55,3 +63,8 @@ flowchart LR
 
 - [ ] All unit formats round-trip; inquiry transcripts match.
 - [ ] Templates for metric and imperial.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

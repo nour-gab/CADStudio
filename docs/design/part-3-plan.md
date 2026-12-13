@@ -76,7 +76,7 @@ Priorities come from coursework: **P0** used in nearly every first-year exercise
 
 ## The steps
 
-Fifteen steps, in four phases with a gate at the end of each. Each step has its own spec in [part-3/](part-3/), written as an engineering plan: scope, design, work breakdown, tests, budgets, risks, exit criteria. Every step keeps the loop of Parts 1–2: measure, implement, property and differential tests, break it on purpose, write "as built", tick [progress](../progress.md). **Every command also ships with an eval task and its checker** ([agent-and-rl](agent-and-rl.md)).
+Fifteen steps, in four phases with a gate at the end of each. Each step is its own doc, `docs/17-…` to `docs/31-…`, written as an engineering plan: a start box (start state, what it touches, what it hands off, checkpoint), scope, design, work breakdown, tests, budgets, risks, exit criteria. Run one with "improve the plan, then implement @docs/17-command-runtime.md", as in Part 2. Every step keeps the loop of Parts 1–2: measure, implement, property and differential tests, break it on purpose, write "as built", tick [progress](../progress.md). **Every command also ships with an eval task and its checker** ([agent-and-rl](agent-and-rl.md)).
 
 ```mermaid
 flowchart LR
@@ -121,21 +121,21 @@ flowchart LR
 
 | Step | Spec | One line | Size | New ADR |
 |---|---|---|---|---|
-| 17 | [command runtime](part-3/17-command-runtime.md) | commands as input-request scripts; command line with prompts, options, transparent commands; system variables | L | [0016](../adr/0016-commands-as-input-scripts.md), [0017](../adr/0017-system-variables.md) |
-| 18 | [geometry kernel v2](part-3/18-geometry-kernel-v2.md) | arc, ellipse, bulge segments, spline; intersections, offset, trim parameters | L | update [0004](../adr/0004-geometry-kernel.md) |
-| 19 | [document model v2](part-3/19-document-model-v2.md) | DXF tables (layers, linetypes), ACI colour, lineweight, new entities, schema migration, entity store | L | entity store |
-| 20 | [saving](part-3/20-saving-and-recovery.md) | IndexedDB log + snapshots, autosave, crash recovery, several drawings open | M | update [0007](../adr/0007-local-first-persistence.md) |
-| 21 | [workspace shell](part-3/21-workspace-shell.md) | ribbon, application menu, quick access, drawing tabs, command window, status bar, palettes, keymap, themes | L | |
-| 22 | [layers + properties](part-3/22-layers-and-properties.md) | layer manager, layer dropdown, Properties palette, `MATCHPROP`, `LAYISO` | M | |
-| 23 | [selection + grips](part-3/23-selection-and-grips.md) | `Select objects:` with every option, `PICKFIRST`, `QSELECT`, grips and grip modes | M | |
-| 24 | [drafting aids](part-3/24-drafting-aids.md) | every object snap, ortho, polar, object tracking, dynamic input, `FROM`, snap and grid | L | |
-| 25 | [draw](part-3/25-draw-commands.md) | `ARC`, `CIRCLE`, `PLINE` with arcs, `RECTANG`, `POLYGON`, `ELLIPSE`, `POINT`, `XLINE`, `RAY`, `DONUT`, `SPLINE` | L | |
-| 26 | [modify I](part-3/26-modify-i.md) | `OFFSET`, `TRIM`, `EXTEND`, `FILLET`, `CHAMFER` | L | |
-| 27 | [modify II](part-3/27-modify-ii.md) | `COPY`, `ROTATE`, `SCALE`, `MIRROR`, `STRETCH`, `ARRAY`, `BREAK`, `JOIN`, `EXPLODE`, `PEDIT`, `LENGTHEN`, `ALIGN`, `DIVIDE`, `MEASURE`, clipboard | L | |
-| 28 | [inquiry + units](part-3/28-inquiry-units-templates.md) | `DIST`, `AREA`, `ID`, `LIST`; `UNITS` formats; `LIMITS`; templates | M | |
-| 29 | [WebGL renderer](part-3/29-webgl-renderer.md) | second renderer adapter; linetypes, lineweights, highlight, grips at 60 fps | L | update [0006](../adr/0006-webgl-renderer.md) |
-| 30 | [DXF](part-3/30-dxf.md) | `@cadweb/dxf` read and write R12/2000/2018, unknown data preserved | L | update [0008](../adr/0008-file-formats.md) |
-| 31 | [online release](part-3/31-online-release.md) | installable offline app, file handling, deploy, budgets in CI, M2 exit test | M | |
+| 17 | [command runtime](../17-command-runtime.md) | commands as input-request scripts; command line with prompts, options, transparent commands; system variables | L | [0016](../adr/0016-commands-as-input-scripts.md), [0017](../adr/0017-system-variables.md) |
+| 18 | [geometry kernel v2](../18-geometry-kernel-v2.md) | arc, ellipse, bulge segments, spline; intersections, offset, trim parameters | L | update [0004](../adr/0004-geometry-kernel.md) |
+| 19 | [document model v2](../19-document-model-v2.md) | DXF tables (layers, linetypes), ACI colour, lineweight, new entities, schema migration, entity store | L | entity store |
+| 20 | [saving](../20-saving-and-recovery.md) | IndexedDB log + snapshots, autosave, crash recovery, several drawings open | M | update [0007](../adr/0007-local-first-persistence.md) |
+| 21 | [workspace shell](../21-workspace-shell.md) | ribbon, application menu, quick access, drawing tabs, command window, status bar, palettes, keymap, themes | L | |
+| 22 | [layers + properties](../22-layers-and-properties.md) | layer manager, layer dropdown, Properties palette, `MATCHPROP`, `LAYISO` | M | |
+| 23 | [selection + grips](../23-selection-and-grips.md) | `Select objects:` with every option, `PICKFIRST`, `QSELECT`, grips and grip modes | M | |
+| 24 | [drafting aids](../24-drafting-aids.md) | every object snap, ortho, polar, object tracking, dynamic input, `FROM`, snap and grid | L | |
+| 25 | [draw](../25-draw-commands.md) | `ARC`, `CIRCLE`, `PLINE` with arcs, `RECTANG`, `POLYGON`, `ELLIPSE`, `POINT`, `XLINE`, `RAY`, `DONUT`, `SPLINE` | L | |
+| 26 | [modify I](../26-modify-i.md) | `OFFSET`, `TRIM`, `EXTEND`, `FILLET`, `CHAMFER` | L | |
+| 27 | [modify II](../27-modify-ii.md) | `COPY`, `ROTATE`, `SCALE`, `MIRROR`, `STRETCH`, `ARRAY`, `BREAK`, `JOIN`, `EXPLODE`, `PEDIT`, `LENGTHEN`, `ALIGN`, `DIVIDE`, `MEASURE`, clipboard | L | |
+| 28 | [inquiry + units](../28-inquiry-units-templates.md) | `DIST`, `AREA`, `ID`, `LIST`; `UNITS` formats; `LIMITS`; templates | M | |
+| 29 | [WebGL renderer](../29-webgl-renderer.md) | second renderer adapter; linetypes, lineweights, highlight, grips at 60 fps | L | update [0006](../adr/0006-webgl-renderer.md) |
+| 30 | [DXF](../30-dxf.md) | `@cadweb/dxf` read and write R12/2000/2018, unknown data preserved | L | update [0008](../adr/0008-file-formats.md) |
+| 31 | [online release](../31-online-release.md) | installable offline app, file handling, deploy, budgets in CI, M2 exit test | M | |
 
 Sizes for one developer working with an assistant: **S** ≤ 3 days, **M** ≤ 1 week, **L** ≤ 2 weeks. Part 3 is about **5 months**; the gates are where to re-plan.
 
@@ -178,6 +178,7 @@ Proposed additions to `LAYERS` in `.dependency-cruiser.cjs`:
 | Package | May import |
 |---|---|
 | `commands` | engine, ops, doc-model, geometry |
+| `evals` | commands, engine, ops, doc-model, geometry |
 | `editor` | + commands |
 | `dxf` | doc-model, geometry |
 

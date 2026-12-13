@@ -2,6 +2,14 @@
 
 **Phase C · size L · depends on 18, 23, 25**
 
+> **In this repo: start state.** Steps 18, 23 and 25 ticked. **What exists:** kernel `intersect`, `paramOf`, `split`, `offset`, `filletSolve`, `chamferSolve` (Step 18); `getSelection` (Step 23); sysvars `OFFSETDIST`, `FILLETRAD` (Step 17).
+>
+> **Touches:** `engine` (`entity.split`, `entity.replace` commands if not already present), `commands/src/modify/`, `evals`, `parity/`.
+>
+> **Hands off:** the five most-used modify commands. **Gate C (beta) starts counting after this step.**
+>
+> **Checkpoint:** `pnpm check`; L3 ≥ 95 % on the step's sessions; the fuzz suite (random drawings × random picks) green.
+
 ## Why
 
 These five are what students use most after `LINE`, and the hardest to make identical: they depend on picking the right side, the right piece and the right corner, and they fail in visible ways at the edges. They get the most property tests in the project.
@@ -69,3 +77,8 @@ Each pick in `TRIM` quick mode at 100k entities ≤ 10 ms (spatial index narrows
 
 - [ ] The five commands with every option; L3 parity ≥ 95 % on their sessions.
 - [ ] Gate C can start counting.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

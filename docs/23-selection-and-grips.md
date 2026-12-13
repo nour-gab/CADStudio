@@ -2,6 +2,14 @@
 
 **Phase B · size M · depends on 17, 19**
 
+> **In this repo: start state.** Steps 17 and 19 ticked. **What exists:** `applySelection`, `SelectionMode` and `SelectionOptions` in `editor/src/selection.ts`; `SpatialIndex` with `BoxMode` window/crossing; the Part 2 select tool, ported to a script in Step 17; registry v2 `grips`/`moveGrip` stubs from Step 19.
+>
+> **Touches:** `commands` (the `selection` request and its options), `editor/src/selection.ts`, `editor/src/spatial/` (fence and polygon queries), `doc-model` registry (grips per entity), `renderer` (grip and highlight overlay).
+>
+> **Hands off:** `getSelection` for every command that asks for objects; grips per entity type; Previous and Last sets.
+>
+> **Checkpoint:** `pnpm check`, `pnpm e2e`.
+
 ## Why
 
 `Select objects:` is the most frequent prompt in desktop CAD, and its options (`W`, `C`, `F`, `WP`, `CP`, `ALL`, `L`, `P`, `R`, `A`, Shift to remove) are pure muscle memory. Grips are how students edit without commands at all. Both must feel identical.
@@ -71,3 +79,8 @@ stateDiagram-v2
 
 - [ ] Every selection option works in any command that asks for objects.
 - [ ] Grips and their five modes, with Copy and Base point, match the transcripts.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

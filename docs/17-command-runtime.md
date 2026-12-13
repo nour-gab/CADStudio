@@ -1,6 +1,16 @@
 # Step 17: Command runtime, command line and system variables
 
-**Phase A · size L · depends on Part 2 · decides [ADR 0016](../../adr/0016-commands-as-input-scripts.md) and [ADR 0017](../../adr/0017-system-variables.md)**
+**Phase A · size L · depends on Part 2 · decides [ADR 0016](adr/0016-commands-as-input-scripts.md) and [ADR 0017](adr/0017-system-variables.md)**
+
+> **In this repo: start state.** Steps 1–15 ticked. **Part 3 prep, one commit before anything else:** (1) work through [Step 16](16-recap-part-2.md) and tick it; (2) fix the dead scroll assertion found in the Step 15 review: in `apps/web/e2e/app.e2e.ts` dispatch a ctrl `WheelEvent` on the canvas and assert `defaultPrevented`, then check that removing `preventDefault()` in `onWheel` fails it; (3) add `pnpm docs:check`: every Mermaid block **rendered** in a real browser with the Mermaid versions GitHub and the preview use, plus links and anchors (parsing alone missed the errors fixed on 2026-12-13); skipped without a browser, run in CI next to `pnpm e2e`.
+>
+> **What exists:** commands are `defineCommand` specs in `packages/engine/src/commands.ts` (`line.create`, `circle.create`, `polyline.create`, `rect.create`, `move`, `rotate`, `mirror`, `copy`, `delete`, `layer.*`) with `commandSpecs`, `parseCommand`, `toolSchemas()`; aliases are a hard-coded table in `packages/editor/src/aliases.ts`; typed points are `parseTypedPoint` in `editor/src/typed-input.ts`; tools are reducers in `editor/src/tools/` with previews as dry runs (`command-preview.ts`); the log records picks (ADR 0013); the CLI REPL (`apps/cli/src/session.ts`) has its own shorthand parser; grid spacing and pixel tolerance are `EditorOptions`.
+>
+> **Touches:** new `packages/commands` and `packages/evals`; `editor` (aliases and typed input move out, tools become scripts, options become sysvars); `apps/cli` (the REPL runs on the runtime, so the headless client and the parity harness are the same code); `apps/web` (command line UI); `.dependency-cruiser.cjs` (`commands`, `evals`).
+>
+> **Hands off:** `Request`/`Answer`, `Runtime` and its state, the registry (`CommandDef`), `vars.get/set`, the `.scr` runner, the parity harness, the eval task schema and runner. Every later step adds commands, variables, sessions and tasks to these.
+>
+> **Checkpoint:** `pnpm check`, `pnpm e2e`, `pnpm docs:check` green; tick Step 17 in [progress](progress.md).
 
 ## Why
 
@@ -19,6 +29,8 @@ The command line *is* the product for a trained user: they type `C` ↵, read `S
 | aliases as data, matching the reference's default alias file for every command that exists | user alias editing UI (21) |
 | `SETVAR` and typing a variable name; the first 30 system variables | the rest, as their commands arrive |
 | `.scr` script runner (headless): the parity harness uses it | script file UI (31) |
+| the CLI REPL runs on the runtime (its shorthand becomes aliases and typed input) | |
+| `packages/evals`: task schema (Zod, the YAML shape in [agent-and-rl](design/agent-and-rl.md#eval-tasks)), checker signature, train/held-out split, a runner shared with the parity harness; tasks for the six ported tools | the agent harness (M5) |
 
 ## Design
 
@@ -79,6 +91,7 @@ stateDiagram-v2
 
 | # | Task | Size |
 |---|---|---|
+| 0 | Part 3 prep (start box): Step 16 ticked, e2e scroll assertion fixed, `pnpm docs:check` | S |
 | 1 | Spike: `TRIM` (quick mode, the hardest P0 prompt flow) and `LINE` with `U` as scripts against a fake runtime. Kill the design if either needs a hack. | S |
 | 2 | `@cadweb/commands` package, add to `LAYERS` (`commands: engine, ops, doc-model, geometry`; editor gains `commands`) | S |
 | 3 | Request/Answer types (Zod), prompt formatter, keyword parser, typed-input parser moved from the editor (`parseTypedPoint`) and extended to numbers, angles (`<`), keywords | M |
@@ -88,7 +101,9 @@ stateDiagram-v2
 | 7 | `U`, `UNDO` options, `REDO`, `SETVAR`, `'ZOOM`, `'PAN` | S |
 | 8 | Command line UI: prompt, clickable keywords, history, autocomplete, F2 | M |
 | 9 | `.scr` runner and the **parity harness**: `parity/<session>/{session.scr, transcript.txt, expected.dxf}`; prompts compared now, DXF from Step 30 | M |
-| 10 | Docs: step doc with "as built", ADRs 0016/0017 accepted | S |
+| 10 | CLI REPL on the runtime: `apps/cli` reads lines into the same runtime as the web command line | S |
+| 11 | `packages/evals`: task schema, checker type, runner (shared with the parity harness), six tasks with sabotage tests | M |
+| 12 | Docs: "as built", ADRs 0016/0017 accepted, start boxes of 18–31 updated | S |
 
 ## Tests
 
@@ -113,7 +128,7 @@ Runtime step (answer → next request → preview command) ≤ 0.1 ms; the previ
 | Risk | Mitigation |
 |---|---|
 | Generators make debugging harder | runtime state is plain data, logged in dev; each script has a transcript test |
-| Parity transcripts need a licensed reference | start with a handful recorded by a teacher or a student; the catalogue (L1) needs no licence |
+| Parity transcripts need a licensed reference | the catalogue (L1) needs no licence; until recorded sessions exist, transcripts written from our own knowledge are marked `provisional: true` and replaced when a recording arrives; the dashboard reports the two counts separately |
 | Typing over the canvas collides with shortcuts | Step 14's rule stays: printable keys go to the command line |
 
 ## Exit criteria
@@ -121,4 +136,10 @@ Runtime step (answer → next request → preview command) ≤ 0.1 ms; the previ
 - [ ] The six tools run as scripts; their Part 2 tests pass against the runtime; the reducers are deleted.
 - [ ] `C` ↵ `2P` and `L` ↵ … `U` behave as the transcripts say.
 - [ ] 30 system variables settable by name and by `SETVAR`; user scope survives a reload, drawing scope is undoable.
-- [ ] The parity harness runs in `pnpm check`.
+- [ ] The parity harness and the eval runner run in `pnpm check`.
+- [ ] The CLI and the web command line produce the same transcript for the same input.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

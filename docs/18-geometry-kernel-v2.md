@@ -1,6 +1,14 @@
 # Step 18: Geometry kernel v2
 
-**Phase A · size L · depends on Part 1 geometry · updates [ADR 0004](../../adr/0004-geometry-kernel.md)**
+**Phase A · size L · depends on Part 1 geometry · updates [ADR 0004](adr/0004-geometry-kernel.md)**
+
+> **In this repo: start state.** Independent of Step 17 (geometry depends on nothing), so it can run in parallel with it. **What exists:** `Primitive` is a data union `segment | circle` in `packages/geometry/src/primitive.ts` with one function per *pair of kinds* (`segmentCircleIntersections`, `circleCircleIntersections`, `segmentIntersection`), relative tolerances `TANGENT_TOL`, `PARAM_TOL`, `PARALLEL_TOL`, `EPS`, and `clipSegmentToBox`. Keep that style: **add kinds to the union and functions per pair**, no class hierarchy.
+>
+> **Touches:** `packages/geometry/src/` (new `arc.ts`, `ellipse.ts`, `spline.ts`, `intersect.ts`, `offset.ts`, `fillet.ts`, `tolerance.ts`, `predicates.ts`), `primitive.ts`, `renderer/src/screen.ts` (clip arcs and ellipses), ADR 0004.
+>
+> **Hands off:** the `Primitive` kinds `arc`, `ellipse`, `spline`; `intersect(p, q)`, `pointAt`, `paramOf`, `split`, `length`, `offset`, `filletSolve`, `chamferSolve`; one `Tolerance` object. Steps 19, 24, 25, 26, 27 use only these.
+>
+> **Checkpoint:** `pnpm check`; the long fuzz run (`pnpm --filter @cadweb/geometry fuzz`, nightly in CI) green once.
 
 ## Why
 
@@ -20,46 +28,23 @@ Every P0 modify command (`TRIM`, `EXTEND`, `OFFSET`, `FILLET`, `CHAMFER`, `BREAK
 ## Design
 
 ```mermaid
-classDiagram
-  direction LR
-  class Curve {
-    <<interface>>
-    pointAt(t) Vec2
-    paramOf(p) number
-    length() number
-    tangentAt(t) Vec2
-    bbox() BBox
-    split(ts) Curve[]
-    offset(d) Curve[]
-  }
-  class Segment
-  class Arc {
-    center
-    radius
-    start angle
-    sweep signed
-  }
-  class EllipseArc
-  class BulgeChain {
-    vertices
-    bulges
-    closed
-  }
-  class Spline {
-    degree
-    knots
-    control points
-  }
-  Curve <|.. Segment
-  Curve <|.. Arc
-  Curve <|.. EllipseArc
-  Curve <|.. BulgeChain
-  Curve <|.. Spline
-  class Intersect {
-    intersect(a, b, tol) Hit[]
-  }
-  Intersect ..> Curve
+flowchart LR
+  subgraph P["Primitive (data union, primitive.ts)"]
+    direction TB
+    SEG["segment<br/>a, b"]
+    CIR["circle<br/>c, r"]
+    ARC["arc (new)<br/>c, r, start, sweep (signed)"]
+    ELL["ellipse (new)<br/>c, major axis, ratio,<br/>start, sweep"]
+    SPL["spline (new)<br/>degree, knots, control points"]
+  end
+  P --> PER["per kind<br/>pointAt · paramOf · length ·<br/>tangentAt · bbox · split · reverse"]
+  P --> PAIR["per pair of kinds<br/>intersect(p, q, tol) → Hit[]<br/>15 pairs, symmetric"]
+  P --> OFF["offset(p, d) · filletSolve ·<br/>chamferSolve"]
+  ENT["entities (doc-model)<br/>registry.primitives(e)"] --> P
 ```
+
+- **Same style as Part 1**: primitives are plain data in a discriminated union, and every operation is a function that switches on `kind` (or on the pair of kinds). A bulge polyline is not a primitive: the registry breaks it into segments and arcs, as it already does for polylines into segments. New kinds are added to the union; callers that use `intersect` never change ([ADR 0004](adr/0004-geometry-kernel.md)).
+- **Pairs are written once**: `intersect(q, p)` is `intersect(p, q)` with the parameters swapped, so 5 kinds need 15 pair functions, not 25.
 
 - **Arcs are stored as center, radius, start angle, signed sweep**, which avoids the "which way round" ambiguity of start/end angles; DXF conversion (counter-clockwise start/end) is in Step 30.
 - **Bulge** = tan(sweep / 4), as in DXF lightweight polylines, so polylines round-trip exactly.
@@ -72,9 +57,9 @@ classDiagram
 | # | Task | Size |
 |---|---|---|
 | 1 | `Tolerance`, exact `orient2d`, angle normalization helpers; audit Part 1 code for magic epsilons | S |
-| 2 | `Arc`, `EllipseArc` primitives, `BulgeChain`, conversion bulge ↔ arc | M |
-| 3 | Pairwise intersections (segment, arc, circle, ellipse, chain), tangency and overlap | L |
-| 4 | Offset for segment, arc, ellipse (approximation with error bound), chain with joins; self-intersection cleanup for chains | L |
+| 2 | `arc` and `ellipse` kinds in the `Primitive` union with their per-kind functions; bulge ↔ arc conversion for the registry | M |
+| 3 | Pairwise intersections for all 15 pairs, tangency and overlap; existing segment/circle functions folded into `intersect` | L |
+| 4 | Offset for segment, arc, ellipse (approximation with error bound); offset of a sequence of primitives (a polyline) with joins and self-intersection cleanup | L |
 | 5 | Fillet/chamfer solvers between two curves, including the "no solution" cases the reference reports | M |
 | 6 | Spline evaluation (de Boor), fit-point interpolation, subdivision intersection | M |
 | 7 | Update ADR 0004; extend `screen.ts` (ADR 0014) to clip arcs and ellipses | S |
@@ -107,3 +92,8 @@ Intersection of two primitives ≤ 2 µs (segment/arc), ≤ 50 µs (spline pairs
 - [ ] Every pair intersects correctly against the sampler on 100k random pairs.
 - [ ] Offset and fillet solvers pass their named-case suite.
 - [ ] ADR 0004 updated; arcs and ellipses clip in `screen.ts`.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

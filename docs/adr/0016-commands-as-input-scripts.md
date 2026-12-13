@@ -1,6 +1,6 @@
 # ADR 0016: Interactive commands are scripts that request input
 
-**Status:** proposed · 2026-12-13 · decided in [Step 17](../design/part-3/17-command-runtime.md)
+**Status:** proposed · 2026-12-13 · decided in [Step 17](../17-command-runtime.md)
 
 ## Context
 

@@ -1,6 +1,14 @@
 # Step 29: WebGL renderer, linetypes and lineweights
 
-**Phase D · size L · depends on 19, 24 · updates [ADR 0006](../../adr/0006-webgl-renderer.md), keeps [ADR 0014](../../adr/0014-scene-identity-and-screen-clipping.md)**
+**Phase D · size L · depends on 19, 24 · updates [ADR 0006](adr/0006-webgl-renderer.md), keeps [ADR 0014](adr/0014-scene-identity-and-screen-clipping.md)**
+
+> **In this repo: start state.** Steps 19 and 24 ticked. **What exists:** the `Renderer` port, `SceneBuilder` (identity reuse), `diffScene`, `screen.ts` clipping, the SVG adapter (ADR 0014); the Step 13 benchmark (pan 69 ms at 100k with SVG).
+>
+> **Touches:** new `packages/renderer/src/webgl/` (adapter, shaders, buffers), `apps/web` (adapter choice, fallback), e2e golden images (Chrome only: headless Firefox WebGL support to be checked).
+>
+> **Hands off:** the default renderer for the app; linetype and lineweight display.
+>
+> **Checkpoint:** `pnpm check`, `pnpm e2e`, the 200k benchmark.
 
 ## Why
 
@@ -12,7 +20,7 @@ Civil and architecture drawings reach 100k–500k entities; the SVG adapter pans
 |---|---|
 | WebGL2 adapter behind the existing `Renderer` port; SVG stays for tests, exports and as the fallback | WebGPU (later, same port) |
 | GPU buffers per entity batch; updates from `diffScene` only (no full rebuild on pan/zoom) | |
-| local origin per batch, float32-safe ([ADR 0006](../../adr/0006-webgl-renderer.md)); clipping rules of ADR 0014 | |
+| local origin per batch, float32-safe ([ADR 0006](adr/0006-webgl-renderer.md)); clipping rules of ADR 0014 | |
 | linetypes: dash patterns from the `.lin` tables, scaled by `LTSCALE × CELTSCALE × entity ltscale`, continuous across polyline vertices (`PLINEGEN`) | complex linetypes with text/shapes (P2) |
 | lineweights: on/off (`LWDISPLAY`), display scale, minimum 1 px | |
 | highlight (dashed or glow for selection, `SELECTIONPREVIEW`), grips, snap markers, tracking lines in an overlay pass | |
@@ -60,3 +68,8 @@ flowchart LR
 
 - [ ] WebGL is the default in the app with SVG fallback; budgets met.
 - [ ] Linetypes and lineweights match the parity screenshots (visual review, not pixel parity with the reference).
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

@@ -1,6 +1,14 @@
 # Step 21: The workspace shell
 
-**Phase B · size L · depends on 17, 20 · checked against [ADR 0015](../../adr/0015-familiar-workflow-own-identity.md)**
+**Phase B · size L · depends on 17, 20 · checked against [ADR 0015](adr/0015-familiar-workflow-own-identity.md)**
+
+> **In this repo: start state.** Steps 17 and 20 ticked. **What exists:** `apps/web/src/controller.ts` (pure, Node-tested: input routing, Space-pan, wheel, `status()`), `App.tsx` (thin shell, test ids `canvas`, `hint`, `count`, `cursor`), `style.css`, the e2e harness from Step 15.
+>
+> **Touches:** `apps/web/src/` (new `workspace/` store, `ribbon/`, `statusbar/`, `palettes/`, `menus/`, `keymap.ts`, `icons/`), `packages/commands` (ribbon placement per command), e2e tests.
+>
+> **Hands off:** the workspace store, the palette frame that Step 22 fills, the status-bar toggles that Step 24 wires, the keymap.
+>
+> **Checkpoint:** `pnpm check`, `pnpm e2e` in Chrome and Firefox; identity checklist ([ADR 0015](adr/0015-familiar-workflow-own-identity.md)) signed off in the as-built section.
 
 ## Why
 
@@ -81,3 +89,8 @@ flowchart TB
 - [ ] The layout matches the parity catalogue's placement list.
 - [ ] Every button is a typed command; L4 e2e green in Chrome and Firefox.
 - [ ] Identity checklist passed (no other product's name, logo, icon artwork, help text).
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

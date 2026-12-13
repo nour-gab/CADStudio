@@ -1,6 +1,14 @@
 # Step 19: Document model v2 and the entity store
 
-**Phase A · size L · depends on 18 · applies [ADR 0002](../../adr/0002-dxf-shaped-document-model.md), new ADR for the entity store**
+**Phase A · size L · depends on 18 · applies [ADR 0002](adr/0002-dxf-shaped-document-model.md), new ADR for the entity store**
+
+> **In this repo: start state.** Step 18 ticked. **What exists:** `DrawingSchema` v1 in `packages/doc-model/src/schema.ts` (line, circle, polyline with `closed`; layers `{id, name, color: string, visible, locked}`; `units` mm/cm/m/in; `SCHEMA_VERSION = 1`); `EntityKind` in `registry.ts` (`bounds`, `distance`, `intersectsBox`, `mapPoints` for **rigid** maps only, `snapPoints`, `primitives`, `*Near` fast paths); `canonical.ts` hashes; the engine already has `layer.create/update/delete/assign`; Step 5½ measured the per-commit copy.
+>
+> **Touches:** `doc-model` (schema v2, migration, ACI table, registry v2, new entity kinds), `ops` (table and variable ops), `engine` (entity store, extended layer commands), `renderer/src/scene.ts` (ByLayer resolution), a new ADR for the store.
+>
+> **Hands off:** schema v2, the **registry v2 contract** (below) that Steps 22–27 fill in, O(changed) commits.
+>
+> **Checkpoint:** `pnpm check`; the commit benchmark meets its budget; every v1 test fixture replays.
 
 ## Why
 
@@ -67,6 +75,20 @@ classDiagram
   EntityBase <|-- Spline
 ```
 
+**Registry v2 contract.** Five later steps add per-type behaviour. Declaring the whole contract here (with stubs) keeps the registry one coherent interface instead of growing by accident:
+
+| Method | Replaces or adds | Filled in by |
+|---|---|---|
+| `transform(e, m)` with an affine matrix | replaces rigid-only `mapPoints` (circles scale their radius; non-uniform scale turns a circle into an ellipse, as the reference does) | 19 |
+| `grips(e)`, `moveGrip(e, i, to)` | new | 23 |
+| `stretch(e, window, delta)` | new: which vertices move under `STRETCH` | 27 |
+| `explode(e)` | new: the entities an entity breaks into | 27 |
+| `properties(e)`, `setProperty(e, key, value)` | new: palette fields with types and units | 22 |
+| `snapPoints(e)` with more kinds; `snapCandidates` for deferred snaps | extends | 24 |
+| `primitives(e)` with arcs, ellipses, splines | extends | 19 |
+
+DXF mapping stays **out** of the registry, in `@cadweb/dxf` keyed by type, so `doc-model` never knows a file format; a test there fails when a registered type has no mapper (Step 30).
+
 **Colour** is `{ kind: "bylayer" } | { kind: "byblock" } | { kind: "aci", index } | { kind: "rgb", r, g, b }`. The ACI palette (256 entries) is a fixed table; colour 7 shows white on dark and black on light, as users expect.
 
 **Entity store options**, decided by measurement in this step and recorded as an ADR:
@@ -77,7 +99,7 @@ classDiagram
 | bucketed: 256 buckets by id hash, copy one bucket | ≈0.2 ms (expected) | one extra lookup | low |
 | persistent hash map (HAMT) | ≈0.01 ms | log32 lookups | a dependency or 300 lines |
 
-The canonical hash ([ADR 0010](../../adr/0010-verifiable-log.md)) must not depend on the choice: it hashes sorted ids, whatever the container.
+The canonical hash ([ADR 0010](adr/0010-verifiable-log.md)) must not depend on the choice: it hashes sorted ids, whatever the container.
 
 ## Work breakdown
 
@@ -87,7 +109,7 @@ The canonical hash ([ADR 0010](../../adr/0010-verifiable-log.md)) must not depen
 | 2 | Entity store ADR and implementation behind the existing `Drawing` API | M |
 | 3 | Schema v2 (Zod, `z.strictObject`, `NumSchema`), ACI table, lineweight enum | M |
 | 4 | Migration v1 → v2 as a pure function; replay of v1 logs through it | S |
-| 5 | Registry entries for the new entities (primitives, snaps, bbox; grips stub) | M |
+| 5 | Registry v2 contract (table above) with stubs; entries for the new entities (primitives, snaps, bbox, `transform`) | M |
 | 6 | Ops for tables and vars with inverses (`layer.create/update/delete`, `linetype.load`, `var.set`) | M |
 | 7 | Renderer resolves ByLayer colour/linetype/lineweight in `SceneBuilder` | S |
 
@@ -108,3 +130,8 @@ The canonical hash ([ADR 0010](../../adr/0010-verifiable-log.md)) must not depen
 - [ ] v2 schema with all M2 entities; v1 logs replay.
 - [ ] Entity store ADR accepted; commit budget met.
 - [ ] Layer, linetype and variable ops are undoable and logged.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

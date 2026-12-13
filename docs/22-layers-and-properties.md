@@ -2,6 +2,14 @@
 
 **Phase B · size M · depends on 19, 21**
 
+> **In this repo: start state.** Steps 19 and 21 ticked. **What exists:** layer commands `layer.create/update/delete/assign` in the engine (extend them to the v2 fields, do not add parallel ones); the palette frame from Step 21; colour and linetype tables from Step 19.
+>
+> **Touches:** `engine` (layer commands v2), `commands` (`LAYER`, `-LAYER`, `LAY*`, `MATCHPROP`, `LINETYPE` scripts), `doc-model` (registry `properties`), `editor` (frozen/locked filtering in `SpatialIndex` queries and the `Snapper`), `apps/web/src/palettes/`.
+>
+> **Hands off:** the properties model (the agent's "inspect entity" observation in M5 reuses it).
+>
+> **Checkpoint:** `pnpm check`, `pnpm e2e`.
+
 ## Why
 
 Every drawing a teacher grades is checked layer by layer: outlines on one layer, hidden lines on another with the HIDDEN linetype, centre lines on CENTER. Students live in the layer manager and the Properties palette.
@@ -40,7 +48,7 @@ flowchart LR
 
 | # | Task | Size |
 |---|---|---|
-| 1 | Layer model and commands (from 19's ops), `-LAYER`, `LAY*` commands | M |
+| 1 | Extend the existing `layer.*` engine commands to the v2 fields; `-LAYER` and `LAY*` scripts | M |
 | 2 | Layer palette and dropdown | M |
 | 3 | `.lin` parser and bundled linetypes; `LINETYPE` load | S |
 | 4 | Properties model, palette, Quick Properties | M |
@@ -63,3 +71,8 @@ flowchart LR
 
 - [ ] Layer manager and Properties palette cover the scope; all edits undoable.
 - [ ] `-LAYER` and `MATCHPROP` transcripts match.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

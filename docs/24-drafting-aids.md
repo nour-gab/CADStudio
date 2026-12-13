@@ -2,6 +2,14 @@
 
 **Phase B · size L · depends on 17, 18, 23**
 
+> **In this repo: start state.** Steps 17, 18 and 23 ticked. **What exists:** `editor/src/snap/` (`Snapper`, providers `endpointSnap`, `midpointSnap`, `centerSnap`, `chooseSnap`, `SNAP_TIE`, `ALL_SNAP_KINDS`), `SnapPointKind` in doc-model (`endpoint`, `midpoint`, `center`, `quadrant`), the grid snap in `EditorOptions` (a sysvar since Step 17), the exact direction table from Step 12, `@` relative input.
+>
+> **Touches:** `editor/src/snap/` (providers for every kind, deferred snaps, arbiter), new `editor/src/tracking/`, `doc-model` (`SnapPointKind` extended), `commands` (one-off snap overrides at point prompts, `FROM`, `M2P`, `TK`), `apps/web` (dynamic input fields, Shift+right-click menu), renderer overlay.
+>
+> **Hands off:** the final-point pipeline (snap → tracking → ortho/polar → grid) every point request uses. **Gate B (alpha) is run after this step.**
+>
+> **Checkpoint:** `pnpm check`, `pnpm e2e`; gate B's checklist in the as-built section.
+
 ## Why
 
 Precision is what separates CAD from drawing: a student who cannot snap to a tangent or track from a midpoint cannot do the exercise. Part 2 has endpoint, midpoint and center snaps with deterministic tie-breaking (Step 10); the replica needs all the running snaps, ortho, polar tracking, object snap tracking and dynamic input, in the same visual language (marker shapes, tooltips, dotted tracking lines).
@@ -66,3 +74,8 @@ flowchart LR
 - [ ] Every snap kind in the scope, running and one-off.
 - [ ] Ortho, polar, tracking, dynamic input match the transcripts, including direct distance entry.
 - [ ] Gate B (alpha) can be run.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

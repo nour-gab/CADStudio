@@ -1,6 +1,14 @@
 # Step 20: Saving, recovery and several drawings
 
-**Phase A · size M · depends on 19 · updates [ADR 0007](../../adr/0007-local-first-persistence.md)**
+**Phase A · size M · depends on 19 · updates [ADR 0007](adr/0007-local-first-persistence.md)**
+
+> **In this repo: start state.** Step 19 ticked. **What exists:** the port `OpSink { append(record): void }` is **synchronous** (`packages/engine/src/ports.ts`), with `memorySink`; the Step 5½ order "sink first, then state"; `replay` and the incremental hash (ADR 0010); `apps/web/src/session.ts` builds one engine.
+>
+> **Touches:** `engine` (async-aware sink: the main design change, an update to ADR 0007), `apps/web/src/persist/` (IndexedDB adapter, `.cadweb` files), `apps/web/src/session.ts` → a document manager, `e2e` (reload test).
+>
+> **Hands off:** the document manager (open drawings, tabs, recent), the `.cadweb` format, crash recovery. Step 21 puts the tabs on screen.
+>
+> **Checkpoint:** `pnpm check`, `pnpm e2e` (draw, reload, same drawing and undo stack).
 
 ## Why
 
@@ -37,7 +45,7 @@ sequenceDiagram
 ```
 
 - Write order stays the Step 5½ rule: **sink first, then state**. In IndexedDB "written" means the transaction's `complete` event, so the engine's sink becomes async-aware: commits are applied optimistically in memory but **marked unsaved until complete**, and a failure rolls back with an error the user sees. This is the main design work in the step.
-- Open is snapshot + replay, and the replayed hash must match the record's hash ([ADR 0010](../../adr/0010-verifiable-log.md)); a mismatch opens read-only with a report.
+- Open is snapshot + replay, and the replayed hash must match the record's hash ([ADR 0010](adr/0010-verifiable-log.md)); a mismatch opens read-only with a report.
 - Undo history survives reloads because it is the log.
 - Each drawing tab owns an `Engine` + `Editor`; the workspace store (21) owns the list.
 
@@ -79,3 +87,8 @@ Open a 100k-entity drawing from a snapshot ≤ 1.5 s; autosave adds ≤ 1 ms to 
 - [ ] Killing the tab mid-command and reopening gives the same hash and the same undo history.
 - [ ] Several drawings open in tabs; Save, Save As and recent work.
 - [ ] ADR 0007 updated with the async sink.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

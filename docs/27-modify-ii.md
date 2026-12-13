@@ -2,6 +2,14 @@
 
 **Phase C · size L · depends on 23, 26**
 
+> **In this repo: start state.** Steps 23 and 26 ticked. **What exists:** engine `move`, `rotate`, `mirror`, `copy` commands (Part 1); registry v2 `transform`, `stretch`, `explode` (Step 19); the `MOVE` script.
+>
+> **Touches:** `engine` (scale, stretch, array, join, explode commands), `doc-model` registry (per-type `stretch`/`explode`), `commands/src/modify/`, `apps/web` (Clipboard API), `evals`, `parity/`.
+>
+> **Hands off:** the complete modify toolbox and the clipboard formats (Step 30 reuses the DXF fragment writer).
+>
+> **Checkpoint:** `pnpm check`, `pnpm e2e` (copy and paste between two drawing tabs).
+
 ## Why
 
 The rest of the modify toolbox, most of it simple once Steps 17–26 exist, plus the clipboard that every user presses without thinking.
@@ -69,3 +77,8 @@ flowchart LR
 
 - [ ] Every command in the table; P2 if time allows.
 - [ ] Clipboard round trip between tabs and to plain text.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

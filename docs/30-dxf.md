@@ -1,6 +1,14 @@
 # Step 30: DXF in and out
 
-**Phase D · size L · depends on 19, 28 · updates [ADR 0008](../../adr/0008-file-formats.md)**
+**Phase D · size L · depends on 19, 28 · updates [ADR 0008](adr/0008-file-formats.md)**
+
+> **In this repo: start state.** Steps 19 and 28 ticked. **What exists:** schema v2 with tables and `vars` (Step 19), sysvars with their DXF header codes declared (Step 17), the parity harness waiting for DXF comparison (Step 17).
+>
+> **Touches:** new `packages/dxf` (add to `LAYERS`: `dxf: doc-model, geometry`), `apps/web` (open, save as, drag-and-drop, import report), `parity/` (L3 and L5 switched on), a corpus folder `fixtures/dxf/` with a licence note per file.
+>
+> **Hands off:** `readDxf`, `writeDxf`; DXF-based expected results for the parity harness.
+>
+> **Checkpoint:** `pnpm check`; corpus round trip green.
 
 ## Why
 
@@ -26,7 +34,7 @@ DXF is how students hand in work, receive templates and move between lab compute
 ```mermaid
 flowchart LR
   TXT["DXF text"] --> TOK["tokenizer<br/>group code + value pairs,<br/>streaming"] --> SEC["section readers<br/>HEADER · TABLES · BLOCKS ·<br/>ENTITIES · OBJECTS"]
-  SEC --> MAP["mappers<br/>DXF entity → v2 entity<br/>(registry: one mapper per type)"]
+  SEC --> MAP["mappers<br/>DXF entity → v2 entity<br/>(one per type, completeness-tested)"]
   SEC --> OPQ["opaque store<br/>unknown group lists"]
   MAP & OPQ --> DOC["Drawing v2 + report"]
   DOC --> W["writer<br/>(version-specific)"]
@@ -34,7 +42,7 @@ flowchart LR
   W --> OUT["DXF text"]
 ```
 
-- **Each entity type's DXF mapping lives in the registry** next to its schema, so adding an entity in Part 4 adds its DXF mapping in one place.
+- **Each entity type's DXF mapping lives in `@cadweb/dxf`, keyed by type** (not in the registry, so `doc-model` never knows a file format); a test fails when a type in the registry has no mapper, so adding an entity in Part 4 cannot forget its DXF.
 - Arcs: DXF stores counter-clockwise start/end angles in degrees; the mapper converts to center/radius/start/sweep (18) and back, with tests at the 0°/360° seam.
 - The reader is a **pure function over strings** (no file APIs), so it runs in Node tests, in the browser, and in a worker for big files.
 
@@ -65,3 +73,8 @@ flowchart LR
 
 - [ ] Corpus round trip green; parity L3/L5 running.
 - [ ] Gate D's interop checklist filled in.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

@@ -2,6 +2,14 @@
 
 **Phase C · size L · depends on 17, 18, 19, 24**
 
+> **In this repo: start state.** Steps 17, 18, 19 and 24 ticked. **What exists:** engine commands `line.create`, `circle.create`, `polyline.create`, `rect.create`; the `LINE`, `CIRCLE`, `RECTANG`, `PLINE` scripts from Step 17 (basic options only); the kernel's arc and ellipse primitives; the eval runner from Step 17.
+>
+> **Touches:** `engine` (new `*.create` commands), `commands` (scripts and solvers in `commands/src/draw/`), `evals` (one task and checker per command), `parity/` sessions.
+>
+> **Hands off:** the full draw toolset; the solver functions reused by grips and `PEDIT`.
+>
+> **Checkpoint:** `pnpm check`; parity L3 for the step's sessions; every new command has an eval task whose checker fails on a nearly-correct drawing.
+
 ## Why
 
 With the runtime, kernel and model in place, each draw command is a script plus an engine command plus an eval task. The work is breadth and exactness: every option of `ARC` and `CIRCLE`, polyline arc segments, the way defaults are remembered.
@@ -63,3 +71,8 @@ flowchart LR
 
 - [ ] All P0/P1 draw commands with every option in the table; P2 if the time box allows.
 - [ ] Parity L3 green for their sessions.
+
+
+## When the step is built
+
+Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

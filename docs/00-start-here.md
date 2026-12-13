@@ -71,7 +71,25 @@ Every step follows the same loop:
 
 ### Part 3 (planned)
 
-A behavioural replica of desktop CAD drafting in the browser (milestone M2), steps 17–31 in four phases: [the Part 3 plan](design/part-3-plan.md), with one spec per step in [design/part-3/](design/part-3/).
+A behavioural replica of desktop CAD drafting in the browser (milestone M2), in four phases with a gate after each: [the Part 3 plan](design/part-3-plan.md). Each step doc is a plan until the step is built; then it gets its "How this step was built" section, like Steps 13–15.
+
+| Step | You build |
+| --- | --- |
+| [17](17-command-runtime.md) | command runtime, command line, system variables |
+| [18](18-geometry-kernel-v2.md) | geometry kernel v2 |
+| [19](19-document-model-v2.md) | document model v2, entity store |
+| [20](20-saving-and-recovery.md) | saving, recovery, several drawings · gate A |
+| [21](21-workspace-shell.md) | workspace shell |
+| [22](22-layers-and-properties.md) | layers and properties |
+| [23](23-selection-and-grips.md) | selection sets and grips |
+| [24](24-drafting-aids.md) | drafting aids · gate B |
+| [25](25-draw-commands.md) | draw commands |
+| [26](26-modify-i.md) | modify I |
+| [27](27-modify-ii.md) | modify II, clipboard |
+| [28](28-inquiry-units-templates.md) | inquiry, units, templates · gate C |
+| [29](29-webgl-renderer.md) | WebGL renderer |
+| [30](30-dxf.md) | DXF in and out |
+| [31](31-online-release.md) | online release · gate D |
 
 ## Prerequisites
 
