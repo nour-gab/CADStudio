@@ -10,7 +10,9 @@ export type SelectState =
       readonly hitId: string | null;
       readonly shift: boolean;
     }
-  | { readonly phase: "dragging"; readonly start: Vec2; readonly shift: boolean };
+  | { readonly phase: "dragging"; readonly start: Vec2; readonly shift: boolean }
+  /** A click on empty space: the box's first corner; the next click is the opposite one. */
+  | { readonly phase: "corner"; readonly start: Vec2; readonly shift: boolean };
 const IDLE: SelectState = { phase: "idle" };
 
 const boxOf = (a: Vec2, b: Vec2): BBox => bboxOfPoints([a, b]);
@@ -32,7 +34,8 @@ const finishBox = (
 });
 
 /**
- * Click picks the entity under the cursor; shift-click toggles it; clicking empty space clears.
+ * Click picks the entity under the cursor; shift-click toggles it; clicking empty space starts a
+ * window whose opposite corner is the next click (Esc clears the selection).
  * Press and DRAG draws a selection box, AutoCAD style:
  *   left -> right  = "window":   only entities fully inside the box
  *   right -> left  = "crossing": every entity the box touches
@@ -54,6 +57,7 @@ export const selectTool: Tool<SelectState> = {
     // A press always starts a fresh gesture, even mid-gesture: browsers lose the release when it
     // happens outside the window, and the next click must still work.
     if (input.type === "down") {
+      if (state.phase === "corner") return finishBox(state.start, input.point, state.shift, ctx);
       return {
         state: {
           phase: "pressed",
@@ -80,7 +84,8 @@ export const selectTool: Tool<SelectState> = {
           select: { ids: [state.hitId], mode: state.shift ? "toggle" : "replace" },
         };
       }
-      return state.shift ? { state: IDLE } : { state: IDLE, select: "clear" };
+      // Empty space starts a window, as in the reference (Esc clears the selection).
+      return { state: { phase: "corner", start: state.start, shift: state.shift } };
     }
 
     if (input.type === "up" && state.phase === "dragging") {
@@ -90,7 +95,7 @@ export const selectTool: Tool<SelectState> = {
     return { state };
   },
   preview(state, cursor) {
-    if (state.phase !== "dragging") return NO_PREVIEW;
+    if (state.phase !== "dragging" && state.phase !== "corner") return NO_PREVIEW;
     return {
       ghosts: [],
       box: { ...boxOf(state.start, cursor), mode: modeOf(state.start, cursor) },

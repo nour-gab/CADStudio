@@ -1,5 +1,5 @@
 import { createCircle, createLine, createPolyline, createRectangle } from "@cadweb/engine";
-import { distance, type Vec2 } from "@cadweb/geometry";
+import { circumcircle, distance, type Vec2 } from "@cadweb/geometry";
 import { commandOrNull } from "../dry-run";
 import { kw } from "../prompt";
 import type { CommandDef, ScriptContext } from "../runtime";
@@ -59,22 +59,6 @@ export const LINE: CommandDef = {
 
 const circleCmd = (ctx: ScriptContext, c: Vec2, r: number) =>
   commandOrNull(createCircle, { c, r, layerId: ctx.layerId() });
-
-/** The circle through three points, or null when they are collinear. */
-export const circumcircle = (a: Vec2, b: Vec2, c: Vec2): { c: Vec2; r: number } | null => {
-  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
-  if (d === 0) return null;
-  const sa = a[0] * a[0] + a[1] * a[1];
-  const sb = b[0] * b[0] + b[1] * b[1];
-  const sc = c[0] * c[0] + c[1] * c[1];
-  const center: Vec2 = [
-    (sa * (b[1] - c[1]) + sb * (c[1] - a[1]) + sc * (a[1] - b[1])) / d,
-    (sa * (c[0] - b[0]) + sb * (a[0] - c[0]) + sc * (b[0] - a[0])) / d,
-  ];
-  return Number.isFinite(center[0]) && Number.isFinite(center[1])
-    ? { c: center, r: distance(center, a) }
-    : null;
-};
 
 const mid = (a: Vec2, b: Vec2): Vec2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 

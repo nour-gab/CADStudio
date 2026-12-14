@@ -1,8 +1,10 @@
 import { APP_COMMANDS } from "./commands/app";
 import { CIRCLE, LINE, PLINE, RECTANG } from "./commands/draw";
+import { GRIP } from "./commands/grip";
 import { LAYER_COMMANDS } from "./commands/layer";
 import { ERASE, MOVE } from "./commands/modify";
 import { PROPERTY_COMMANDS } from "./commands/props";
+import { QSELECT, SELECTSIMILAR } from "./commands/select";
 import { REDO, SETVAR, U, UNDO } from "./commands/utility";
 import type { CommandDef, CommandLookup } from "./runtime";
 import { VARS } from "./vars";
@@ -15,6 +17,9 @@ export const COMMANDS: readonly CommandDef[] = [
   PLINE,
   MOVE,
   ERASE,
+  GRIP,
+  QSELECT,
+  SELECTSIMILAR,
   U,
   UNDO,
   REDO,

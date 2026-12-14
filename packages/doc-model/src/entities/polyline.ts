@@ -16,6 +16,7 @@ import type { EntityKind, SnapPoint } from "../registry";
 import type { Polyline } from "../schema";
 import { curveTouchesBox, flips, requireConformal } from "./curves";
 import { polylineFields, setPolyline } from "./fields";
+import { polylineGrips, stretchPolyline } from "./grips";
 
 const bulged = (e: Polyline): boolean => e.bulges?.some((b) => b !== 0) ?? false;
 
@@ -86,6 +87,8 @@ export const polylineKind: EntityKind<Polyline> = {
       ? pieces(e).map((q) => ({ point: pointAt(q, 0.5), kind: "midpoint" as const }))
       : segments(e).map(([a, b]) => ({ point: lerp(a, b, 0.5), kind: "midpoint" as const }))),
   ],
+  grips: polylineGrips,
+  stretchGrip: stretchPolyline,
   properties: polylineFields,
   setProperty: setPolyline,
   primitives: (e) =>

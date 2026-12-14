@@ -119,6 +119,28 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     await page.close();
   });
 
+  it("select a line, grips appear; click the end grip and a new point: GRIP stretches it (Step 23)", async () => {
+    const { page, errors, centre } = await open();
+    await page.keyboard.type("L");
+    await page.keyboard.press("Enter");
+    await page.mouse.click(centre.x, centre.y);
+    await page.mouse.click(centre.x + 120, centre.y - 60);
+    await page.keyboard.press("Escape");
+    const before = await entityPaths(page);
+    await page.mouse.click(centre.x + 30, centre.y - 15); // on the line, off its grips
+    await page.waitForFunction(
+      () => document.querySelectorAll('svg rect[width="10"]').length === 3,
+    );
+    await page.mouse.click(centre.x + 120, centre.y - 60); // the end grip
+    await shows(page, "hint", "Specify stretch point or [Base point/Copy/Undo/eXit]:");
+    await page.mouse.click(centre.x + 120, centre.y + 60);
+    await shows(page, "hint", "Command:");
+    await shows(page, "count", "1 entity");
+    expect(await entityPaths(page)).not.toEqual(before);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
   it("the work survives a reload: same drawing, and U still takes back the whole LINE (Step 20)", async () => {
     const { page, errors } = await open();
     const bar = 'input[aria-label="command line"]';

@@ -11,7 +11,9 @@ import {
   mirrorEntities,
   moveEntities,
   parseCommand,
+  scaleEntities,
   setCurrentLayer,
+  stretchGrips,
   toolSchemas,
   updateEntities,
   updateLayer,
@@ -161,5 +163,36 @@ describe("Step 22: layers v2, current layer, entity.update", () => {
     engine.execute(loadLinetype({ name: "hidden" }));
     expect(engine.doc.linetypes.HIDDEN?.pattern).toEqual([6, -3]);
     expect(() => engine.execute(loadLinetype({ name: "WIGGLY" }))).toThrow(/cadweb.lin/);
+  });
+});
+
+describe("Step 23: grip commands", () => {
+  it("stretch moves shared grips together; copy keeps the original; scale and rotate copies", () => {
+    const engine = createTestEngine();
+    engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    engine.execute(createLine({ a: [10, 0], b: [10, 10] }));
+    const [l1, l2] = engine.doc.entities.ids() as [string, string];
+    engine.execute(
+      stretchGrips({
+        grips: [
+          { id: l1, index: 2 },
+          { id: l2, index: 0 },
+        ],
+        to: [12, 2],
+      }),
+    );
+    expect(engine.doc.entities.get(l1)).toMatchObject({ b: [12, 2] });
+    expect(engine.doc.entities.get(l2)).toMatchObject({ a: [12, 2] });
+    engine.execute(stretchGrips({ grips: [{ id: l1, index: 0 }], to: [-5, 0], copy: true }));
+    expect(engine.doc.entities.size).toBe(3);
+    expect(engine.doc.entities.get(l1)).toMatchObject({ a: [0, 0] });
+    engine.execute(scaleEntities({ ids: [l1], factor: 2, about: [0, 0], copy: true }));
+    expect(engine.doc.entities.values().at(-1)).toMatchObject({ a: [0, 0], b: [24, 4] });
+    expect(() =>
+      engine.execute(stretchGrips({ grips: [{ id: l1, index: 9 }], to: [0, 0] })),
+    ).toThrow(/no grip 9/);
+    expect(() =>
+      engine.execute(stretchGrips({ grips: [{ id: l1, index: 0 }], to: [12, 2] })),
+    ).toThrow(/cannot go there/);
   });
 });

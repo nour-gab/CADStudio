@@ -3,6 +3,7 @@ import type { EntityKind } from "../registry";
 import type { Circle } from "../schema";
 import { requireConformal } from "./curves";
 import { circleFields, setCircle } from "./fields";
+import { circleGrips, stretchCircle } from "./grips";
 
 export const circleKind: EntityKind<Circle> = {
   type: "circle",
@@ -39,6 +40,8 @@ export const circleKind: EntityKind<Circle> = {
     { point: [e.c[0] - e.r, e.c[1]], kind: "quadrant" },
     { point: [e.c[0], e.c[1] - e.r], kind: "quadrant" },
   ],
+  grips: circleGrips,
+  stretchGrip: stretchCircle,
   properties: circleFields,
   setProperty: setCircle,
   primitives: (e) => [{ kind: "circle", c: e.c, r: e.r }],

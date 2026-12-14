@@ -98,10 +98,14 @@ describe("Select objects from the keyboard (what scripts and the agent use)", ()
     const { engine, runtime } = session();
     for (const i of ["CIRCLE", "0,0", "5", "LINE", "-10,0", "10,0", "", "ERASE", "5,0", "5,0"])
       runtime.submit(i);
-    expect(runtime.history.slice(-2)).toEqual(["Select objects: 5,0", "1 found (1 duplicate)"]);
-    expect(runtime.message).toBe("1 found (1 duplicate)");
-    runtime.submit("99,99");
-    expect(runtime.message).toBe("0 found");
+    expect(runtime.history.slice(-2)).toEqual([
+      "Select objects: 5,0",
+      "1 found (1 duplicate), 1 total",
+    ]);
+    runtime.submit("99,99"); // a miss starts a window, as in the reference
+    expect(runtime.prompt).toBe("Specify opposite corner: ");
+    runtime.submit("100,100");
+    expect(runtime.message).toBe("0 found, 1 total");
     runtime.submit("");
     // 5,0 is on both: the topmost (the line, drawn last) is picked, as in the reference
     expect(engine.doc.entities.values().map((e) => e.type)).toEqual(["circle"]);

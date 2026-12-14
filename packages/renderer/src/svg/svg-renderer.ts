@@ -90,11 +90,24 @@ export const entitiesSvg = (
     .join("\n");
 };
 
-/** What changes on every mouse move: ghosts, the selection box, the snap marker. */
+/** What changes on every mouse move: hover, grips, ghosts, the selection box, the snap marker. */
 export const overlaySvg = (scene: Scene): string => {
   const { camera, palette } = scene;
   const box = screenBox(camera);
   const out: string[] = [];
+  const hover = scene.hover && pathData(toScreen(camera, scene.hover, box));
+  if (hover)
+    out.push(
+      `<path d="${hover}" stroke="${esc(palette.selected)}" stroke-width="3" stroke-opacity="0.5" fill="none"/>`,
+    );
+  const g = scene.gripSize;
+  for (const p of scene.grips) {
+    const [x, y] = worldToScreen(camera, p);
+    if (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY) continue;
+    out.push(
+      `<rect x="${n(x - g)}" y="${n(y - g)}" width="${2 * g}" height="${2 * g}" fill="${esc(palette.selected)}" stroke="${esc(palette.ink)}" stroke-width="1"/>`,
+    );
+  }
   for (const g of scene.ghosts)
     out.push(
       shapeSvg(pathData(toScreen(camera, g, box)), palette.ghost, ' stroke-dasharray="4 3"'),

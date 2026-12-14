@@ -333,3 +333,19 @@ const ellipseAngle = (e: Ellipse, x: Vec2): number => {
   const m = minorAxis(e);
   return Math.atan2(dot(d, m) / dot(m, m), dot(d, e.major) / dot(e.major, e.major));
 };
+
+/** The circle through three points, or null when they are collinear. */
+export const circumcircle = (a: Vec2, b: Vec2, c: Vec2): { c: Vec2; r: number } | null => {
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+  if (d === 0) return null;
+  const sa = a[0] * a[0] + a[1] * a[1];
+  const sb = b[0] * b[0] + b[1] * b[1];
+  const sc = c[0] * c[0] + c[1] * c[1];
+  const center: Vec2 = [
+    (sa * (b[1] - c[1]) + sb * (c[1] - a[1]) + sc * (a[1] - b[1])) / d,
+    (sa * (c[0] - b[0]) + sb * (a[0] - c[0]) + sc * (b[0] - a[0])) / d,
+  ];
+  return Number.isFinite(center[0]) && Number.isFinite(center[1])
+    ? { c: center, r: Math.hypot(center[0] - a[0], center[1] - a[1]) }
+    : null;
+};

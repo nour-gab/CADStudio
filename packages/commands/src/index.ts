@@ -3,9 +3,11 @@
 
 export * from "./commands/app";
 export * from "./commands/draw";
+export * from "./commands/grip";
 export * from "./commands/layer";
 export * from "./commands/modify";
 export * from "./commands/props";
+export * from "./commands/select";
 export * from "./commands/utility";
 export * from "./dry-run";
 export * from "./editable";
@@ -15,5 +17,6 @@ export * from "./ribbon";
 export * from "./runtime";
 export * from "./scr";
 export * from "./script";
+export * from "./select-query";
 export * from "./typed-input";
 export * from "./vars";

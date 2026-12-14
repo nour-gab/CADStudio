@@ -13,6 +13,7 @@ import type { EntityKind, SnapPoint } from "../registry";
 import type { Arc } from "../schema";
 import { curveTouchesBox, flips, requireConformal } from "./curves";
 import { arcFields, setArc } from "./fields";
+import { arcGrips, stretchArc } from "./grips";
 
 /** Counter-clockwise sweep from start to end, in (0, 2π] (equal angles: a full turn, as DXF). */
 export const ccwSweep = (start: number, end: number): number => normAngle(end - start) || TAU;
@@ -61,6 +62,8 @@ export const arcKind: EntityKind<Arc> = {
     }
     return out;
   },
+  grips: arcGrips,
+  stretchGrip: stretchArc,
   properties: arcFields,
   setProperty: setArc,
   primitives: (e) => [prim(e)],

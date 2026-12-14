@@ -19,6 +19,7 @@ import {
   distance,
   reflection,
   rotation,
+  scaling,
   type Transform,
   translation,
   type Vec2,
@@ -183,12 +184,20 @@ const transform = (
   registry: EntityRegistry,
   entityIds: readonly string[],
   t: Transform,
+  copyWith?: IdGenerator,
 ): Op[] =>
-  entityIds.map((entityId) => ({
-    t: "entity.patch" as const,
-    id: entityId,
-    set: registry.transform(requireEntity(doc, entityId), t) as Record<string, unknown>,
-  }));
+  entityIds.map((entityId) => {
+    const e = requireEntity(doc, entityId);
+    const set = registry.transform(e, t) as Record<string, unknown>;
+    // Copy (grip modes, and later COPY's siblings): the original stays, a transformed copy is made.
+    return copyWith
+      ? { t: "entity.create" as const, entity: { ...e, ...set, id: copyWith.next() } as Entity }
+      : { t: "entity.patch" as const, id: entityId, set };
+  });
+const copyFlag = z
+  .boolean()
+  .default(false)
+  .describe("keep the originals and make transformed copies");
 
 // Move and copy take the base point and its destination, not a vector (ADR 0012): `from` lands
 // EXACTLY on `to`, so a corner snapped onto an endpoint really touches it. To move by a vector v,
@@ -209,22 +218,93 @@ export const moveEntities = defineCommand({
 export const rotateEntities = defineCommand({
   name: "rotate",
   summary: "Rotate entities by angle (radians, counter-clockwise) around the point about.",
-  args: z.strictObject({ ids, angle: finite, about: Vec2Schema }),
-  build: (args, doc, { registry }) =>
-    transform(doc, registry, args.ids, rotation(args.angle, args.about)),
+  args: z.strictObject({ ids, angle: finite, about: Vec2Schema, copy: copyFlag }),
+  build: (args, doc, { registry, ids }) =>
+    transform(
+      doc,
+      registry,
+      args.ids,
+      rotation(args.angle, args.about),
+      args.copy ? ids : undefined,
+    ),
 });
 
 export const mirrorEntities = defineCommand({
   name: "mirror",
   summary: "Mirror entities across the line through lineA and lineB.",
   args: z
-    .strictObject({ ids, lineA: Vec2Schema, lineB: Vec2Schema })
+    .strictObject({ ids, lineA: Vec2Schema, lineB: Vec2Schema, copy: copyFlag })
     .refine((a) => distance(a.lineA, a.lineB) > 0, {
       message: "lineA and lineB must be different points",
       path: ["lineB"],
     }),
-  build: (args, doc, { registry }) =>
-    transform(doc, registry, args.ids, reflection(args.lineA, args.lineB)),
+  build: (args, doc, { registry, ids }) =>
+    transform(
+      doc,
+      registry,
+      args.ids,
+      reflection(args.lineA, args.lineB),
+      args.copy ? ids : undefined,
+    ),
+});
+
+export const scaleEntities = defineCommand({
+  name: "scale",
+  summary: "Scale entities by factor around the base point about.",
+  args: z.strictObject({ ids, factor: z.number().positive(), about: Vec2Schema, copy: copyFlag }),
+  build: (args, doc, { registry, ids }) =>
+    transform(
+      doc,
+      registry,
+      args.ids,
+      scaling(args.factor, args.about),
+      args.copy ? ids : undefined,
+    ),
+});
+
+/**
+ * Drag grips to a point (Step 23): each listed grip of each entity goes to `to`, through the
+ * registry's `stretchGrip`. Several grips at the same place (two lines meeting) move together.
+ */
+export const stretchGrips = defineCommand({
+  name: "stretch",
+  summary:
+    "Drag grips to the point to: each {id, index} names grip number index of an entity (registry grip order).",
+  args: z.strictObject({
+    grips: z.array(z.strictObject({ id, index: z.number().int().nonnegative() })).min(1),
+    to: Vec2Schema,
+    copy: copyFlag,
+  }),
+  build: (args, doc, { registry, ids }) => {
+    const byEntity = new Map<string, number[]>();
+    for (const g of args.grips) byEntity.set(g.id, [...(byEntity.get(g.id) ?? []), g.index]);
+    return [...byEntity].map(([entityId, indexes]) => {
+      let e = requireEntity(doc, entityId);
+      let set: Record<string, unknown> = {};
+      for (const i of indexes) {
+        if (i >= registry.grips(e).length)
+          throw new OpError("INVALID", `entity ${entityId} has no grip ${i}`, {
+            entityId,
+            path: ["grips"],
+          });
+        const patch = registry.stretchGrip(e, i, args.to);
+        if (!patch)
+          throw new OpError("INVALID", `grip ${i} of ${entityId} cannot go there`, {
+            entityId,
+            path: ["to"],
+          });
+        e = { ...e, ...patch } as Entity;
+        set = { ...set, ...patch };
+      }
+      return args.copy
+        ? { t: "entity.create" as const, entity: { ...e, id: ids.next() } }
+        : {
+            t: "entity.patch" as const,
+            id: entityId,
+            set,
+          };
+    });
+  },
 });
 
 // ---------- copy / delete ----------
@@ -448,6 +528,8 @@ const factories = [
   moveEntities,
   rotateEntities,
   mirrorEntities,
+  scaleEntities,
+  stretchGrips,
   copyEntities,
   deleteEntities,
   createLayer,

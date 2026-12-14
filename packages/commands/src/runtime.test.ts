@@ -402,3 +402,200 @@ describe("undo history survives a reopen (Step 20)", () => {
     expect(rt.history.at(-1)).toBe("LINE");
   });
 });
+
+describe("Select objects: options (Step 23)", () => {
+  /** Three lines: A at y=0, B at y=10, C at y=20, each from x=0 to x=10. */
+  const three = () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "LINE", "0,10", "10,10", "", "LINE", "0,20", "10,20", "");
+    const [a, b, c] = s.ents().map((e) => e.id) as [string, string, string];
+    return { ...s, a, b, c };
+  };
+  /** Erase with these inputs at Select objects:, then say which lines are left. */
+  const left = (s: ReturnType<typeof three>, ...inputs: string[]) => {
+    s.type("ERASE", ...inputs, "");
+    return s.ents().map((e) => e.id);
+  };
+
+  it("W keeps only what is inside; C also takes what the box touches", () => {
+    let s = three();
+    expect(left(s, "W", "-1,-1", "11,15")).toEqual([s.c]);
+    s = three();
+    expect(left(s, "C", "5,5", "6,15")).toEqual([s.a, s.c]);
+  });
+  it("a missed point starts a box: left to right is a window, right to left is crossing", () => {
+    let s = three();
+    expect(left(s, "-1,-1", "11,15")).toEqual([s.c]);
+    s = three();
+    s.type("ERASE", "6,15");
+    expect(s.rt.prompt).toBe("Specify opposite corner: ");
+    s.type("5,5");
+    expect(s.rt.message).toBe("1 found");
+    s.type("");
+    expect(s.ents().map((e) => e.id)).toEqual([s.a, s.c]);
+  });
+  it("Fence takes what the line crosses; WPolygon and CPolygon by a polygon", () => {
+    let s = three();
+    expect(left(s, "F", "5,-5", "5,5", "")).toEqual([s.b, s.c]);
+    s = three();
+    expect(left(s, "WP", "-1,-1", "11,-1", "11,11", "-1,11", "")).toEqual([s.c]);
+    s = three();
+    expect(left(s, "CP", "5,5", "6,5", "6,25", "")).toEqual([s.a]);
+  });
+  it("Remove, Add, Undo and the running total", () => {
+    const s = three();
+    s.type("ERASE", "ALL", "R");
+    expect(s.rt.prompt).toBe("Remove objects: ");
+    s.type("5,10");
+    expect(s.rt.message).toBe("1 found, 1 removed, 2 total");
+    s.type("A", "5,10");
+    expect(s.rt.message).toBe("1 found, 3 total");
+    s.type("U", "");
+    expect(s.ents().map((e) => e.id)).toEqual([s.b]);
+  });
+  it("Last is the newest object; Previous is the last set and survives an undo", () => {
+    const s = three();
+    expect(left(s, "L")).toEqual([s.a, s.b]);
+    s.type("U");
+    s.type("MOVE", "W", "-1,-1", "11,15", "", "0,0", "0,100");
+    s.type("U");
+    expect(left(s, "P")).toEqual([s.c]);
+  });
+  it("SIngle ends at the first find; a bad option says what it expects", () => {
+    const s = three();
+    s.type("ERASE", "SI", "5,0");
+    expect(s.ents().map((e) => e.id)).toEqual([s.b, s.c]);
+    s.type("ERASE", "zz");
+    expect(s.rt.history).toContain("*Invalid selection*");
+    expect(s.rt.message).toMatch(/^Expects a point or Window/);
+  });
+});
+
+describe("GRIP: grip editing (Step 23)", () => {
+  /** Two lines meeting at 10,0, both selected (noun-verb). */
+  const corner = () => {
+    let sel: readonly string[] = [];
+    const s = setup(() => sel);
+    s.type("LINE", "0,0", "10,0", "10,10", "");
+    sel = s.ents().map((e) => e.id);
+    return s;
+  };
+  const pts = (s: ReturnType<typeof corner>) =>
+    s.ents().map((e) => {
+      const l = e as Line;
+      return [l.a, l.b];
+    });
+
+  it("STRETCH moves every grip on the hot point: both lines follow the corner", () => {
+    const s = corner();
+    s.type("GRIP", "10,0");
+    expect(s.rt.history.at(-1)).toBe("** STRETCH **");
+    s.type("20,0");
+    expect(pts(s)).toEqual([
+      [
+        [0, 0],
+        [20, 0],
+      ],
+      [
+        [20, 0],
+        [10, 10],
+      ],
+    ]);
+    s.type("U");
+    expect(pts(s)[0]).toEqual([
+      [0, 0],
+      [10, 0],
+    ]);
+  });
+  it("Enter cycles STRETCH → MOVE → ROTATE → SCALE → MIRROR → STRETCH", () => {
+    const s = corner();
+    s.type("GRIP", "0,0");
+    const seen = [s.rt.history.at(-1)];
+    for (let i = 0; i < 5; i++) {
+      s.type("");
+      seen.push(s.rt.history.at(-1));
+    }
+    expect(seen).toEqual([
+      "** STRETCH **",
+      "** MOVE **",
+      "** ROTATE **",
+      "** SCALE **",
+      "** MIRROR **",
+      "** STRETCH **",
+    ]);
+  });
+  it("MOVE, ROTATE (degrees) and SCALE use the grip as the base point", () => {
+    let s = corner();
+    s.type("GRIP", "0,0", "", "5,5");
+    expect(pts(s)[0]).toEqual([
+      [5, 5],
+      [15, 5],
+    ]);
+    s = corner();
+    s.type("GRIP", "0,0", "", "", "90");
+    const [a, b] = pts(s)[0] as unknown as [number[], number[]];
+    expect(a).toEqual([0, 0]);
+    expect(b[0]).toBeCloseTo(0, 9);
+    expect(b[1]).toBeCloseTo(10, 9);
+    s = corner();
+    s.type("GRIP", "0,0", "", "", "", "2");
+    expect(pts(s)[1]).toEqual([
+      [20, 0],
+      [20, 20],
+    ]);
+  });
+  it("Copy keeps the mode open; Undo takes back the last copy; eXit ends", () => {
+    const s = corner();
+    s.type("GRIP", "0,0", "", "C", "0,5", "0,10", "U", "X");
+    expect(s.ents().length).toBe(4);
+    expect(s.rt.prompt).toBe("Command: ");
+  });
+  it("grips on a locked layer are not editable (sabotage guard)", () => {
+    const s = corner();
+    s.type("-LAYER", "LO", "0", "");
+    s.type("GRIP", "10,0", "20,0");
+    expect(pts(s)[0]).toEqual([
+      [0, 0],
+      [10, 0],
+    ]);
+  });
+});
+
+describe("QSELECT and SELECTSIMILAR (Step 23)", () => {
+  it("QSELECT by type and layer replaces the selection; ERASE then uses it (PICKFIRST)", () => {
+    const s = setup();
+    // headlessRuntime's own selection store: no selection function passed
+    const rt = headlessRuntime(s.engine);
+    for (const i of [
+      "CIRCLE",
+      "0,0",
+      "5",
+      "LINE",
+      "0,0",
+      "9,9",
+      "",
+      "-LAYER",
+      "M",
+      "X",
+      "",
+      "CIRCLE",
+      "50,0",
+      "5",
+    ])
+      rt.submit(i);
+    for (const i of ["QSELECT", "C", "LA", "0"]) rt.submit(i);
+    expect(rt.message).toBe("1 item(s) selected.");
+    rt.submit("ERASE");
+    expect(s.ents().map((e) => e.type)).toEqual(["line", "circle"]);
+  });
+  it("SELECTSIMILAR: same type on the same layer", () => {
+    const s = setup();
+    const rt = headlessRuntime(s.engine);
+    for (const i of ["CIRCLE", "0,0", "5", "CIRCLE", "20,0", "5", "LINE", "0,0", "9,9", ""])
+      rt.submit(i);
+    for (const i of ["SELECTSIMILAR", "0,5", ""]) rt.submit(i);
+    expect(rt.message).toBe("2 found");
+    rt.submit("ERASE");
+    expect(s.ents().map((e) => e.type)).toEqual(["line"]);
+  });
+});

@@ -236,33 +236,50 @@ describe("selecting", () => {
     return ctx;
   };
 
-  it("click selects, click on nothing clears", () => {
+  it("a click adds (PICKADD 2); a click on nothing starts a window, the next click ends it; Esc clears", () => {
     const { editor } = withTwoLines();
     click(editor, [50, 1]);
     expect(editor.selection.ids).toEqual([ids(editor)[0]]);
+    click(editor, [50, 49]);
+    expect(editor.selection.ids).toHaveLength(2);
     click(editor, [50, 25]);
+    expect(editor.hint).toBe("Specify opposite corner:");
+    click(editor, [60, 30]); // a window around nothing adds nothing
+    expect(editor.selection.ids).toHaveLength(2);
+    editor.key("Escape");
     expect(editor.selection.ids).toEqual([]);
   });
 
-  it("shift-click adds and removes", () => {
+  it("shift-click removes", () => {
     const { editor } = withTwoLines();
-    click(editor, [50, 1]);
-    click(editor, [50, 49], { shift: true });
-    expect(editor.selection.ids).toHaveLength(2);
-    click(editor, [50, 1], { shift: true });
+    click(editor, [30, 1]);
+    click(editor, [30, 49]);
+    click(editor, [30, 1], { shift: true }); // away from the grips (ends, midpoint)
     expect(editor.selection.ids).toEqual([ids(editor)[1]]);
+  });
+
+  it("PICKADD 0: a pick replaces, shift-click toggles", () => {
+    const { editor } = withTwoLines();
+    editor.vars.set("PICKADD", 0);
+    click(editor, [50, 1]);
+    click(editor, [50, 49]);
+    expect(editor.selection.ids).toEqual([ids(editor)[1]]);
+    click(editor, [50, 1], { shift: true });
+    expect(editor.selection.ids).toHaveLength(2);
   });
 
   it("the click tolerance is in pixels too", () => {
     const { editor } = withTwoLines();
+    click(editor, [50, 5], { pixelSize: 0.1 }); // 50 px away: a miss
+    expect(editor.selection.ids).toEqual([]);
+    editor.key("Escape");
     click(editor, [50, 5], { pixelSize: 1 }); // 5 px from the line: a hit
     expect(editor.selection.ids).toHaveLength(1);
-    click(editor, [50, 5], { pixelSize: 0.1 }); // 50 px away: a miss, so it clears
-    expect(editor.selection.ids).toEqual([]);
   });
 
   it("window selection (left to right) needs the entity fully inside", () => {
     const { editor } = withTwoLines();
+    editor.vars.set("PICKADD", 0);
     drag(editor, [-10, -10], [110, 10]);
     expect(editor.selection.ids).toEqual([ids(editor)[0]]);
     drag(editor, [-10, -10], [50, 10]);
@@ -387,7 +404,8 @@ describe("moving", () => {
     editor.setTool("move");
     expect(editor.hint).toBe("Select objects:");
     click(editor, [50, 0]);
-    click(editor, [50, 25]); // a miss keeps what was picked
+    click(editor, [50, 25]); // a miss starts a window...
+    click(editor, [60, 30]); // ...around nothing: it keeps what was picked
     click(editor, [50, 50]); // a click adds, it does not replace
     expect(editor.selection.ids).toHaveLength(2);
     editor.key("Enter");
@@ -626,5 +644,47 @@ describe("notifications", () => {
     expect(editor.hint).toBe("Specify center point for circle or [3P/2P]:");
     click(editor, [0, 0]);
     expect(editor.hint).toMatch(/^Specify radius of circle or \[Diameter\]/);
+  });
+});
+
+describe("grips (Step 23)", () => {
+  it("a selected line shows its three grips; dragging the end grip stretches it through GRIP", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
+    click(editor, [30, 0]);
+    expect(editor.grips).toEqual([
+      [0, 0],
+      [50, 0],
+      [100, 0],
+    ]);
+    at(editor, "down", [100.5, 0.5]); // within GRIPSIZE pixels of the end grip
+    expect(editor.command).toBe("GRIP");
+    expect(editor.hint).toBe("Specify stretch point or [Base point/Copy/Undo/eXit]:");
+    click(editor, [120, 10]);
+    expect(line(editor)).toMatchObject({ a: [0, 0], b: [120, 10] });
+    expect(editor.busy).toBe(false);
+    expect(editor.grips).toContainEqual([120, 10]); // still selected: grips follow
+  });
+  it("no grips on a locked layer, none past GRIPOBJLIMIT, none with GRIPS 0", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
+    click(editor, [30, 0]);
+    editor.vars.set("GRIPOBJLIMIT", 0);
+    expect(editor.grips).toHaveLength(3);
+    editor.vars.set("GRIPS", 0);
+    expect(editor.grips).toEqual([]);
+    editor.vars.set("GRIPS", 1);
+    editor.engine.execute(
+      updateLayer({ id: editor.engine.doc.layerOrder[0] as string, set: { locked: true } }),
+    );
+    expect(editor.grips).toEqual([]);
+  });
+  it("hover: the object a click would pick, only at rest", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
+    at(editor, "move", [30, 0.5]);
+    expect(editor.hover).toBe(ids(editor)[0]);
+    at(editor, "move", [30, 40]);
+    expect(editor.hover).toBeNull();
   });
 });

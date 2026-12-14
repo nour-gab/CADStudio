@@ -2,7 +2,7 @@
 
 **Phase B · size L · depends on 17, 18, 23**
 
-> **In this repo: start state.** Steps 17, 18 and 23 ticked. **What exists:** `editor/src/snap/` (`Snapper`, providers `endpointSnap`, `midpointSnap`, `centerSnap`, `chooseSnap`, `SNAP_TIE`, `ALL_SNAP_KINDS`), `SnapPointKind` in doc-model (`endpoint`, `midpoint`, `center`, `quadrant`), the grid snap in `EditorOptions` (a sysvar since Step 17), the exact direction table from Step 12, `@` relative input.
+> **In this repo: start state.** Steps 17, 18 and 23 ticked. **What exists:** `editor/src/snap/` (`Snapper`, providers `endpointSnap`, `midpointSnap`, `centerSnap`, `chooseSnap`, `SNAP_TIE`, `ALL_SNAP_KINDS`), `SnapPointKind` in doc-model (`endpoint`, `midpoint`, `center`, `quadrant`), the grid snap in `EditorOptions` (a sysvar since Step 17), the exact direction table from Step 12, `@` relative input. From Step 23: `AngleRequest` (rotation prompts; give it the same polar/ortho treatment as points) and `runtime.wantsPoint` (the editor routes every wanted point, including GRIP's and a pending typed window, through `#snapAt`).
 >
 > **Touches:** `editor/src/snap/` (providers for every kind, deferred snaps, arbiter), new `editor/src/tracking/`, `doc-model` (`SnapPointKind` extended), `commands` (one-off snap overrides at point prompts, `FROM`, `M2P`, `TK`), `apps/web` (dynamic input fields, Shift+right-click menu), renderer overlay.
 >

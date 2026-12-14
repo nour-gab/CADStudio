@@ -6,9 +6,10 @@ import {
   layerThawed,
 } from "@cadweb/doc-model";
 import type { Command, Engine } from "@cadweb/engine";
-import { type BBox, distance, type Vec2 } from "@cadweb/geometry";
+import { type BBox, bboxOfPoints, distance, type Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError, type Pick, type PickVia, type Run } from "@cadweb/ops";
-import { formatNumber, formatPrompt, type Keyword, matchKeyword } from "./prompt";
+import { formatNumber, formatPrompt, type Keyword, kw, matchKeyword } from "./prompt";
+import { lastObject, type Query, runQuery } from "./select-query";
 import { parseTypedPoint } from "./typed-input";
 import { type Vars, varDef } from "./vars";
 
@@ -36,6 +37,16 @@ export type DistanceRequest = {
   /** A click or a typed point answers with its distance from here. */
   readonly base: Vec2;
   readonly default?: number;
+  readonly allowNone?: boolean;
+  readonly preview?: (p: Vec2) => Command | null;
+};
+/** An angle: a typed number is degrees (counter-clockwise from +X), a point is the angle from base. */
+export type AngleRequest = {
+  readonly kind: "angle";
+  readonly prompt: string;
+  readonly keywords?: readonly Keyword[];
+  readonly base: Vec2;
+  readonly allowNone?: boolean;
   readonly preview?: (p: Vec2) => Command | null;
 };
 export type KeywordRequest = {
@@ -60,6 +71,7 @@ export type TextRequest = {
 export type Request =
   | PointRequest
   | DistanceRequest
+  | AngleRequest
   | KeywordRequest
   | SelectionRequest
   | TextRequest;
@@ -87,11 +99,14 @@ export type ShellAction =
 /** What a script asks the runtime to DO. Scripts never touch the engine themselves. */
 export type Effect =
   | { readonly kind: "shell"; readonly action: ShellAction }
+  | { readonly kind: "select"; readonly ids: readonly string[] }
   | { readonly kind: "commit"; readonly command: Command }
   /** Take back this command's own last commit (`Undo` inside LINE). */
   | { readonly kind: "undoOwn" }
   | { readonly kind: "undo" | "redo" }
-  | { readonly kind: "message"; readonly text: string };
+  | { readonly kind: "message"; readonly text: string }
+  /** Remember a selection set as `Previous` (noun-verb picks never reach `Select objects:`). */
+  | { readonly kind: "previous"; readonly ids: readonly string[] };
 
 export type Reply = Answer | { readonly kind: "done"; readonly ok: boolean };
 export type Step = Request | Effect;
@@ -140,6 +155,8 @@ export interface RuntimeHost {
   tolerance(): number;
   /** The app's files, palettes and view; absent when headless. True if it did it. */
   shell?(action: ShellAction): boolean;
+  /** Replace the selection (QSELECT, SELECTSIMILAR). */
+  select?(ids: readonly string[]): void;
 }
 
 // ---------- the runtime ----------
@@ -150,13 +167,46 @@ type Frame = {
   readonly gen: Generator<Step, void, Reply>;
   request: Request | null;
   readonly points: Picked[];
-  /** Objects picked at `Select objects:` by a typed point or ALL, until Enter ends the selection. */
+  /** Objects picked at `Select objects:` by typed input, until Enter ends the selection. */
   picked: string[];
+  /** The options state of the `Select objects:` being answered (Step 23). */
+  sel?: SelState;
   commits: number;
   answers: number;
   /** This command run, once it has committed (logged in each record): U takes it back whole. */
   run?: Run;
 };
+
+/** A window, crossing, fence or polygon waiting for its points. */
+type Pending = { readonly kind: "W" | "C" | "BOX" | "F" | "WP" | "CP"; readonly pts: Vec2[] };
+type SelState = {
+  remove: boolean;
+  single: boolean;
+  pending: Pending | null;
+  removed: Set<string>;
+  /** Each pick operation, for the `Undo` option. */
+  ops: { added: string[]; removed: string[] }[];
+};
+
+/** `Select objects:` options, as the reference names them. */
+export const SELECT_OPTIONS = [
+  "Window",
+  "Last",
+  "Crossing",
+  "BOX",
+  "ALL",
+  "Fence",
+  "WPolygon",
+  "CPolygon",
+  "Add",
+  "Remove",
+  "Previous",
+  "Undo",
+  "AUto",
+  "SIngle",
+].map(kw);
+
+const angleFrom = (base: Vec2, p: Vec2): number => Math.atan2(p[1] - base[1], p[0] - base[0]);
 
 const NUMBER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
 
@@ -191,6 +241,7 @@ export class Runtime {
   #message: string | null = null;
   #failure: string | null = null;
   #last: string | null = null;
+  #previous: string[] = [];
 
   constructor(host: RuntimeHost, commands: CommandLookup) {
     this.#host = host;
@@ -239,6 +290,19 @@ export class Runtime {
         return formatPrompt({ ...r, defaultText: r.default, keywordOnly: true });
       case "text":
         return formatPrompt({ prompt: r.prompt, defaultText: r.default });
+      case "selection": {
+        const p = this.#stack.at(-1)?.sel;
+        const pend = p?.pending;
+        if (pend) {
+          const n = pend.pts.length;
+          if (pend.kind === "F")
+            return n ? "Specify next fence point or [Undo]: " : "Specify first fence point: ";
+          if (pend.kind === "WP" || pend.kind === "CP")
+            return n ? "Specify endpoint of line or [Undo]: " : "First polygon point: ";
+          return n ? "Specify opposite corner: " : "Specify first corner: ";
+        }
+        return p?.remove ? "Remove objects: " : formatPrompt(r);
+      }
       default:
         return formatPrompt(r);
     }
@@ -281,7 +345,9 @@ export class Runtime {
   /** What the current request would commit if the cursor were clicked at `p` (for the ghost). */
   previewAt(p: Vec2): Command | null {
     const r = this.request;
-    return r && (r.kind === "point" || r.kind === "distance") && r.preview ? r.preview(p) : null;
+    return r && (r.kind === "point" || r.kind === "distance" || r.kind === "angle") && r.preview
+      ? r.preview(p)
+      : null;
   }
   outlineAt(p: Vec2): BBox | null {
     const r = this.request;
@@ -331,6 +397,16 @@ export class Runtime {
         return this.#answer(frame, { kind: "point", p }, "", { point: p, via, refs });
       if (r.kind === "distance")
         return this.#answer(frame, { kind: "number", n: distance(r.base, p) }, "");
+      if (r.kind === "angle")
+        return this.#answer(frame, { kind: "number", n: angleFrom(r.base, p) }, "", {
+          point: p,
+          via,
+          refs,
+        });
+      if (r.kind === "selection" && frame.sel?.pending) {
+        this.#history.push(this.prompt);
+        return this.#pendingPoint(frame, frame.sel, p);
+      }
       return false;
     } finally {
       this.#notify();
@@ -433,7 +509,9 @@ export class Runtime {
         if (!raw)
           return r.default !== undefined
             ? this.#answer(frame, { kind: "number", n: r.default }, raw)
-            : this.#refuse("Requires numeric distance, second point, or option keyword.");
+            : r.allowNone
+              ? this.#answer(frame, { kind: "none" }, raw)
+              : this.#refuse("Requires numeric distance, second point, or option keyword.");
         if (NUMBER.test(raw) && Number.isFinite(Number(raw)))
           return this.#answer(frame, { kind: "number", n: Number(raw) }, raw);
         const typed = parseTypedPoint(raw, last);
@@ -460,53 +538,259 @@ export class Runtime {
       }
       case "selection":
         return this.#selectionInput(frame, raw);
+      case "angle": {
+        if (!raw)
+          return r.allowNone
+            ? this.#answer(frame, { kind: "none" }, raw)
+            : this.#refuse("Requires valid numeric angle or second point.");
+        if (NUMBER.test(raw) && Number.isFinite(Number(raw)))
+          return this.#answer(frame, { kind: "number", n: (Number(raw) * Math.PI) / 180 }, raw);
+        const typed = parseTypedPoint(raw, last);
+        if (typed?.ok)
+          return this.#answer(frame, { kind: "number", n: angleFrom(r.base, typed.point) }, raw);
+        const k = keyword();
+        return k
+          ? this.#answer(frame, k, raw)
+          : this.#refuse(this.#message ?? "Requires valid numeric angle or second point.");
+      }
       case "text":
         return this.#answer(frame, { kind: "text", text: raw || (r.default ?? "") }, raw);
     }
   }
 
   /**
-   * `Select objects:` from the keyboard, as in the reference: a point picks the topmost object
-   * there, ALL picks every object not frozen (off layers too, the reference's well-known trap),
-   * each reported as "n found"; Enter ends the selection.
-   * This is how scripts, the CLI and the agent select (a mouse adds through the host's selection).
+   * `Select objects:` from the keyboard, as in the reference (Step 23): a point picks the nearest
+   * topmost object there, or starts a window when it hits nothing; the options W, C, BOX, F, WP,
+   * CP, ALL, L, P, R, A, U, AU, SI; each pick says "n found"; Enter ends the selection.
+   * Scripts, the CLI and the agent select this way; a mouse adds through the host's selection.
    */
   #selectionInput(frame: Frame, raw: string): boolean {
-    const single = frame.request?.kind === "selection" && frame.request.single === true;
+    const r = frame.request as SelectionRequest;
+    frame.sel ??= {
+      remove: false,
+      single: r.single === true,
+      pending: null,
+      removed: new Set(),
+      ops: [],
+    };
+    const sel = frame.sel;
+    const echo = () => this.#history.push(`${this.prompt}${raw}`);
+    const last = this.#host.vars.get("LASTPOINT") as Vec2;
+    const p = sel.pending;
+    if (p) {
+      if (!raw) {
+        const min =
+          p.kind === "F" ? 2 : p.kind === "WP" || p.kind === "CP" ? 3 : Number.POSITIVE_INFINITY;
+        if (p.pts.length < min) return this.#refuse("Point or option keyword required.");
+        echo();
+        sel.pending = null;
+        return this.#finishPending(frame, sel, p);
+      }
+      if (p.kind === "F" || p.kind === "WP" || p.kind === "CP") {
+        const k = matchKeyword(raw, [kw("Undo")]);
+        if (k.ok) {
+          echo();
+          p.pts.pop();
+          return true;
+        }
+      }
+      const typed = parseTypedPoint(raw, last);
+      if (!typed?.ok) return this.#refuse(typed?.message ?? "Point or option keyword required.");
+      echo();
+      return this.#pendingPoint(frame, sel, typed.point);
+    }
     if (!raw) {
-      if (single) return this.#answer(frame, { kind: "selection", ids: [] }, raw);
-      const ids = [...new Set([...this.#host.selection(), ...frame.picked])];
+      const ids = this.#currentSet(frame, sel);
       frame.picked = [];
+      frame.sel = undefined;
+      if (ids.length) this.#previous = ids;
       return this.#answer(frame, { kind: "selection", ids }, raw);
     }
-    const doc = this.#host.engine.doc;
-    const on = (test: typeof layerShown) =>
-      doc.entities.ids().filter((id) => {
-        const e = doc.entities.get(id);
-        return !!e && test(doc, e.layerId);
-      });
-    let found: string[];
-    if (raw.toUpperCase() === "ALL") found = on(layerThawed);
-    else {
-      const typed = parseTypedPoint(raw, this.#host.vars.get("LASTPOINT") as Vec2);
-      if (!typed?.ok) return this.#refuse(typed?.message ?? "*Invalid selection*");
-      const tol = this.#host.tolerance();
-      const reg = this.#host.engine.registry;
-      // the topmost: last in draw order (lib is ES2022, so no findLast)
-      const hit = on(layerShown)
-        .reverse()
-        .find((id) => reg.distance(doc.entities.get(id) as Entity, typed.point) <= tol);
-      found = hit ? [hit] : [];
+    const typed = parseTypedPoint(raw, last);
+    if (typed?.ok) {
+      echo();
+      this.#host.vars.set("LASTPOINT", typed.point);
+      const hit = this.#pickAt(typed.point);
+      if (hit) return this.#applyPick(frame, sel, [hit]);
+      sel.pending = { kind: "BOX", pts: [typed.point] }; // implied windowing
+      return true;
     }
-    if (single && found.length > 0)
-      return this.#answer(frame, { kind: "selection", ids: found }, raw);
-    this.#history.push(`${this.prompt}${raw}`);
-    const fresh = found.filter((id) => !frame.picked.includes(id));
-    frame.picked.push(...fresh);
-    this.#say(
-      `${found.length} found${found.length > fresh.length ? ` (${found.length - fresh.length} duplicate)` : ""}`,
+    const m = matchKeyword(raw, SELECT_OPTIONS);
+    if (!m.ok) {
+      echo();
+      this.#history.push("*Invalid selection*");
+      return this.#refuse(
+        "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Add/Remove/Previous/Undo/AUto/SIngle",
+      );
+    }
+    echo();
+    const ctx = { doc: this.#host.engine.doc, registry: this.#host.engine.registry };
+    switch (m.keyword.name) {
+      case "Window":
+      case "Crossing":
+      case "BOX":
+        sel.pending = {
+          kind: m.keyword.name === "BOX" ? "BOX" : m.keyword.name === "Window" ? "W" : "C",
+          pts: [],
+        };
+        return true;
+      case "Fence":
+        sel.pending = { kind: "F", pts: [] };
+        return true;
+      case "WPolygon":
+        sel.pending = { kind: "WP", pts: [] };
+        return true;
+      case "CPolygon":
+        sel.pending = { kind: "CP", pts: [] };
+        return true;
+      case "ALL": {
+        const doc = ctx.doc;
+        return this.#applyPick(
+          frame,
+          sel,
+          doc.entities.ids().filter((id) => layerThawed(doc, doc.entities.get(id)?.layerId ?? "")),
+        );
+      }
+      case "Last": {
+        const id = lastObject(ctx);
+        return this.#applyPick(frame, sel, id ? [id] : []);
+      }
+      case "Previous":
+        return this.#applyPick(
+          frame,
+          sel,
+          this.#previous.filter((id) => ctx.doc.entities.has(id)),
+        );
+      case "Remove":
+        sel.remove = true;
+        return true;
+      case "Add":
+        sel.remove = false;
+        return true;
+      case "SIngle":
+        sel.single = true;
+        return true;
+      case "Undo": {
+        const op = sel.ops.pop();
+        if (!op) return true;
+        frame.picked = frame.picked.filter((id) => !op.added.includes(id));
+        for (const id of op.removed) sel.removed.delete(id);
+        return true;
+      }
+      default:
+        return true; // AUto: what a point already does
+    }
+  }
+
+  /** The set being built: the host's (mouse) selection, plus typed picks, minus removals. */
+  #currentSet(frame: Frame, sel: SelState): string[] {
+    return [...new Set([...this.#host.selection(), ...frame.picked])].filter(
+      (id) => !sel.removed.has(id),
     );
+  }
+
+  /** One pick operation's result, reported as the reference does; SIngle ends at the first find. */
+  #applyPick(frame: Frame, sel: SelState, found: readonly string[]): boolean {
+    const current = new Set(this.#currentSet(frame, sel));
+    const first = sel.ops.length === 0;
+    let text: string;
+    if (sel.remove) {
+      const removed = found.filter((id) => current.has(id));
+      for (const id of removed) sel.removed.add(id);
+      sel.ops.push({ added: [], removed });
+      text = `${found.length} found, ${removed.length} removed, ${current.size - removed.length} total`;
+    } else {
+      const added = found.filter((id) => !current.has(id));
+      for (const id of found) sel.removed.delete(id);
+      frame.picked.push(...added.filter((id) => !frame.picked.includes(id)));
+      sel.ops.push({ added, removed: [] });
+      const dup = found.length - added.length;
+      text = `${found.length} found${dup ? ` (${dup} duplicate)` : ""}${first ? "" : `, ${current.size + added.length} total`}`;
+    }
+    // A one-pick prompt (Select source object:) answers without a count, as in the reference.
+    if (!(frame.request as SelectionRequest).single) this.#say(text);
+    if (sel.single && found.length > 0) {
+      const ids = this.#currentSet(frame, sel);
+      frame.picked = [];
+      frame.sel = undefined;
+      if (ids.length) this.#previous = ids;
+      this.#advance(frame, { kind: "selection", ids });
+      frame.answers++;
+    }
     return true;
+  }
+
+  #pendingPoint(frame: Frame, sel: SelState, pt: Vec2): boolean {
+    const p = sel.pending as Pending;
+    p.pts.push(pt);
+    this.#host.vars.set("LASTPOINT", pt);
+    if ((p.kind === "W" || p.kind === "C" || p.kind === "BOX") && p.pts.length === 2) {
+      sel.pending = null;
+      return this.#finishPending(frame, sel, p);
+    }
+    return true;
+  }
+
+  #finishPending(frame: Frame, sel: SelState, p: Pending): boolean {
+    const ctx = { doc: this.#host.engine.doc, registry: this.#host.engine.registry };
+    const [a, b] = p.pts as [Vec2, Vec2];
+    let q: Query;
+    if (p.kind === "F") q = { kind: "fence", pts: p.pts };
+    else if (p.kind === "WP") q = { kind: "wpolygon", pts: p.pts };
+    else if (p.kind === "CP") q = { kind: "cpolygon", pts: p.pts };
+    else {
+      const crossing = p.kind === "C" || (p.kind === "BOX" && b[0] < a[0]);
+      q = { kind: crossing ? "crossing" : "window", box: bboxOfPoints([a, b]) };
+    }
+    return this.#applyPick(frame, sel, runQuery(ctx, q));
+  }
+
+  /** The object a typed point picks: the nearest within tolerance, topmost on ties. */
+  #pickAt(pt: Vec2): string | null {
+    const doc = this.#host.engine.doc;
+    const reg = this.#host.engine.registry;
+    const tol = this.#host.tolerance();
+    let best: { id: string; d: number } | null = null;
+    for (const id of doc.entities.ids()) {
+      const e = doc.entities.get(id) as Entity;
+      if (!layerShown(doc, e.layerId) || doc.layers[e.layerId]?.locked) continue;
+      const d = reg.distance(e, pt);
+      if (d <= tol && (!best || d <= best.d)) best = { id, d };
+    }
+    return best?.id ?? null;
+  }
+
+  /** While a window, fence or polygon waits for points, what the cursor would add (the ghost). */
+  selectionPreview(
+    cursor: Vec2,
+  ): { box?: BBox & { mode: "window" | "crossing" }; pts?: Vec2[]; closed?: boolean } | null {
+    const p = this.#stack.at(-1)?.sel?.pending;
+    if (!p || p.pts.length === 0) return null;
+    if (p.kind === "F") return { pts: [...p.pts, cursor], closed: false };
+    if (p.kind === "WP" || p.kind === "CP") return { pts: [...p.pts, cursor], closed: true };
+    const a = p.pts[0] as Vec2;
+    const crossing = p.kind === "C" || (p.kind === "BOX" && cursor[0] < a[0]);
+    return { box: { ...bboxOfPoints([a, cursor]), mode: crossing ? "crossing" : "window" } };
+  }
+
+  /** Is the runtime waiting for a point (a click should be a point, not a pick)? */
+  get wantsPoint(): boolean {
+    const f = this.#stack.at(-1);
+    const r = f?.request;
+    return (
+      !!r &&
+      (r.kind === "point" || r.kind === "distance" || r.kind === "angle" || !!f?.sel?.pending)
+    );
+  }
+
+  /** At `Remove objects:` a click removes from the set. */
+  get removing(): boolean {
+    return this.#stack.at(-1)?.sel?.remove === true;
+  }
+
+  /** The last selection set a command used (`P`). */
+  get previous(): readonly string[] {
+    return this.#previous;
   }
 
   #refuse(message: string): false {
@@ -586,8 +870,14 @@ export class Runtime {
       case "message":
         this.#say(e.text);
         return true;
+      case "previous":
+        if (e.ids.length) this.#previous = [...e.ids];
+        return true;
       case "shell":
         return this.#host.shell?.(e.action) ?? false;
+      case "select":
+        this.#host.select?.(e.ids);
+        return true;
     }
   }
 

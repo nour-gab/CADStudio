@@ -25,7 +25,7 @@ export function* objects(ctx: ScriptContext): Generator<Step, string[], Reply> {
     const a = yield* ask({ kind: "selection", prompt: "Select objects" });
     if (a.kind !== "selection") return [];
     ids = [...a.ids];
-  }
+  } else yield { kind: "previous", ids }; // noun-verb sets are Previous too
   const editable = editableIds(ids, ctx.doc());
   const locked = ids.filter((id) => ctx.doc().entities.get(id)).length - editable.length;
   if (locked > 0) yield* say(`${locked} ${locked === 1 ? "was" : "were"} on a locked layer.`);

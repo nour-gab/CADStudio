@@ -52,11 +52,13 @@ describe("select tool", () => {
     );
     expect(r.selects).toEqual([{ ids: ["e1"], mode: "toggle" }]);
   });
-  it("clicking empty space clears; shift-clicking empty space keeps the selection", () => {
-    expect(drive("select", [ptr("down", [1, 1]), ptr("up", [1, 1])]).selects).toEqual(["clear"]);
-    expect(drive("select", [ptr("down", [1, 1], true), ptr("up", [1, 1], true)]).selects).toEqual(
-      [],
-    );
+  it("clicking empty space starts a window; the next click is its opposite corner", () => {
+    const first = drive("select", [ptr("down", [1, 1]), ptr("up", [1, 1])]);
+    expect(first.selects).toEqual([]);
+    expect(first.state.phase).toBe("corner");
+    const both = drive("select", [ptr("down", [1, 1]), ptr("up", [1, 1]), ptr("down", [0, 5])]);
+    expect(both.state.phase).toBe("idle");
+    expect(both.selects).toEqual([{ ids: [], mode: "replace" }]);
   });
   it("a tiny wobble is still a click, a big move becomes a drag", () => {
     const wobble = drive("select", [ptr("down", [0, 0]), ptr("move", [2, 0])]);

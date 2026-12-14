@@ -18,6 +18,9 @@ const base: Scene = {
   entities: [],
   ghosts: [],
   box: undefined,
+  grips: [],
+  gripSize: 5,
+  hover: undefined,
   snap: undefined,
   gridSpacing: null,
 };
@@ -237,5 +240,18 @@ describe("renderSvg: properties", () => {
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+describe("renderSvg: grips and hover (Step 23)", () => {
+  it("grips are GRIPSIZE squares at their screen points; hover is a thick path", () => {
+    const svg = renderSvg({
+      ...base,
+      grips: [[0, 0]],
+      gripSize: 4,
+      hover: [{ kind: "segment", a: [0, 0], b: [10, 0] }],
+    });
+    expect(svg).toContain('<rect x="96" y="46" width="8" height="8"');
+    expect(svg).toContain('stroke-width="3"');
   });
 });

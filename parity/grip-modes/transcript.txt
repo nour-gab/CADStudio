@@ -1,0 +1,29 @@
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 10,0
+Specify next point or [Undo]:
+Command: GRIP
+Select objects: L
+1 found
+Select objects:
+Specify grip: 0,0
+** STRETCH **
+Specify stretch point or [Base point/Copy/Undo/eXit]:
+** MOVE **
+Specify move point or [Base point/Copy/Undo/eXit]:
+** ROTATE **
+Specify rotation angle or [Base point/Copy/Undo/eXit]:
+** SCALE **
+Specify scale factor or [Base point/Copy/Undo/eXit]:
+** MIRROR **
+Specify second point or [Base point/Copy/Undo/eXit]:
+** STRETCH **
+Specify stretch point or [Base point/Copy/Undo/eXit]: C
+** STRETCH (multiple) **
+Specify stretch point or [Base point/Copy/Undo/eXit]: 0,5
+** STRETCH (multiple) **
+Specify stretch point or [Base point/Copy/Undo/eXit]: 0,10
+** STRETCH (multiple) **
+Specify stretch point or [Base point/Copy/Undo/eXit]: U
+** STRETCH (multiple) **
+Specify stretch point or [Base point/Copy/Undo/eXit]: X

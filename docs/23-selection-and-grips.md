@@ -77,9 +77,100 @@ stateDiagram-v2
 
 ## Exit criteria
 
-- [ ] Every selection option works in any command that asks for objects.
-- [ ] Grips and their five modes, with Copy and Base point, match the transcripts.
+- [x] Every selection option works in any command that asks for objects.
+- [x] Grips and their five modes, with Copy and Base point, match the transcripts.
 
+
+## How this step was built in the repo
+
+```mermaid
+flowchart TB
+  subgraph dm["doc-model"]
+    G["entities/grips.ts<br/>grips(e) · stretchGrip(e, i, to)<br/>line · circle · arc · ellipse · polyline"]
+  end
+  subgraph en["engine commands"]
+    T["rotate · mirror · scale (copy flag)<br/>stretch {grips, to, copy}"]
+  end
+  subgraph cm["commands"]
+    Q["select-query.ts<br/>window · crossing · fence · wpolygon · cpolygon"]
+    RT["runtime: Select objects: options<br/>W C BOX F WP CP ALL L P R A U AU SI<br/>implied window · Previous · angle request"]
+    GR["GRIP script<br/>STRETCH → MOVE → ROTATE → SCALE → MIRROR<br/>Base point · Copy · Undo · eXit"]
+    QS["QSELECT · SELECTSIMILAR<br/>select effect → host.select"]
+  end
+  subgraph ed["editor"]
+    E["press on a grip → _GRIP + the grip point<br/>PICKADD · Shift removes · click-click window<br/>hover · pending W/F/CP ghost"]
+  end
+  subgraph rd["renderer"]
+    R["overlay: grips (GRIPSIZE squares), hover (thick)"]
+  end
+  G --> T --> GR
+  Q --> RT
+  RT --> GR & QS
+  E -->|"runtime.submit / point"| GR
+  E --> R
+```
+
+```mermaid
+sequenceDiagram
+  participant U as student (or agent)
+  participant E as Editor
+  participant R as Runtime (GRIP)
+  participant En as Engine
+  U->>E: press on a grip of the selection
+  E->>R: submit("_GRIP"), point(grip)
+  R-->>E: ** STRETCH ** Specify stretch point
+  U->>E: Enter / Space
+  R-->>E: ** MOVE ** Specify move point
+  U->>E: click
+  R->>En: move {ids, from: grip, to}
+  En-->>E: commit (one run named GRIP, U takes it back)
+```
+
+**What changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| registry `grips`/`moveGrip` stubs from Step 19 | they did not exist; built here as `grips(e)` and `stretchGrip(e, i, to)` (returns a patch, or null when the grip cannot go there, such as an ellipse minor axis longer than its major) | a new entity kind brings its own grips; the engine's `stretch` command applies the patch |
+| one grip script per mode, started by the click | one command, `GRIP`, that the editor starts with the pressed grip as its first answer | scripts, parity sessions and the agent edit by grips through the same command; the log names the run `GRIP` and holds the same `move`/`rotate`/… engine commands `MOVE` would ([ADR 0021](adr/0021-grip-editing-as-a-command.md)) |
+| option parsing and fence/polygon queries on the spatial index | options in the runtime (`frame.sel` state), queries as pure functions in `commands/select-query.ts` (bounds prefilter, then the kernel's intersections) | the runtime has no index (headless CLI and evals); a differential test checks typed W/C against the index's `boxSelect` on random sessions. `shortcut:` it scans every entity; move it onto the index if typed fences at 100k get slow |
+| grips only near the viewport | `GRIPOBJLIMIT` (100, the reference's default): past it no grips are shown | simpler, and what the reference does |
+| click on empty space clears | it starts a window; the next click is the opposite corner; Esc clears. `PICKADD` 2 (default): a click adds, Shift removes; 0 restores replace/toggle | the reference's behaviour; editor tests updated |
+| GRIP Undo | takes back the last Copy; with nothing to take back it ends GRIP | found by the editor fuzz test: the toolbar Undo sends a command's own Undo, and a do-nothing Undo looped forever |
+| QSELECT dialog | prompts: object type, then Layer (wildcards) or Color equal to a value; the match replaces the selection | `shortcut:` other properties, operators, Exclude and Append come with a palette UI |
+| SELECTSIMILAR with settings | same type on the same layer | `shortcut:` no `SEttings` option |
+| lasso, selection cycling, multiple hot grips with Shift, Reference option, grip colours | not built | `shortcut:` none is needed by M2's tasks; UI polish for later |
+
+A one-pick request (`single`, as in MATCHPROP) prints no "n found", as in the reference. When the selection already exists (noun-verb), that set also becomes Previous. Previous survives an undo; it is filtered to the entities that still exist when it is used.
+
+**Measurements** (median of 30, Node): grips for 1,000 selected lines **0.43 ms** (budget 4 ms); hover at 100k lines **0.018 ms** per mouse move (budget 2 ms).
+
+**Tests:**
+- grips: a grip dragged onto itself changes nothing; endpoints, vertices and centres land exactly; results are schema-valid; the engine's `stretch`, `scale` and copy flags.
+- runtime: every option, implied window by direction, Remove/Add/Undo totals, Last and Previous after an undo, SIngle, the invalid-option message; GRIP stretch at a shared corner (both lines follow), mode cycling, MOVE/ROTATE/SCALE from the grip, Copy plus Undo plus eXit, locked layers.
+- QSELECT and SELECTSIMILAR through the headless selection store.
+- differential: typed W/C against the spatial index (300 random sessions).
+- editor: grips shown and dragged, locked/GRIPS/GRIPOBJLIMIT, hover, PICKADD 0 and 2, click-click window.
+- renderer: grip squares and hover path.
+- 3 eval tasks (`mechanical/stretch-corner`, `architecture/erase-columns`, `civil/erase-similar-trees`).
+- parity sessions `select-options` and `grip-modes` (provisional).
+- e2e: select a line, three grips appear, click the end grip and a point, the line changes.
+
+| Sabotage | Caught by |
+|---|---|
+| crossing by drag direction inverted | runtime "a missed point starts a box" |
+| Previous cleared on undo | runtime "Previous … survives an undo" |
+| grips on locked layers editable (both guards removed) | runtime "grips on a locked layer are not editable" |
+
+Removing only one of GRIP's two lock guards was not caught: the script filters editable ids when it starts and again before each commit, so either guard alone keeps locked objects safe.
+
+**API notes for later steps**
+
+- New requests: `AngleRequest` (typed degrees → radians; a point gives the angle from `base`); `DistanceRequest.allowNone`.
+- New effects: `{kind: "previous", ids}` and `{kind: "select", ids}` (host `select?`; the headless runtime keeps its own selection, so scripts can QSELECT then ERASE).
+- `runtime.wantsPoint`: the editor sends clicks to `runtime.point` whenever a point is wanted, including a pending W/C/F/WP/CP; `runtime.selectionPreview(cursor)` gives its ghost; `runtime.removing` says a click removes.
+- Engine: `rotate`, `mirror`, `scale` take `copy`; `stretch {grips: [{id, index}], to, copy}` drags grips; `copyEntities` is Move with Copy.
+- Variables: `PICKADD`, `GRIPS`, `GRIPSIZE`, `GRIPOBJLIMIT`.
+- Step 24: GRIP asks ordinary point, angle and distance requests, so the snap and tracking pipeline applies to grip edits without changes.
 
 ## When the step is built
 

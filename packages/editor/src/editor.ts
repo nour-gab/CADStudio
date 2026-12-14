@@ -12,9 +12,10 @@ import {
 } from "@cadweb/commands";
 import { currentLayerId, type Entity, type EntityRegistry } from "@cadweb/doc-model";
 import { type Command, deleteEntities, type Engine, setCurrentLayer } from "@cadweb/engine";
-import type { Vec2 } from "@cadweb/geometry";
+import { distance, type Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError } from "@cadweb/ops";
-import { Selection } from "./selection";
+import { gripPoints } from "./grips";
+import { Selection, type SelectionMode } from "./selection";
 import { Snapper } from "./snap/snapper";
 import type { SnapKind, SnapResult } from "./snap/types";
 import { SpatialIndex } from "./spatial/spatial-index";
@@ -92,7 +93,8 @@ export class Editor {
   #version = 0;
   #depth = 0;
   #dirty = false;
-  #memo: { preview?: Preview; hint?: string } = {};
+  #memo: { preview?: Preview; hint?: string; grips?: readonly Vec2[] } = {};
+  #hover: string | null = null;
   readonly #listeners = new Set<() => void>();
 
   constructor(opts: EditorOptions) {
@@ -205,6 +207,20 @@ export class Editor {
     return this.#memo.preview;
   }
 
+  /**
+   * Grips of the selected objects that can be edited (Step 23): at `Command:` and while GRIP runs.
+   * None when GRIPS is 0 or more than GRIPOBJLIMIT objects are selected, as in the reference.
+   */
+  get grips(): readonly Vec2[] {
+    this.#memo.grips ??= this.#computeGrips();
+    return this.#memo.grips;
+  }
+
+  /** The object a click would pick now (selection preview), at `Command:` and `Select objects:`. */
+  get hover(): string | null {
+    return this.#hover;
+  }
+
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -245,8 +261,8 @@ export class Editor {
   pointer(input: PointerEventInput): void {
     this.#batch(() => {
       this.#pixelSize = input.pixelSize;
-      const r = this.runtime.request;
-      if (r?.kind === "point" || r?.kind === "distance") {
+      if (this.runtime.wantsPoint) {
+        this.#hover = null;
         const snap = this.#snapAt(input.world);
         const point = snap?.point ?? input.world;
         this.#snap = snap;
@@ -256,15 +272,24 @@ export class Editor {
           this.runtime.point(point, snap?.kind ?? "free", snap?.refs ?? []);
         }
       } else {
-        // `Command:` or `Select objects:`: the select tool, on the raw pointer.
+        // `Command:` or `Select objects:`: a grip starts GRIP, else the select tool, raw pointer.
         this.#snap = null;
         this.#cursor = input.world;
+        if (input.type === "down" && this.#startGrip(input.world)) {
+          this.#hover = null;
+          this.#changed();
+          return;
+        }
         this.#selectInput({
           type: input.type,
           point: input.world,
           raw: input.world,
           shift: input.shift ?? false,
         });
+        this.#hover =
+          this.#select.phase === "idle" && !this.runtime.wantsPoint
+            ? this.index.pick(this.engine.doc, input.world, this.#tolerance())
+            : null;
       }
       this.#changed();
     });
@@ -379,8 +404,55 @@ export class Editor {
     });
   }
 
+  #computeGrips(): readonly Vec2[] {
+    if (this.vars.num("GRIPS") !== 1) return [];
+    if (this.runtime.running && this.runtime.mainCommand !== "GRIP") return [];
+    const ids = this.selection.ids;
+    const limit = this.vars.num("GRIPOBJLIMIT");
+    if (limit > 0 && ids.length > limit) return [];
+    return gripPoints(this.engine.doc, this.#registry, ids);
+  }
+
+  /** A press on a grip at `Command:` runs GRIP from it (the same command scripts and the agent use). */
+  #startGrip(p: Vec2): boolean {
+    if (this.runtime.running || this.vars.num("PICKFIRST") !== 1) return false;
+    const reach = Math.max(this.vars.num("GRIPSIZE") * this.#pixelSize, this.#tolerance());
+    const hot = this.grips.find((g) => distance(g, p) <= reach);
+    if (!hot) return false;
+    this.#select = selectTool.initial();
+    this.runtime.submit("_GRIP");
+    this.runtime.point(hot);
+    return true;
+  }
+
+  /**
+   * What a pick does to the selection. At `Select objects:` a pick adds and Shift (or the Remove
+   * option) removes. At `Command:` PICKADD decides: 0 replaces (Shift adds), 1 and 2 add (Shift removes).
+   */
+  #pickMode(mode: SelectionMode, building: boolean): SelectionMode {
+    const shift = mode !== "replace";
+    if (building) return this.runtime.removing || shift ? "remove" : "add";
+    if (this.vars.num("PICKADD") === 0) return mode;
+    return shift ? "remove" : "add";
+  }
+
   #computePreview(): Preview {
     const cursor = this.#cursor;
+    // A typed W/C/F/WP/CP waiting for its points: its box or line follows the cursor.
+    const pending = cursor && this.runtime.selectionPreview(cursor);
+    if (pending?.box) return { ghosts: [], box: pending.box };
+    if (pending?.pts)
+      return {
+        ghosts: [
+          {
+            id: ghostId("fence"),
+            type: "polyline",
+            layerId: this.layerId,
+            closed: pending.closed === true,
+            pts: pending.pts,
+          },
+        ],
+      };
     if (!this.runtime.running || this.runtime.request?.kind === "selection") {
       return cursor ? selectTool.preview(this.#select, cursor, this.#context()) : NO_PREVIEW;
     }
@@ -442,7 +514,7 @@ export class Editor {
       if (!building) this.selection.clear();
     } else if (result.select) {
       const { ids, mode } = result.select;
-      this.selection.set(ids, building && mode === "replace" ? "add" : mode);
+      this.selection.set(ids, this.#pickMode(mode, building));
       // The tool may remember an id from the press; its layer may have been hidden since.
       this.selection.prune(this.engine.doc);
     }

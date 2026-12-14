@@ -1,3 +1,4 @@
+import { runQuery } from "@cadweb/commands";
 import {
   compareDrawOrder,
   type Drawing,
@@ -188,6 +189,27 @@ describe("SpatialIndex: properties (random sessions with layers, hide/lock, undo
             expect(index.boxSelect(doc, b, "crossing")).toEqual(
               brute.boxSelect(doc, b, "crossing"),
             );
+          }
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
+  it("typed W and C (the command line, the agent) select exactly what a drag selects", () => {
+    fc.assert(
+      fc.property(
+        arbActions,
+        fc.array(arbQuery, { minLength: 1, maxLength: 5 }),
+        (actions, queries) => {
+          const { engine } = freshEngine();
+          const index = wire(engine);
+          for (const a of actions) runAction(engine, a);
+          const ctx = { doc: engine.doc, registry: reg };
+          for (const raw of queries) {
+            const { b } = realise(engine.doc, raw);
+            for (const kind of ["window", "crossing"] as const)
+              expect(runQuery(ctx, { kind, box: b })).toEqual(index.boxSelect(engine.doc, b, kind));
           }
         },
       ),

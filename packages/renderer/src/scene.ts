@@ -96,6 +96,11 @@ export type Scene = {
   /** The active tool's temporary shapes (world units). Redrawn every frame, never diffed. */
   readonly ghosts: readonly (readonly Primitive[])[];
   readonly box: Preview["box"] | undefined;
+  /** Grips of the selected objects (world points), drawn as GRIPSIZE-pixel squares. */
+  readonly grips: readonly Vec2[];
+  readonly gripSize: number;
+  /** The hovered object's shape (selection preview), drawn thick. */
+  readonly hover: readonly Primitive[] | undefined;
   readonly snap: { readonly point: Vec2; readonly kind: SnapKind } | undefined;
   /** World spacing between grid lines at this zoom, or null when the grid is off. */
   readonly gridSpacing: number | null;
@@ -113,6 +118,9 @@ export type SceneInput = {
   readonly gridSize: number;
   /** Defaults to COLORS (dark). */
   readonly palette?: Palette;
+  readonly grips?: readonly Vec2[];
+  readonly gripSize?: number;
+  readonly hover?: string | null;
 };
 
 /** The scene input for an editor and a camera: what an app's frame loop passes every frame. */
@@ -122,6 +130,9 @@ export const sceneInput = (editor: Editor, camera: Camera): SceneInput => ({
   index: editor.index,
   selection: editor.selection.ids,
   preview: editor.preview,
+  grips: editor.grips,
+  gripSize: editor.vars.num("GRIPSIZE"),
+  hover: editor.hover,
   snap: editor.snap,
   camera,
   // GRIDMODE (F7) shows the grid; GRIDUNIT is its spacing. COLORTHEME 1 is the light theme.
@@ -184,6 +195,9 @@ export class SceneBuilder {
       entities: this.#entities(input),
       ghosts: this.#ghostShapes(input),
       box: input.preview.box,
+      grips: input.grips ?? [],
+      gripSize: input.gripSize ?? 5,
+      hover: this.#hoverShape(input),
       snap: input.snap ? { point: input.snap.point, kind: input.snap.kind } : undefined,
       gridSpacing: input.gridSize > 0 ? gridSpacing(camera, input.gridSize) : null,
     };
@@ -247,6 +261,12 @@ export class SceneBuilder {
     }
     this.#last = { doc, registry, selection, camera, palette, entities };
     return entities;
+  }
+
+  #hoverShape({ doc, registry, hover, selection }: SceneInput): readonly Primitive[] | undefined {
+    const e = hover ? doc.entities.get(hover) : undefined;
+    // A selected object is already highlighted; hovering it adds nothing.
+    return e && !selection.includes(e.id) ? registry.primitives(e) : undefined;
   }
 
   #ghostShapes({ preview, registry }: SceneInput): Primitive[][] {

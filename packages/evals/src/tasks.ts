@@ -389,4 +389,59 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "LAYMCUR 0,0\n",
   },
+  {
+    id: "mechanical/stretch-corner",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "train",
+    start: "LINE 0,0 100,0 100,50 \n",
+    instruction:
+      "The bracket's two edges meet at 100,0. Move that corner to 120,0 so both edges follow it; the other ends stay.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [120, 0] },
+        { type: "line", a: [120, 0], b: [100, 50] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "GRIP W -1,-1 101,51  100,0 120,0\n",
+  },
+  {
+    id: "architecture/erase-columns",
+    discipline: "architecture",
+    difficulty: 2,
+    split: "train",
+    start:
+      "-LAYER M A-COLS \nCIRCLE 0,0 150\nCIRCLE 3000,0 150\n-LAYER S 0 \nCIRCLE 1500,1500 150\nLINE 0,0 3000,0 \n",
+    instruction: "Erase every column (the circles on layer A-COLS) and nothing else.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "circle", c: [1500, 1500], r: 150 },
+        { type: "line", a: [0, 0], b: [3000, 0] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "QSELECT C LA A-COLS ERASE\n",
+  },
+  {
+    id: "civil/erase-similar-trees",
+    discipline: "civil",
+    difficulty: 2,
+    split: "train",
+    start:
+      "-LAYER M C-TREE \nCIRCLE 0,0 2\nCIRCLE 10,0 2\nCIRCLE 20,0 2\n-LAYER S 0 \nCIRCLE 30,0 2\nLINE 0,0 30,0 \n",
+    instruction:
+      "The circles on layer C-TREE are trees to be felled: erase all of them, keeping the circle on layer 0 and the line.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "circle", c: [30, 0], r: 2 },
+        { type: "line", a: [0, 0], b: [30, 0] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "SELECTSIMILAR 0,2  ERASE\n",
+  },
 ].map((t) => TaskSchema.parse(t));

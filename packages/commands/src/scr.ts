@@ -25,11 +25,15 @@ export const headlessRuntime = (
     shell?: (action: ShellAction) => boolean;
   } = {},
 ): Runtime => {
+  let selected: readonly string[] = []; // no screen: QSELECT and SELECTSIMILAR select here
   const host: RuntimeHost = {
     engine,
     vars: opts.vars ?? new Vars(),
     layerId: () => currentLayerId(engine.doc),
-    selection: opts.selection ?? (() => []),
+    selection: opts.selection ?? (() => selected.filter((id) => engine.doc.entities.has(id))),
+    select: (ids) => {
+      selected = ids;
+    },
     tolerance: () => 0,
     ...(opts.shell && { shell: opts.shell }),
   };

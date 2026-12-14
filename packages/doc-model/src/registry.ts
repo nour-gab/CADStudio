@@ -51,6 +51,10 @@ export interface EntityKind<T extends Entity = Entity> {
    * trim/extend/fillet, work on these, so a new entity type only has to describe its primitives.
    */
   primitives(e: T): Primitive[];
+  /** Grip positions (Step 23), in a fixed order: `stretchGrip` takes an index into it. */
+  grips(e: T): Vec2[];
+  /** The patch that drags grip `i` to `to`; null if that is not possible. */
+  stretchGrip(e: T, i: number, to: Vec2): Partial<T> | null;
   /** Geometry fields, in palette order (Step 22). */
   properties(e: T): PropertyField[];
   /** The patch that sets one editable field to `value`; null if the key or value is not allowed. */
@@ -74,6 +78,8 @@ export interface EntityRegistry {
   transform(e: Entity, t: Transform): Partial<Entity>;
   snapPoints(e: Entity): SnapPoint[];
   primitives(e: Entity): Primitive[];
+  grips(e: Entity): Vec2[];
+  stretchGrip(e: Entity, i: number, to: Vec2): Partial<Entity> | null;
   properties(e: Entity): PropertyField[];
   setProperty(e: Entity, key: string, value: number | boolean): Partial<Entity> | null;
   /** snapPoints within `r` of `p`, in snapPoints order. */
@@ -124,6 +130,8 @@ export const createRegistry = (kinds: readonly AnyKind[]): EntityRegistry => {
     transform: (e, t) => get(e.type).transform(e, t),
     snapPoints: (e) => get(e.type).snapPoints(e),
     primitives: (e) => get(e.type).primitives(e),
+    grips: (e) => get(e.type).grips(e),
+    stretchGrip: (e, i, to) => get(e.type).stretchGrip(e, i, to),
     properties: (e) => get(e.type).properties(e),
     setProperty: (e, key, value) => get(e.type).setProperty(e, key, value),
     snapPointsNear: (e, p, r) => {

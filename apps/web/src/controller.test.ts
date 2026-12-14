@@ -148,7 +148,7 @@ describe("Controller: keys routed by what the user is doing", () => {
     });
 
     editor.setTool("select");
-    click(c, 450, 300);
+    click(c, 420, 300); // on the wall, off its grips (a grip would start GRIP)
     c.key({ key: "Backspace" });
     expect(count(editor)).toBe(1); // idle: the wall was deleted, the polyline stays
   });
