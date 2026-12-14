@@ -91,6 +91,15 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
   it("erase: the circle erased instead of the line", () => {
     fails("general/erase-construction-line", "ERASE 25,0 \n", /missing: circle/);
   });
+  it("arc: bulging the wrong way (the other half of the circle)", () => {
+    fails("mechanical/slot-end-arc", "ARC 100,20 80,0 100,-20\n", /missing: arc/);
+  });
+  it("arc: a curve to the right point that is not tangent to the straight", () => {
+    fails("civil/road-curve", "ARC 100,0 120,5 150,50\n", /missing: arc/);
+  });
+  it("Ttr: the circle in the opposite corner", () => {
+    fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
+  });
 });
 
 describe("Select objects from the keyboard (what scripts and the agent use)", () => {

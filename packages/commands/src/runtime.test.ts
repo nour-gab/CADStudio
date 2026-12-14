@@ -780,3 +780,75 @@ describe("Step 24: one-off snaps and point modifiers, typed", () => {
     expect(s.rt.message).toMatch(/needs a direction/);
   });
 });
+
+describe("Step 25: ARC, CIRCLE Ttr/Ttt, LINE and ARC continue", () => {
+  type ArcE = { type: "arc"; c: [number, number]; r: number; start: number; end: number };
+  const lastArc = (s: ReturnType<typeof setup>) => s.ents().at(-1) as unknown as ArcE;
+  const at = (a: ArcE, t: number) => [a.c[0] + a.r * Math.cos(t), a.c[1] + a.r * Math.sin(t)];
+  /** The point halfway along the arc (counter-clockwise from start): which half it is. */
+  const mid = (a: ArcE) => {
+    const sweep =
+      (((a.end - a.start) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) || 2 * Math.PI;
+    return at(a, a.start + sweep / 2);
+  };
+  const close = (p: readonly number[], q: readonly number[]) =>
+    expect(Math.hypot((p[0] ?? 0) - (q[0] ?? 0), (p[1] ?? 0) - (q[1] ?? 0))).toBeLessThan(1e-9);
+
+  it("3P, start-center-end, start-center-angle, center-start-length", () => {
+    const s = setup();
+    s.type("ARC", "10,0", "0,10", "-10,0");
+    expect(lastArc(s)).toMatchObject({ type: "arc", r: 10 });
+    s.type("ARC", "10,0", "C", "0,0", "A", "90");
+    close(at(lastArc(s), lastArc(s).end), [0, 10]);
+    s.type("ARC", "C", "0,0", "10,0", "L", "-14.142135623730951");
+    expect(lastArc(s).end - lastArc(s).start).toBeCloseTo((3 * Math.PI) / 2, 9);
+    s.type("ARC", "10,0", "C", "0,0", "0,-5"); // start, center, end: counter-clockwise
+    close(at(lastArc(s), lastArc(s).end), [0, -10]);
+  });
+
+  it("start-end-angle, direction and radius; ANGDIR 1 turns the included angle clockwise", () => {
+    const s = setup();
+    s.type("ARC", "10,0", "E", "-10,0", "A", "180");
+    close(mid(lastArc(s)), [0, 10]);
+    s.type("ARC", "10,0", "E", "-10,0", "D", "270"); // leaves going down: the lower half
+    close(mid(lastArc(s)), [0, -10]);
+    s.type("ARC", "10,0", "E", "0,10", "R", "-10"); // negative: the major arc
+    expect(lastArc(s).r).toBeCloseTo(10, 12);
+    s.vars.set("ANGDIR", 1);
+    s.type("ARC", "10,0", "E", "-10,0", "A", "180");
+    close(mid(lastArc(s)), [0, -10]); // clockwise from the start: the lower half
+  });
+
+  it("an impossible arc says so and asks again", () => {
+    const s = setup();
+    s.type("ARC", "0,0", "1,1", "2,2");
+    expect(s.rt.message).toBe("Arc does not exist.");
+    expect(s.rt.prompt).toBe("Specify end point of arc: ");
+  });
+
+  it("Enter continues: ARC tangent from the last line, LINE tangent from the last arc", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "");
+    s.type("ARC", "", "20,10"); // leaves (10, 0) heading +x, ends at (20, 10): a quarter round (10, 10)
+    const a = lastArc(s);
+    close(a.c, [10, 10]);
+    s.type("LINE", "", "5", "");
+    const l = s.ents().at(-1) as Line;
+    close(l.a, [20, 10]);
+    close(l.b, [20, 15]); // tangent at (20, 10) on a circle centred (10, 10): straight up
+  });
+
+  it("Ttr: two picks on objects and a radius; Ttt: 3P with TAN on each point", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "100,0", "", "LINE", "0,0", "0,100", "");
+    s.type("CIRCLE", "T", "5,0", "0,5", "5");
+    expect(s.ents().at(-1)).toMatchObject({ type: "circle", c: [5, 5], r: 5 });
+    s.type("LINE", "0,0", "40,0", "0,30", "C");
+    s.type("CIRCLE", "3P", "TAN", "20,0", "TAN", "20,15", "TAN", "0,15");
+    const c = s.ents().at(-1) as Circle;
+    expect(c.r).toBeCloseTo(10, 9);
+    s.type("LINE", "0,200", "100,200", "");
+    s.type("CIRCLE", "T", "50,0", "50,200", "5"); // parallel lines 200 apart: no circle of radius 5
+    expect(s.rt.message).toBe("Circle does not exist.");
+  });
+});

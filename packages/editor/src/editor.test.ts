@@ -643,7 +643,7 @@ describe("notifications", () => {
     const { editor } = make();
     expect(editor.hint).toBe("Command:"); // at rest, as in the reference
     editor.setTool("circle");
-    expect(editor.hint).toBe("Specify center point for circle or [3P/2P]:");
+    expect(editor.hint).toBe("Specify center point for circle or [3P/2P/Ttr (tan tan radius)]:");
     click(editor, [0, 0]);
     expect(editor.hint).toMatch(/^Specify radius of circle or \[Diameter\]/);
   });

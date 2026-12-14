@@ -127,6 +127,32 @@ export const createCircle = defineCommand({
   ],
 });
 
+export const createArc = defineCommand({
+  name: "arc.create",
+  summary:
+    "Draw an arc from its centre c and radius r, counter-clockwise from angle start to angle end (radians from +X).",
+  args: z
+    .strictObject({ c: Vec2Schema, r: z.number().positive(), start: finite, end: finite, layerId })
+    .refine((a) => Number.isFinite(a.start) && Number.isFinite(a.end), {
+      message: "start and end must be finite angles",
+      path: ["end"],
+    }),
+  build: (args, doc, { ids }) => [
+    {
+      t: "entity.create",
+      entity: {
+        id: ids.next(),
+        type: "arc",
+        layerId: args.layerId ?? currentLayerId(doc),
+        c: args.c,
+        r: args.r,
+        start: args.start,
+        end: args.end,
+      },
+    },
+  ],
+});
+
 export const createPolyline = defineCommand({
   name: "polyline.create",
   summary: "Draw a polyline through the points pts; closed joins the last point to the first.",

@@ -256,6 +256,13 @@ export const VARS: readonly VarDef[] = [
     summary: "decimal places shown for lengths",
   },
   {
+    name: "ANGDIR",
+    scope: "drawing",
+    schema: flag,
+    default: 0,
+    summary: "1: typed angles are clockwise (included angles of ARC); 0: counter-clockwise",
+  },
+  {
     name: "AUPREC",
     scope: "drawing",
     schema: int(0, 8),

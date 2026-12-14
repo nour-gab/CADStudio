@@ -1,16 +1,16 @@
 Command: CIRCLE
-Specify center point for circle or [3P/2P]: 0,0
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 0,0
 Specify radius of circle or [Diameter]: 10
 Command: CIRCLE
-Specify center point for circle or [3P/2P]: 50,0
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 50,0
 Specify radius of circle or [Diameter] <10.0000>: D
 Specify diameter of circle <20.0000>: 30
 Command: CIRCLE
-Specify center point for circle or [3P/2P]: 2P
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 2P
 Specify first end point of circle's diameter: 0,100
 Specify second end point of circle's diameter: 40,100
 Command: CIRCLE
-Specify center point for circle or [3P/2P]: 3P
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 3P
 Specify first point on circle: 0,200
 Specify second point on circle: 10,200
 Specify third point on circle: 20,200

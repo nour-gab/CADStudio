@@ -218,7 +218,9 @@ describe("Controller: navigation on a laptop", () => {
     c.key({ key: " " });
     c.keyUp({ key: " " });
     expect(editor.command).toBe("CIRCLE");
-    expect(c.status().prompt).toBe("Specify center point for circle or [3P/2P]:");
+    expect(c.status().prompt).toBe(
+      "Specify center point for circle or [3P/2P/Ttr (tan tan radius)]:",
+    );
   });
 
   it("while panning, the editor sees nothing: no moves, no release", () => {
@@ -277,7 +279,7 @@ describe("Controller: the status line", () => {
     const { c } = make();
     expect(c.complete("ci")).toEqual(["CIRCLE", "CIRCLERAD"]);
     c.submit("c");
-    expect(c.status().options).toEqual(["3P", "2P"]);
+    expect(c.status().options).toEqual(["3P", "2P", "Ttr (tan tan radius)"]);
     expect(c.complete("c")).toEqual([]); // mid-command, text is an answer, not a command
     c.submit("2P"); // what clicking the option does
     expect(c.status().prompt).toBe("Specify first end point of circle's diameter:");
@@ -706,5 +708,29 @@ describe("Controller: drafting aids (Step 24)", () => {
     const first = editor.snap?.kind;
     expect(c.key({ key: "Tab" })).toBe(true);
     expect(editor.snap?.kind).not.toBe(first);
+  });
+});
+
+describe("Controller: ribbon macros (Step 25)", () => {
+  it("Tan, Tan, Tan: each \\ waits for a pick, then the next TAN is typed", () => {
+    const { editor, c } = make();
+    for (const t of ["_LINE", "0,0", "40,0", "0,30", "C"]) c.submit(t);
+    c.run(["_CIRCLE", "3P", "_TAN", "\\", "_TAN", "\\", "_TAN"]);
+    click(c, 420, 300); // (20, 0) on the bottom side
+    expect(editor.runtime.override).toBe("tangent");
+    click(c, 420, 285); // (20, 15) on the hypotenuse
+    click(c, 400, 285); // (0, 15) on the left side
+    const circle = editor.engine.doc.entities.values().at(-1);
+    expect(circle?.type).toBe("circle");
+    if (circle?.type === "circle") expect(circle.r).toBeCloseTo(10, 6); // the incircle
+  });
+
+  it("Escape drops a waiting macro", () => {
+    const { editor, c } = make();
+    c.run(["_CIRCLE", "3P", "_TAN", "\\", "_TAN"]);
+    c.key({ key: "Escape" });
+    c.submit("_LINE");
+    c.submit("0,0");
+    expect(editor.runtime.override).toBeNull();
   });
 });

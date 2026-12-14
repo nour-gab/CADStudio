@@ -31,6 +31,11 @@ export type PointRequest = {
   readonly preview?: (p: Vec2) => Command | null;
   /** The outline of a selection too big to preview in full, at cursor `p`. */
   readonly outline?: (p: Vec2) => BBox | null;
+  /**
+   * The pick names an object (CIRCLE 3P with TAN on each point): a tangent or perpendicular pick
+   * comes back as `on` instead of being resolved against the next point as a line.
+   */
+  readonly objects?: boolean;
 };
 export type DistanceRequest = {
   readonly kind: "distance";
@@ -89,6 +94,8 @@ export type Answer =
        * known once this one is (Step 24). LINE replaces its start with it.
        */
       readonly from?: Vec2;
+      /** With `objects`: the point was a TAN or PER pick on this entity. */
+      readonly on?: { readonly via: "tangent" | "perpendicular"; readonly ref: string };
     }
   | { readonly kind: "number"; readonly n: number }
   | { readonly kind: "keyword"; readonly name: string }
@@ -1022,6 +1029,14 @@ export class Runtime {
       } else mods.pop();
     }
     const tanper = v === "tangent" || v === "perpendicular";
+    if (tanper && rf[0] && frame.request?.kind === "point" && frame.request.objects)
+      return this.#finishPoint(
+        frame,
+        { kind: "point", p, on: { via: v as "tangent" | "perpendicular", ref: rf[0] } },
+        p,
+        v,
+        rf,
+      );
     const first = frame.deferred;
     frame.deferred = undefined;
     if (first) {

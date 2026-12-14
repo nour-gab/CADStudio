@@ -130,6 +130,9 @@ export class Controller {
   /** The last pointer position in screen pixels, for the dynamic input tooltip. */
   #at: [number, number] | null = null;
   #dwell: ReturnType<typeof setTimeout> | null = null;
+  /** A ribbon macro waiting at a `\\` for the user's answer, and the transcript length then. */
+  #macro: string[] = [];
+  #macroAt = 0;
   readonly #builder = new SceneBuilder();
   readonly #renderer = new SvgRenderer();
   readonly #views: Camera[] = [];
@@ -209,6 +212,7 @@ export class Controller {
     if (button === 2) {
       if (this.editor.busy && !(shift && this.editor.runtime.wantsPoint)) this.editor.key("Enter");
     } else if (button === 0) this.#send("down", x, y, shift);
+    this.#resume();
   }
 
   pointerMove(x: number, y: number, shift = false): void {
@@ -230,6 +234,7 @@ export class Controller {
       return;
     }
     if (button === 0) this.#send("up", x, y, shift);
+    this.#resume();
   }
 
   /** The browser took the pointer away (alt-tab, touch scroll): never leave a pan stuck on. */
@@ -280,6 +285,7 @@ export class Controller {
     if (k.key === "Escape" || k.key === "Enter" || k.key === "Backspace") {
       // Backspace while busy: the command's Undo (the last segment or vertex), not delete walls.
       this.#message = null;
+      if (k.key === "Escape") this.#macro = [];
       this.editor.key(k.key);
       return true;
     }
@@ -302,6 +308,7 @@ export class Controller {
   submit(text: string, atCursor = false): void {
     const dynamic = atCursor && (this.editor.vars.num("DYNMODE") & 1) === 1;
     this.#message = this.editor.typed(text, { dynamic }).message;
+    this.#resume();
   }
 
   /**
@@ -310,7 +317,27 @@ export class Controller {
    */
   run(input: readonly string[]): void {
     if (this.editor.busy) this.editor.key("Escape");
-    for (const t of input) this.submit(t);
+    this.#feed([...input]);
+  }
+
+  /** Type a macro's items; at `\\` wait for the user's answer (the reference's menu macros). */
+  #feed(items: string[]): void {
+    this.#macro = [];
+    for (let t = items.shift(); t !== undefined; t = items.shift()) {
+      if (t === "\\") {
+        this.#macro = items;
+        this.#macroAt = this.editor.history.length;
+        return;
+      }
+      this.#message = this.editor.typed(t).message;
+    }
+  }
+
+  /** The user answered (a new transcript line): the waiting macro goes on; a finished command drops it. */
+  #resume(): void {
+    if (this.#macro.length === 0) return;
+    if (!this.editor.busy) this.#macro = [];
+    else if (this.editor.history.length > this.#macroAt) this.#feed(this.#macro);
   }
 
   /** Autocomplete for the command line: the commands and variables `text` is the start of. */

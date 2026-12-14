@@ -1,9 +1,11 @@
 import { createCircle, createLine, createPolyline, createRectangle } from "@cadweb/engine";
-import { circumcircle, distance, type Vec2 } from "@cadweb/geometry";
+import { circumcircle, distance, distanceToPrimitive, type Vec2 } from "@cadweb/geometry";
+import { circleTtr, circleTtt, type Tangent, tangentObject } from "../draw/solvers";
 import { commandOrNull } from "../dry-run";
 import { kw } from "../prompt";
-import type { CommandDef, ScriptContext } from "../runtime";
+import type { Answer, CommandDef, ScriptContext } from "../runtime";
 import { accepted, ask, commit, say } from "../script";
+import { lastEnd, tangentLine } from "./arc";
 
 const UNDO = kw("Undo");
 const CLOSE = kw("Close");
@@ -25,8 +27,28 @@ export const LINE: CommandDef = {
     const pts: Vec2[] = [];
     for (;;) {
       if (pts.length === 0) {
-        const a = yield* ask({ kind: "point", prompt: "Specify first point" });
+        const a = yield* ask({ kind: "point", prompt: "Specify first point", allowNone: true });
         if (a.kind === "point") pts.push(a.p);
+        if (a.kind !== "none") continue;
+        // Enter: continue from the last line or arc; after an arc, tangent to it
+        const last = lastEnd(ctx);
+        if (!last) {
+          yield* say("No line or arc to continue.");
+          return;
+        }
+        pts.push(last.point);
+        if (!last.arc) continue;
+        const len = yield* ask({
+          kind: "distance",
+          prompt: "Specify length of line",
+          base: last.point,
+          preview: (p) => tangentLine(ctx, last.point, last.dir, distance(last.point, p)),
+        });
+        if (len.kind !== "number") return;
+        const cmd = accepted(ctx, tangentLine(ctx, last.point, last.dir, len.n));
+        if (!cmd || !(yield* commit(cmd))) return;
+        const b = last.point;
+        pts.push([b[0] + len.n * Math.cos(last.dir), b[1] + len.n * Math.sin(last.dir)]);
         continue;
       }
       const from = pts.at(-1) as Vec2;
@@ -65,7 +87,35 @@ const circleCmd = (ctx: ScriptContext, c: Vec2, r: number) =>
 
 const mid = (a: Vec2, b: Vec2): Vec2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
-/** CIRCLE: centre and radius (or `Diameter`), `2P`, `3P`. Remembers the radius in CIRCLERAD. */
+/**
+ * The object a pick names, as "tangent to" sees it: the TAN snap's entity if there was one, else
+ * the nearest object within the pick tolerance (any distance headless, where there is no cursor).
+ * shortcut: scans every entity; move onto the spatial index if picks at 100k get slow.
+ */
+const objectAt = (ctx: ScriptContext, a: Extract<Answer, { kind: "point" }>): Tangent | null => {
+  const doc = ctx.doc();
+  const tol = ctx.tolerance() > 0 ? ctx.tolerance() : Number.POSITIVE_INFINITY;
+  const only = a.on && doc.entities.get(a.on.ref);
+  let best: Tangent | null = null;
+  let bd = Number.POSITIVE_INFINITY;
+  for (const e of only ? [only] : doc.entities.values())
+    for (const p of ctx.registry.primitives(e)) {
+      const t = tangentObject(p);
+      const d = distanceToPrimitive(a.p, p);
+      if (t && d <= tol && d < bd) {
+        bd = d;
+        best = t;
+      }
+    }
+  return best;
+};
+
+const NO_CIRCLE = "Circle does not exist.";
+
+/**
+ * CIRCLE: centre and radius (or `Diameter`), `2P`, `3P`, `Ttr`. A 3P point picked with TAN is
+ * tangent to its object (the ribbon's Tan, Tan, Tan). Remembers the radius in CIRCLERAD.
+ */
 export const CIRCLE: CommandDef = {
   name: "CIRCLE",
   aliases: ["C"],
@@ -77,6 +127,9 @@ export const CIRCLE: CommandDef = {
       { label: "Center, Radius", answers: [] },
       { label: "2-Point", answers: ["2P"] },
       { label: "3-Point", answers: ["3P"] },
+      { label: "Tan, Tan, Radius", answers: ["T"] },
+      // `\\` waits for the user's pick, as a menu macro does
+      { label: "Tan, Tan, Tan", answers: ["3P", "_TAN", "\\", "_TAN", "\\", "_TAN"] },
     ],
   },
   *script(ctx) {
@@ -84,8 +137,41 @@ export const CIRCLE: CommandDef = {
       const first = yield* ask({
         kind: "point",
         prompt: "Specify center point for circle",
-        keywords: [kw("3P"), kw("2P")],
+        keywords: [kw("3P"), kw("2P"), kw("Ttr (tan tan radius)")],
       });
+      if (first.kind === "keyword" && first.name.startsWith("Ttr")) {
+        const picks: { t: Tangent; p: Vec2 }[] = [];
+        for (const nth of ["first", "second"]) {
+          for (;;) {
+            const q = yield* ask({
+              kind: "point",
+              prompt: `Specify point on object for ${nth} tangent of circle`,
+              objects: true,
+            });
+            if (q.kind !== "point") continue;
+            const t = objectAt(ctx, q);
+            if (t) {
+              picks.push({ t, p: q.p });
+              break;
+            }
+            yield* say("No object found there: pick a line, circle or arc.");
+          }
+        }
+        const remembered = ctx.vars.num("CIRCLERAD");
+        const [p1, p2] = picks as [{ t: Tangent; p: Vec2 }, { t: Tangent; p: Vec2 }];
+        const r = yield* ask({
+          kind: "distance",
+          prompt: "Specify radius of circle",
+          base: p2.p,
+          ...(remembered > 0 && { default: remembered }),
+        });
+        if (r.kind !== "number") return;
+        const c = circleTtr(p1.t, p1.p, p2.t, p2.p, r.n);
+        const cmd = c && accepted(ctx, circleCmd(ctx, c.c, c.r));
+        if (cmd && (yield* commit(cmd))) ctx.vars.set("CIRCLERAD", r.n);
+        else yield* say(NO_CIRCLE);
+        return;
+      }
       if (first.kind === "keyword" && first.name === "2P") {
         const p = yield* ask({
           kind: "point",
@@ -106,14 +192,18 @@ export const CIRCLE: CommandDef = {
       }
       if (first.kind === "keyword" && first.name === "3P") {
         const pts: Vec2[] = [];
+        // a TAN pick: tangent to its object; a plain point is a circle of radius 0 through it
+        const objs: Tangent[] = [];
         const names = ["first", "second", "third"];
         while (pts.length < 3) {
           const [a, b] = pts;
           const q = yield* ask({
             kind: "point",
             prompt: `Specify ${names[pts.length]} point on circle`,
+            objects: true,
             ...(a &&
-              b && {
+              b &&
+              objs.every((o) => o.kind === "circle" && o.r === 0) && {
                 preview: (x: Vec2) => {
                   const cc = circumcircle(a, b, x);
                   return cc && circleCmd(ctx, cc.c, cc.r);
@@ -121,14 +211,19 @@ export const CIRCLE: CommandDef = {
               }),
           });
           if (q.kind !== "point") continue;
+          const t = q.on ? objectAt(ctx, q) : null;
+          objs.push(t ?? { kind: "circle", c: q.p, r: 0 });
           if (pts.length < 2) {
             pts.push(q.p);
             continue;
           }
-          const cc = circumcircle(pts[0] as Vec2, pts[1] as Vec2, q.p);
+          const cc = objs.some((o) => o.kind === "line" || o.r > 0)
+            ? circleTtt(objs as [Tangent, Tangent, Tangent], [pts[0] as Vec2, pts[1] as Vec2, q.p])
+            : circumcircle(pts[0] as Vec2, pts[1] as Vec2, q.p);
           const cmd = cc && accepted(ctx, circleCmd(ctx, cc.c, cc.r));
           if (cmd && (yield* commit(cmd))) return;
-          yield* say("Circle does not exist.");
+          objs.pop(); // the third pick again
+          yield* say(NO_CIRCLE);
         }
         return;
       }

@@ -1,4 +1,5 @@
 import { APP_COMMANDS } from "./commands/app";
+import { ARC } from "./commands/arc";
 import { CIRCLE, LINE, PLINE, RECTANG } from "./commands/draw";
 import { GRIP } from "./commands/grip";
 import { LAYER_COMMANDS } from "./commands/layer";
@@ -13,6 +14,7 @@ import { VARS } from "./vars";
 export const COMMANDS: readonly CommandDef[] = [
   LINE,
   CIRCLE,
+  ARC,
   RECTANG,
   PLINE,
   MOVE,

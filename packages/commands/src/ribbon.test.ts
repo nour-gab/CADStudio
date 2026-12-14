@@ -38,6 +38,8 @@ describe("ribbon model", () => {
       "_CIRCLE",
       "_CIRCLE 2P",
       "_CIRCLE 3P",
+      "_CIRCLE T",
+      "_CIRCLE 3P _TAN \\ _TAN \\ _TAN",
     ]);
   });
 });

@@ -24,6 +24,15 @@ const matches = (e: Entity, s: Shape, tol: number): boolean => {
     );
   if (e.type === "circle" && s.type === "circle")
     return near(e.c, s.c, tol) && Math.abs(e.r - s.r) <= tol;
+  if (e.type === "arc" && s.type === "arc") {
+    const at = (a: number): Vec2 => [e.c[0] + e.r * Math.cos(a), e.c[1] + e.r * Math.sin(a)];
+    return (
+      near(e.c, s.c, tol) &&
+      Math.abs(e.r - s.r) <= tol &&
+      near(at(e.start), s.from, tol) &&
+      near(at(e.end), s.to, tol)
+    );
+  }
   if (e.type === "polyline" && s.type === "polyline")
     return e.closed === s.closed && samePath(e.pts, s.pts, s.closed, tol);
   return false;
@@ -34,7 +43,9 @@ const describe = (s: Shape) =>
     ? `line ${s.a} to ${s.b}`
     : s.type === "circle"
       ? `circle at ${s.c} r=${s.r}`
-      : `${s.closed ? "closed" : "open"} polyline ${s.pts.join(" ")}`;
+      : s.type === "arc"
+        ? `arc at ${s.c} r=${s.r} from ${s.from} to ${s.to}`
+        : `${s.closed ? "closed" : "open"} polyline ${s.pts.join(" ")}`;
 
 /**
  * `shapes`: the drawing holds exactly these shapes, within the tolerance, nothing more. Score: the

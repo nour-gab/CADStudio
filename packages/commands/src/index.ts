@@ -2,6 +2,7 @@
 // the registry, prompts and keywords, system variables (ADR 0017), script files.
 
 export * from "./commands/app";
+export * from "./commands/arc";
 export * from "./commands/draw";
 export * from "./commands/grip";
 export * from "./commands/layer";
@@ -9,6 +10,7 @@ export * from "./commands/modify";
 export * from "./commands/props";
 export * from "./commands/select";
 export * from "./commands/utility";
+export * from "./draw/solvers";
 export * from "./dry-run";
 export * from "./editable";
 export * from "./prompt";

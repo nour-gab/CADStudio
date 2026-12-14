@@ -1,0 +1,26 @@
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 100,0
+Specify next point or [Undo]:
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 0,100
+Specify next point or [Undo]:
+Command: CIRCLE
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: T
+Specify point on object for first tangent of circle: 5,0
+Specify point on object for second tangent of circle: 0,5
+Specify radius of circle: 5
+Command: LINE
+Specify first point: 200,0
+Specify next point or [Undo]: 240,0
+Specify next point or [Undo]: 200,30
+Specify next point or [Close/Undo]: C
+Command: CIRCLE
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 3P
+Specify first point on circle: TAN
+to 220,0
+Specify second point on circle: TAN
+to 220,15
+Specify third point on circle: TAN
+to 200,15

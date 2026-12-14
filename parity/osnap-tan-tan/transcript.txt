@@ -1,8 +1,8 @@
 Command: CIRCLE
-Specify center point for circle or [3P/2P]: 0,0
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 0,0
 Specify radius of circle or [Diameter]: 10
 Command: CIRCLE
-Specify center point for circle or [3P/2P]: 100,0
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 100,0
 Specify radius of circle or [Diameter] <10.0000>: 10
 Command: LINE
 Specify first point: TAN

@@ -490,4 +490,59 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "CIRCLE FROM END 1235,679 @80,60 20\n",
   },
+  {
+    id: "mechanical/slot-end-arc",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "train",
+    start: "LINE 0,20 100,20 \nLINE 0,-20 100,-20 \n",
+    instruction:
+      "Close the right end of the slot with a semicircular arc from 100,20 to 100,-20 that bulges to the right.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 20], b: [100, 20] },
+        { type: "line", a: [0, -20], b: [100, -20] },
+        { type: "arc", c: [100, 0], r: 20, from: [100, -20], to: [100, 20] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "ARC 100,20 120,0 100,-20\n",
+  },
+  {
+    id: "civil/road-curve",
+    discipline: "civil",
+    difficulty: 3,
+    split: "heldout",
+    start: "LINE 0,0 100,0 \n",
+    instruction:
+      "The road's straight ends at 100,0. Continue it with a curve tangent to the straight that ends at 150,50.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [100, 0] },
+        { type: "arc", c: [100, 50], r: 50, from: [100, 0], to: [150, 50] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "ARC  150,50\n",
+  },
+  {
+    id: "mechanical/corner-round-ttr",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "train",
+    start: "LINE 0,0 100,0 \nLINE 0,0 0,100 \n",
+    instruction: "Draw a circle of radius 8 tangent to both edges, in the corner between them.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [100, 0] },
+        { type: "line", a: [0, 0], b: [0, 100] },
+        { type: "circle", c: [8, 8], r: 8 },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "CIRCLE T 10,0 0,10 8\n",
+  },
 ].map((t) => TaskSchema.parse(t));

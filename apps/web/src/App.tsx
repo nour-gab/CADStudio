@@ -13,7 +13,7 @@ import { Workspace as WorkspaceStore } from "./workspace";
 type Tab = "Home" | "Insert" | "Annotate" | "View";
 const TABS: readonly Tab[] = ["Home", "Insert", "Annotate", "View"];
 /** Commands that have an icon in style.css; the others are compact text buttons. */
-const ICONS = new Set(["LINE", "CIRCLE", "RECTANG", "PLINE", "MOVE", "ERASE"]);
+const ICONS = new Set(["LINE", "CIRCLE", "ARC", "RECTANG", "PLINE", "MOVE", "ERASE"]);
 const THEME_LABEL = { dark: "Dark (Mocha)", light: "Light (Latte)", contrast: "High contrast" };
 
 /** Re-render when something outside React changes (palettes open, the drawings list). */

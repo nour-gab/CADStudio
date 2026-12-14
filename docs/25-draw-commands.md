@@ -73,6 +73,48 @@ flowchart LR
 - [ ] Parity L3 green for their sessions.
 
 
+## How this step was built in the repo
+
+Built in parts, as Steps 21–22. **Part 1 (done):** solvers, `ARC` with every construction, `CIRCLE Ttr` and `Ttt`, `LINE` and `ARC` continue. **Part 2:** `PLINE` arcs and widths, `RECTANG` options, `POLYGON`, `ELLIPSE`, `DONUT`. **Part 3:** `POINT`/`PTYPE` (with the node snap), `XLINE`, `RAY`, then `REVCLOUD` and `SPLINE` (P2).
+
+```mermaid
+flowchart LR
+  subgraph cm["commands"]
+    S["draw/solvers.ts (pure)<br/>arc3P · arcStartCenter{End,Angle,Length}<br/>arcStartEnd{Angle,Direction,Radius}<br/>circleTtr · circleTtt"]
+    A["commands/arc.ts: ARC<br/>lastEnd() for Enter = continue"]
+    C["commands/draw.ts: CIRCLE T, 3P with TAN<br/>LINE Enter = continue"]
+  end
+  E["engine: arc.create"]
+  W["web: ribbon macro pauses (\\)"]
+  S --> A & C --> E
+  W -->|"_CIRCLE 3P _TAN \\ _TAN \\ _TAN"| C
+```
+
+**Part 1: what changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| solvers in `commands/src/draw/`, scripts there too | solvers in `commands/src/draw/solvers.ts`; scripts stay in `commands/src/commands/` beside `LINE` and `CIRCLE` | one place for every script |
+| `Ttt` from the ribbon | `CIRCLE 3P` where each point may be a `TAN` pick (a plain point counts as a circle of radius 0, so mixes work); the ribbon variant is the reference's macro `3P _TAN \ _TAN \ _TAN`, and the web controller now waits at each `\` for the user's pick | the agent and scripts type `3P TAN … TAN … TAN …`, the mouse uses the button; one code path |
+| `Ttt` returns the reference's choice | Gauss–Newton from the circle through the three picks | `shortcut:` a local solve, not all eight Apollonius circles; it finds the one the picks point at, which is what the reference draws |
+| a tangent pick on a line | allowed when there is no base point (deferred); `PointRequest.objects` returns it as `answer.on` instead of resolving it as a tangent line | Tan, Tan, Tan of a triangle's sides is the incircle |
+| `ANGDIR` | new variable; `ARC` included angles and start directions follow it | `shortcut:` `ROTATE`, polar angles and `@d<a` do not yet; `ANGBASE` is not built |
+| Ctrl to flip the arc while dragging | the prompts say it, the flip is not built | `shortcut:` needs a modifier in the point request; add with the WebGL cursor work |
+| Enter = continue | from the end of the last line or arc in the drawing, the end nearest `LASTPOINT` (an arc drawn clockwise is stored counter-clockwise); after an arc `LINE` asks "Specify length of line" | stateless, survives a reload; `shortcut:` scans back through the drawing |
+| the shapes checker | gained `arc` (centre, radius, from-point, to-point: points, so no angle wraps) | |
+
+**Part 1 tests:** solver named cases (collinear 3P, chord longer than the diameter, radius shorter than half the chord, parallel lines for Ttr) and properties (every arc passes through its defining points; start-end-angle sweeps exactly the angle; start-end-direction is tangent at the start); runtime sessions for every ARC construction, ANGDIR, impossible arcs, continue, Ttr, Ttt; the controller's macro pauses; three eval tasks (`mechanical/slot-end-arc`, `civil/road-curve` held out, `mechanical/corner-round-ttr`), each with a nearly-correct drawing that fails; parity sessions `arc-options` and `circle-tangent` (provisional). The CIRCLE prompt now reads `[3P/2P/Ttr (tan tan radius)]` as in the reference; three transcripts changed only by that.
+
+| Sabotage | Caught by |
+|---|---|
+| ARC ignores ANGDIR | runtime "ANGDIR 1 turns the included angle clockwise" (only after the test checked the arc's midpoint: a point on the circle was not enough) |
+| Ttr picks the wrong solution | solver Ttr tests, the runtime Ttr session, the eval solution check |
+| PLINE loses width on Close | Part 2 (widths are built there) |
+
+**Checked in the browser:** an arc and the ribbon; a fifth Draw button without an icon made the panel compact and its height fractional, which moved the canvas centre off a whole pixel. Arc got an icon; the two e2e checks that assumed a whole-pixel centre now allow half a pixel.
+
+**API notes so far:** `createArc` (`arc.create`); `PointRequest.objects` and `answer.on`; `lastEnd(ctx)`; the solvers and `Tangent`/`tangentObject`/`touchPoint` are exported from `@cadweb/commands`; ribbon variant answers may contain `\` (wait for the user).
+
 ## When the step is built
 
 Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

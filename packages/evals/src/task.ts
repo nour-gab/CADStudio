@@ -5,6 +5,14 @@ import { z } from "zod";
 export const ShapeSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("line"), a: Vec2Schema, b: Vec2Schema }),
   z.strictObject({ type: z.literal("circle"), c: Vec2Schema, r: NumSchema }),
+  /** Counter-clockwise from the point `from` to the point `to` (points, so no angle wraps). */
+  z.strictObject({
+    type: z.literal("arc"),
+    c: Vec2Schema,
+    r: NumSchema,
+    from: Vec2Schema,
+    to: Vec2Schema,
+  }),
   z.strictObject({
     type: z.literal("polyline"),
     pts: z.array(Vec2Schema).min(2),

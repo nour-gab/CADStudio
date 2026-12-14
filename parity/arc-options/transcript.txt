@@ -1,0 +1,45 @@
+Command: ARC
+Specify start point of arc or [Center]: 10,0
+Specify second point of arc or [Center/End]: 0,10
+Specify end point of arc: -10,0
+Command: ARC
+Specify start point of arc or [Center]: 10,0
+Specify second point of arc or [Center/End]: C
+Specify center point of arc: 0,0
+Specify end point of arc (hold Ctrl to switch direction) or [Angle/chord Length]: A
+Specify included angle: 90
+Command: ARC
+Specify start point of arc or [Center]: C
+Specify center point of arc: 0,0
+Specify start point of arc: 10,0
+Specify end point of arc (hold Ctrl to switch direction) or [Angle/chord Length]: L
+Specify length of chord: 10
+Command: ARC
+Specify start point of arc or [Center]: 10,0
+Specify second point of arc or [Center/End]: E
+Specify end point of arc: -10,0
+Specify center point of arc (hold Ctrl to switch direction) or [Angle/Direction/Radius]: A
+Specify included angle: 180
+Command: ARC
+Specify start point of arc or [Center]: 10,0
+Specify second point of arc or [Center/End]: E
+Specify end point of arc: -10,0
+Specify center point of arc (hold Ctrl to switch direction) or [Angle/Direction/Radius]: D
+Specify tangent direction for the start point of arc: 270
+Command: ARC
+Specify start point of arc or [Center]: 10,0
+Specify second point of arc or [Center/End]: E
+Specify end point of arc: 0,10
+Specify center point of arc (hold Ctrl to switch direction) or [Angle/Direction/Radius]: R
+Specify radius of arc: 10
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 10,0
+Specify next point or [Undo]:
+Command: ARC
+Specify start point of arc or [Center]:
+Specify end point of arc (hold Ctrl to switch direction): 20,10
+Command: LINE
+Specify first point:
+Specify length of line: 5
+Specify next point or [Undo]:

@@ -98,7 +98,8 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
 
     await page.mouse.click(centre.x, centre.y);
     // The camera has the canvas's real size (ResizeObserver): its centre is the world origin.
-    await shows(page, "cursor", "0.00, 0.00");
+    // the canvas may be a fractional height (the ribbon's): its centre is then within half a pixel
+    await shows(page, "cursor", /^-?0\.[0-5]\d, -?0\.[0-5]\d$/);
     await page.mouse.click(centre.x + 120, centre.y - 60);
     await shows(page, "count", "1 entity");
     expect(await entityPaths(page)).toHaveLength(1);
@@ -260,7 +261,7 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     const { page, errors, centre } = await open();
     await page.keyboard.type("C");
     await page.keyboard.press("Enter");
-    await shows(page, "hint", "Specify center point for circle or [3P/2P]:");
+    await shows(page, "hint", "Specify center point for circle or [3P/2P/Ttr (tan tan radius)]:");
     await page.click('button[title="Choose 2P"]');
     await shows(page, "hint", "Specify first end point of circle's diameter:");
     await page.mouse.click(centre.x, centre.y);
@@ -268,7 +269,7 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     await shows(page, "count", "1 entity");
     await page.focus('[data-testid="canvas"]');
     await page.keyboard.press("Space");
-    await shows(page, "hint", "Specify center point for circle or [3P/2P]:");
+    await shows(page, "hint", "Specify center point for circle or [3P/2P/Ttr (tan tan radius)]:");
     await page.keyboard.press("F2");
     await shows(page, "history-window", /Command: C\n[\s\S]*2P[\s\S]*Command: CIRCLE/);
     expect(errors).toEqual([]);
@@ -333,8 +334,8 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     await page.waitForSelector('[data-testid="dyn-tooltip"]');
     await page.mouse.move(centre.x + 3, centre.y - 170); // straight up from (0, 100)
     await shows(page, "status-snap", "snap: polar");
-    expect(await page.$$eval("svg text", (t) => t.map((x) => x.textContent))).toContain(
-      "Polar: 70.0000 < 90°",
+    expect((await page.$$eval("svg text", (t) => t.map((x) => x.textContent))).join()).toMatch(
+      /Polar: 70\.[0-5]\d{3} < 90°/,
     );
     // Ctrl + right click while picking: the object snap menu, and the command keeps running
     await page.keyboard.down("Control");

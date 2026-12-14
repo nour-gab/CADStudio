@@ -221,7 +221,8 @@ const fromProvider = (
     const out: SnapCandidate[] = [];
     for (const { e, p } of nearPrims(ctx)) {
       if (!ctx.from) {
-        if (kind === "tangent" && p.kind !== "circle" && p.kind !== "arc") continue;
+        // a line too: CIRCLE's Tan, Tan, Tan touches a triangle's sides (LINE finds no tangent)
+        if (kind === "tangent" && p.kind === "ellipse") continue;
         out.push({ point: closestPoint(p, ctx.cursor), kind, refs: [e.id], deferred: true });
         continue;
       }
