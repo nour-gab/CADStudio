@@ -1,0 +1,23 @@
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 100,0
+Specify next point or [Undo]:
+Command: LINE
+Specify first point: FROM
+Base point: END
+of 99,1
+<Offset>: @0,20
+Specify next point or [Undo]: M2P
+First point of mid: 0,0
+Second point of mid: 20,40
+Specify next point or [Undo]: NON
+of 3,4
+Specify next point or [Close/Undo]:
+Command: LINE
+Specify first point: TK
+First tracking point: 0,0
+Next point (Press ENTER to end tracking): @10,1
+Next point (Press ENTER to end tracking): @2,5
+Next point (Press ENTER to end tracking):
+Specify next point or [Undo]: 50,50
+Specify next point or [Undo]:

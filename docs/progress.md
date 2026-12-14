@@ -52,7 +52,7 @@ Plan: [design/part-3-plan.md](design/part-3-plan.md). Each step doc opens with i
 - [x] [Step 21: workspace shell](21-workspace-shell.md)
 - [x] [Step 22: layers and properties](22-layers-and-properties.md)
 - [x] [Step 23: selection sets and grips](23-selection-and-grips.md)
-- [ ] [Step 24: drafting aids · gate B](24-drafting-aids.md)
+- [x] [Step 24: drafting aids · gate B](24-drafting-aids.md)
 - [ ] [Step 25: draw commands](25-draw-commands.md)
 - [ ] [Step 26: modify I](26-modify-i.md)
 - [ ] [Step 27: modify II, clipboard](27-modify-ii.md)

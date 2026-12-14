@@ -104,7 +104,18 @@ export type Scene = {
   readonly gripSize: number;
   /** The hovered object's shape (selection preview), drawn thick. */
   readonly hover: readonly Primitive[] | undefined;
-  readonly snap: { readonly point: Vec2; readonly kind: SnapKind } | undefined;
+  readonly snap:
+    | {
+        readonly point: Vec2;
+        readonly kind: SnapKind;
+        /** Polar and tracking paths, dotted. */
+        readonly lines?: readonly { readonly a: Vec2; readonly b: Vec2 }[];
+        /** "Endpoint", "Polar: 12.0000 < 30°" … (AUTOSNAP 4 and 32). */
+        readonly tooltip?: string;
+      }
+    | undefined;
+  /** Points acquired for object snap tracking (small plus signs). */
+  readonly acquired: readonly Vec2[];
   /** World spacing between grid lines at this zoom, or null when the grid is off. */
   readonly gridSpacing: number | null;
 };
@@ -115,7 +126,10 @@ export type SceneInput = {
   readonly index: SpatialIndex;
   readonly selection: readonly string[];
   readonly preview: Preview;
-  readonly snap: SnapResult | null;
+  readonly snap: (SnapResult & { readonly lines?: readonly { a: Vec2; b: Vec2 }[] }) | null;
+  /** The snap tooltip text (the app formats it from the snap and the base point). */
+  readonly snapTooltip?: string;
+  readonly acquired?: readonly Vec2[];
   readonly camera: Camera;
   /** Base grid size in drawing units; 0 hides the grid. */
   readonly gridSize: number;
@@ -128,6 +142,43 @@ export type SceneInput = {
   readonly gripColors?: { readonly cold: number; readonly hover: number; readonly hot: number };
   readonly gripSize?: number;
   readonly hover?: string | null;
+};
+
+const NAMES: Partial<Record<SnapKind, string>> = {
+  endpoint: "Endpoint",
+  midpoint: "Midpoint",
+  center: "Center",
+  quadrant: "Quadrant",
+  intersection: "Intersection",
+  gcenter: "Geometric Center",
+  node: "Node",
+  insertion: "Insertion",
+  perpendicular: "Perpendicular",
+  tangent: "Tangent",
+  nearest: "Nearest",
+  apparent: "Extended Intersection",
+  extension: "Extension",
+  parallel: "Parallel",
+};
+
+/**
+ * The tooltip at the snap marker: the snap's name (AUTOSNAP 4), or for polar, tracking and ortho
+ * the distance and angle from the base point (AUTOSNAP 32), as the reference shows them.
+ */
+export const snapTooltip = (editor: Editor): string | undefined => {
+  const s = editor.snap;
+  if (!s) return undefined;
+  const auto = editor.vars.num("AUTOSNAP");
+  const name = NAMES[s.kind];
+  if (name) return auto & 4 ? (s.deferred ? `Deferred ${name}` : name) : undefined;
+  const base = editor.runtime.base;
+  if (!(auto & 32) || !base || (s.kind !== "polar" && s.kind !== "ortho" && s.kind !== "tracking"))
+    return undefined;
+  const d = Math.hypot(s.point[0] - base[0], s.point[1] - base[1]);
+  const deg =
+    ((Math.atan2(s.point[1] - base[1], s.point[0] - base[0]) * 180) / Math.PI + 360) % 360;
+  const label = s.kind === "polar" ? "Polar" : s.kind === "ortho" ? "Ortho" : "Tracking";
+  return `${label}: ${d.toFixed(4)} < ${Math.round(deg * 1e6) / 1e6}°`;
 };
 
 /** The scene input for an editor and a camera: what an app's frame loop passes every frame. */
@@ -148,6 +199,8 @@ export const sceneInput = (editor: Editor, camera: Camera): SceneInput => ({
   gripSize: editor.vars.num("GRIPSIZE"),
   hover: editor.hover,
   snap: editor.snap,
+  acquired: editor.acquired.map((a) => a.point),
+  snapTooltip: snapTooltip(editor),
   camera,
   // GRIDMODE (F7) shows the grid; GRIDUNIT is its spacing. COLORTHEME 1 is the light theme.
   gridSize: editor.vars.num("GRIDMODE") === 1 ? editor.gridSize : 0,
@@ -213,7 +266,15 @@ export class SceneBuilder {
       lasso: input.preview.lasso,
       gripSize: input.gripSize ?? 5,
       hover: this.#hoverShape(input),
-      snap: input.snap ? { point: input.snap.point, kind: input.snap.kind } : undefined,
+      snap: input.snap
+        ? {
+            point: input.snap.point,
+            kind: input.snap.kind,
+            ...(input.snap.lines?.length && { lines: input.snap.lines }),
+            ...(input.snapTooltip && { tooltip: input.snapTooltip }),
+          }
+        : undefined,
+      acquired: input.acquired ?? [],
       gridSpacing: input.gridSize > 0 ? gridSpacing(camera, input.gridSize) : null,
     };
   }

@@ -1,0 +1,18 @@
+Command: CIRCLE
+Specify center point for circle or [3P/2P]: 0,0
+Specify radius of circle or [Diameter]: 10
+Command: CIRCLE
+Specify center point for circle or [3P/2P]: 100,0
+Specify radius of circle or [Diameter] <10.0000>: 10
+Command: LINE
+Specify first point: TAN
+to -1,9.9
+Specify next point or [Undo]: TAN
+to 101,9.9
+Specify next point or [Undo]:
+Command: LINE
+Specify first point: END
+of 99,11
+Specify next point or [Undo]: PER
+to 50,1
+Specify next point or [Undo]:

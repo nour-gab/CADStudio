@@ -498,6 +498,22 @@ button.active {
 .main .canvas {
   flex: 1;
 }
+/* Step 24: dynamic input, the prompt and the typed text beside the cursor */
+.dyn-tooltip {
+  position: absolute;
+  pointer-events: none;
+  padding: 2px 6px;
+  font-size: 12px;
+  background: var(--mantle);
+  color: var(--text);
+  border: 1px solid var(--surface2);
+  white-space: nowrap;
+}
+.dyn-input {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--surface2);
+}
 .palettes {
   width: 340px;
   overflow: auto;

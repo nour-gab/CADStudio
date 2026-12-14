@@ -145,6 +145,8 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
   // What the user typed, for ↑/↓ recall (most recent last), and where the recall is.
   const typed = useRef<string[]>([]);
   const recall = useRef(0);
+  /** The text being typed began over the drawing: it is the dynamic input at the cursor. */
+  const atCursor = useRef(false);
   const { editor, viewport } = session;
   const [tab, setTab] = useState<Tab>("Home");
   const panels = useMemo(() => ribbonPanels(editor.commands), [editor]);
@@ -201,6 +203,7 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
       if (e.target instanceof HTMLInputElement) return;
       if (opensCommandBar(k)) {
         e.preventDefault();
+        atCursor.current = true;
         setCommand((c) => c + e.key);
         input.current?.focus();
         return;
@@ -289,7 +292,8 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
   const send = (text: string) => {
     if (text.trim()) typed.current = [...typed.current.filter((t) => t !== text), text].slice(-50);
     recall.current = typed.current.length;
-    session.submit(text);
+    session.submit(text, atCursor.current);
+    atCursor.current = false;
     setCommand("");
   };
 
@@ -564,7 +568,7 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
           onPointerCancel={() => session.pointerCancel()}
           onContextMenu={(e) => {
             e.preventDefault(); // while a command runs right click was Enter (pointerDown)
-            const items = session.contextMenu();
+            const items = session.contextMenu(e.shiftKey);
             if (items) setMenu({ x: e.clientX, y: e.clientY, items });
           }}
           // Safe: the SVG renderer normalizes colours to #rrggbb and escapes every attribute
@@ -572,6 +576,19 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
           // biome-ignore lint/security/noDangerouslySetInnerHtml: output of our own escaping renderer
           dangerouslySetInnerHTML={{ __html: svg }}
         />
+        {status.tooltip && canvas.current && (
+          <div
+            className="dyn-tooltip"
+            data-testid="dyn-tooltip"
+            style={{
+              left: canvas.current.offsetLeft + status.tooltip.x + 16,
+              top: canvas.current.offsetTop + status.tooltip.y + 16,
+            }}
+          >
+            {status.tooltip.text}
+            {command && <span className="dyn-input">{command}</span>}
+          </div>
+        )}
         {(ws.state.palettes.layers || ws.state.palettes.properties) && (
           <aside className="palettes" aria-label="palettes">
             {ws.state.palettes.layers && (

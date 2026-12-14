@@ -51,7 +51,10 @@ export const LINE: CommandDef = {
         return;
       }
       if (a.kind !== "point") continue;
-      const cmd = accepted(ctx, lineCmd(ctx, from, a.p));
+      // A deferred tangent/perpendicular start is known only now (Step 24).
+      if (a.from && segments === 0) pts[0] = a.from;
+      const start = pts.at(-1) as Vec2;
+      const cmd = accepted(ctx, lineCmd(ctx, start, a.p));
       if (cmd && (yield* commit(cmd))) pts.push(a.p); // a zero-length segment is ignored
     }
   },

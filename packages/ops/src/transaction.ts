@@ -43,6 +43,19 @@ export const PickViaSchema = z.enum([
   "grid",
   "typed",
   "free",
+  // Step 24: every object snap kind, and what the drafting pipeline produces
+  "gcenter",
+  "node",
+  "insertion",
+  "perpendicular",
+  "tangent",
+  "nearest",
+  "apparent",
+  "extension",
+  "parallel",
+  "tracking",
+  "polar",
+  "ortho",
 ]);
 export const PickSchema = z.strictObject({
   /** Where the point sits in the command's args, e.g. ["b"] or ["pts", 2]. */

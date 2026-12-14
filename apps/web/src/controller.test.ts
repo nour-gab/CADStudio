@@ -4,9 +4,10 @@ import { createLayer, createLine, memorySink, updateLayer } from "@cadweb/engine
 import { createTestEngine } from "@cadweb/engine/testkit";
 import { createCamera, screenToWorld, Viewport } from "@cadweb/view";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Controller,
+  DWELL_MS,
   type MenuItem,
   opensCommandBar,
   WHEEL_LINE_PX,
@@ -610,5 +611,100 @@ describe("Controller: selection cycling (Step 23)", () => {
     expect(c.key({ key: " ", shift: true })).toBe(true);
     expect(editor.hover).not.toBe(top);
     expect(editor.hover).not.toBeNull();
+  });
+});
+
+describe("Controller: drafting aids (Step 24)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** LINE from world (5, 5), waiting for the next point. */
+  const lineFrom = () => {
+    const m = make();
+    m.c.submit("_LINE");
+    m.c.submit("5,5");
+    return m;
+  };
+
+  it("F8 ortho and F10 polar exclude each other; F11 and F12 flip tracking and dynamic input", () => {
+    const { c } = make();
+    expect(c.status().toggles).toMatchObject({ POLAR: true, ORTHO: false }); // AUTOSNAP 63
+    c.key({ key: "F8" });
+    expect(c.status().toggles).toMatchObject({ POLAR: false, ORTHO: true });
+    c.key({ key: "F10" });
+    expect(c.status().toggles).toMatchObject({ POLAR: true, ORTHO: false });
+    const { OTRACK, DYN } = c.status().toggles;
+    c.key({ key: "F11" });
+    c.key({ key: "F12" });
+    expect(c.status().toggles).toMatchObject({ OTRACK: !OTRACK, DYN: !DYN });
+  });
+
+  it("Shift + right click while picking opens the snap menu instead of Enter; a choice is a one-off snap", () => {
+    const { editor, c } = lineFrom();
+    c.pointerDown(450, 300, 2, true);
+    expect(editor.busy).toBe(true); // not Enter
+    const menu = c.contextMenu(true);
+    const end = menu?.find((i) => i.label === "Endpoint");
+    expect(end?.input).toEqual(["_END"]);
+    if (end) c.choose(end);
+    expect(editor.runtime.override).toBe("endpoint");
+    expect(make().c.contextMenu(true)?.[0]?.label).not.toBe("Temporary track point"); // idle: usual menu
+  });
+
+  it("typed in the dynamic input tooltip, a second point is relative; on the command line, absolute", () => {
+    const run = (atCursor: boolean, dyn: boolean) => {
+      const { editor, c } = lineFrom();
+      if (!dyn) c.key({ key: "F12" });
+      c.submit("10,0", atCursor);
+      const [line] = editor.engine.doc.entities.values();
+      return line && "b" in line ? line.b : null;
+    };
+    expect(run(true, true)).toEqual([15, 5]);
+    expect(run(false, true)).toEqual([10, 0]);
+    expect(run(true, false)).toEqual([10, 0]);
+  });
+
+  it("the tooltip follows the cursor with the prompt while a command runs", () => {
+    const { c } = lineFrom();
+    c.pointerMove(120, 80);
+    expect(c.status().tooltip).toMatchObject({ x: 120, y: 80 });
+    expect(c.status().tooltip?.text).toContain("next point");
+    c.key({ key: "F12" });
+    expect(c.status().tooltip).toBeNull();
+  });
+
+  it("resting on a snap point acquires it for tracking; moving away first does not", () => {
+    vi.useFakeTimers();
+    const { editor, c } = make();
+    c.submit("_LINE");
+    c.submit("0,0");
+    c.submit("100,0");
+    c.submit("");
+    c.submit("_LINE");
+    c.submit("0,50");
+    c.pointerMove(500, 300); // the endpoint (100, 0)
+    vi.advanceTimersByTime(DWELL_MS - 1);
+    c.pointerMove(700, 100); // nothing to snap: the timer is cancelled
+    vi.advanceTimersByTime(DWELL_MS);
+    expect(editor.acquired).toHaveLength(0);
+    c.pointerMove(500, 300);
+    vi.advanceTimersByTime(DWELL_MS);
+    expect(editor.acquired.map((a) => a.point)).toEqual([[100, 0]]);
+  });
+
+  it("Tab cycles the object snaps under the cursor", () => {
+    const { editor, c } = make();
+    c.submit("_LINE");
+    c.submit("0,0");
+    c.submit("100,0");
+    c.submit("");
+    c.submit("_CIRCLE");
+    c.submit("100,0");
+    c.submit("3");
+    c.submit("_LINE");
+    c.submit("0,50");
+    c.pointerMove(500, 300); // endpoint and centre at (100, 0), quadrants and an intersection near
+    const first = editor.snap?.kind;
+    expect(c.key({ key: "Tab" })).toBe(true);
+    expect(editor.snap?.kind).not.toBe(first);
   });
 });

@@ -1,3 +1,14 @@
+import {
+  type Acquired,
+  type DraftSettings,
+  draft,
+  polarAngles,
+  SNAP_TIE,
+  type SnapContext,
+  type SnapKind,
+  Snapper,
+  type SnapResult,
+} from "@cadweb/commands";
 import { type Drawing, defaultRegistry as reg } from "@cadweb/doc-model";
 import {
   createCircle,
@@ -11,6 +22,7 @@ import {
 import { arbActions, createTestEngine, freshEngine, runAction } from "@cadweb/engine/testkit";
 import {
   distance,
+  distanceToPrimitive,
   intersectPrimitives,
   nearlyEqual,
   type Primitive,
@@ -21,8 +33,6 @@ import { arbVec2 } from "@cadweb/testing";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { SpatialIndex } from "../spatial/spatial-index";
-import { SNAP_TIE, Snapper } from "./snapper";
-import type { SnapContext, SnapKind, SnapResult } from "./types";
 
 const wire = (engine: Engine) => {
   const index = new SpatialIndex();
@@ -32,7 +42,7 @@ const wire = (engine: Engine) => {
     cursor,
     tolerance,
     doc: engine.doc,
-    index,
+    search: (box) => index.search(box),
     registry: reg,
     gridSize,
   });
@@ -204,7 +214,7 @@ describe("Snapper: layers and settings", () => {
 
 // ---------- properties: the snapper must equal a brute-force search over EVERY entity ----------
 
-const PRIORITY: Record<SnapKind, number> = {
+const PRIORITY: Partial<Record<SnapKind, number>> = {
   endpoint: 0,
   intersection: 1,
   midpoint: 2,
@@ -219,9 +229,17 @@ const bruteCandidates = (doc: Drawing, cursor: Vec2, tol: number) => {
     .values()
     .filter((e) => doc.layers[e.layerId]?.visible)
     .sort((a, b) => (a.id < b.id ? -1 : 1));
-  const out: { point: Vec2; kind: SnapKind; refs: string[] }[] = [];
+  const out: { point: Vec2; kind: SnapKind; refs: string[]; rank?: number }[] = [];
   for (const e of visible)
     for (const sp of reg.snapPoints(e)) out.push({ point: sp.point, kind: sp.kind, refs: [e.id] });
+  // Step 24: a circle's (arc's, ellipse's) centre also snaps when the cursor is on the curve,
+  // ranked just inside the aperture
+  for (const e of visible)
+    if (
+      (e.type === "circle" || e.type === "arc" || e.type === "ellipse") &&
+      reg.primitives(e).some((p) => distanceToPrimitive(cursor, p) <= tol)
+    )
+      out.push({ point: e.c, kind: "center", refs: [e.id], rank: tol * (1 - 1e-3) });
   const prims = visible.flatMap((e) => reg.primitives(e).map((p) => ({ id: e.id, p })));
   const sharesEnd = (a: Primitive, b: Primitive) =>
     a.kind === "segment" &&
@@ -236,14 +254,14 @@ const bruteCandidates = (doc: Drawing, cursor: Vec2, tol: number) => {
       for (const x of intersectPrimitives(a.p, b.p))
         out.push({ point: x, kind: "intersection", refs });
     }
-  return out.filter((c) => distance(c.point, cursor) <= tol);
+  return out.filter((c) => (c.rank ?? distance(c.point, cursor)) <= tol);
 };
 
 /** The ranking rule written out independently: nearest, then (among ties) priority, x, y. */
 const bruteSnap = (doc: Drawing, cursor: Vec2, tol: number): SnapResult | null => {
-  const cs = bruteCandidates(doc, cursor, tol).map((c) => ({
+  const cs = bruteCandidates(doc, cursor, tol).map(({ rank, ...c }) => ({
     ...c,
-    distance: distance(c.point, cursor),
+    distance: rank ?? distance(c.point, cursor),
   }));
   if (!cs.length) return null;
   const min = Math.min(...cs.map((c) => c.distance));
@@ -251,7 +269,7 @@ const bruteSnap = (doc: Drawing, cursor: Vec2, tol: number): SnapResult | null =
     .filter((c) => c.distance <= min + tol * SNAP_TIE)
     .sort(
       (a, b) =>
-        PRIORITY[a.kind] - PRIORITY[b.kind] ||
+        (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9) ||
         a.distance - b.distance ||
         a.point[0] - b.point[0] ||
         a.point[1] - b.point[1],
@@ -328,7 +346,9 @@ describe("Snapper: properties (random sessions with layers, hide/lock, undo, red
         fc.pre(anchors.length > 0);
         const a = anchors[pick % anchors.length] as Vec2;
         const c = live.ctx([a[0] + ox, a[1] + oy], 2);
-        expect(new Snapper().snap(c)).toEqual(new Snapper().snap({ ...c, index: reloaded }));
+        expect(new Snapper().snap(c)).toEqual(
+          new Snapper().snap({ ...c, search: (box) => reloaded.search(box) }),
+        );
       }),
     );
   });
@@ -337,7 +357,8 @@ describe("Snapper: properties (random sessions with layers, hide/lock, undo, red
     fc.assert(
       fc.property(arbVec2, arbVec2, arbVec2, arbVec2, (a1, a2, b1, b2) => {
         const x = segmentIntersection(a1, a2, b1, b2);
-        fc.pre(x !== null);
+        // a line shorter than 1e-6 is a point, not a line to cross (fast-check found 3e-19)
+        fc.pre(x !== null && distance(a1, a2) > 1e-6 && distance(b1, b2) > 1e-6);
         const { engine, ctx } = setup();
         engine.execute(createLine({ a: a1, b: a2 }));
         engine.execute(createLine({ a: b1, b: b2 }));
@@ -357,6 +378,154 @@ describe("Snapper: properties (random sessions with layers, hide/lock, undo, red
         expect(Math.abs(p[0] - cursor[0])).toBeLessThanOrEqual(size / 2 + 1e-6);
         expect(Math.abs(p[1] - cursor[1])).toBeLessThanOrEqual(size / 2 + 1e-6);
       }),
+    );
+  });
+});
+
+describe("Step 24 snaps: each new kind", () => {
+  it("NEArest is the closest point on the curve; PERpendicular and TANgent measure from the base", () => {
+    const { engine, ctx } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [100, 0] }));
+    engine.execute(createCircle({ c: [50, 50], r: 10 }));
+    expect(only("nearest").snap(ctx([30, 0.4]))?.point).toEqual([30, 0]);
+    // perpendicular from (20, 30) to the line is (20, 0), whatever the cursor's x along it
+    expect(only("perpendicular").snap({ ...ctx([20.5, 0.5]), from: [20, 30] })?.point).toEqual([
+      20, 0,
+    ]);
+    // tangent from (50, 0) to the circle: both points are at distance sqrt(50² − 10²) from it
+    const t = only("tangent").snap({ ...ctx([40.5, 48.5], 3), from: [50, 0] });
+    expect(t?.kind).toBe("tangent");
+    expect(distance(t?.point ?? [0, 0], [50, 0])).toBeCloseTo(Math.sqrt(2400), 9);
+    expect(distance(t?.point ?? [0, 0], [50, 50])).toBeCloseTo(10, 9);
+  });
+
+  it("with no base point, TANgent and PERpendicular are deferred (resolved by the next point)", () => {
+    const { engine, ctx } = setup();
+    engine.execute(createCircle({ c: [0, 0], r: 10 }));
+    const t = only("tangent").snap(ctx([10.2, 0]));
+    expect(t).toMatchObject({ kind: "tangent", point: [10, 0], deferred: true });
+  });
+
+  it("CENter from the edge of a circle; GCEnter from the edge of a closed polyline", () => {
+    const { engine, ctx } = setup();
+    engine.execute(createCircle({ c: [0, 0], r: 10 }));
+    engine.execute(createRectangle({ a: [100, 0], b: [120, 10] }));
+    expect(only("center").snap(ctx([0, 10.3]))?.point).toEqual([0, 0]);
+    expect(only("gcenter").snap(ctx([110, 10.3]))?.point).toEqual([110, 5]);
+  });
+
+  it("EXTension runs past an acquired endpoint; PARallel follows an acquired line from the base", () => {
+    const { engine, ctx } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [10, 10] }));
+    const id = ids(engine)[0] as string;
+    const acquired: Acquired[] = [{ point: [10, 10], refs: [id] }];
+    expect(only("extension").snap({ ...ctx([20.3, 19.7]), acquired })?.point).toEqual([20, 20]);
+    const par = only("parallel").snap({ ...ctx([50.4, 29.6]), acquired, from: [30, 10] });
+    expect(par?.point[0]).toBeCloseTo(50, 9);
+    expect(par?.point[1]).toBeCloseTo(30, 9);
+  });
+
+  it("APParent: where two lines would meet if extended", () => {
+    const { engine, ctx } = setup();
+    engine.execute(createLine({ a: [0, 0], b: [10, 0] }));
+    engine.execute(createLine({ a: [12, 1], b: [12, 10] }));
+    expect(only("apparent").snap(ctx([11.5, 0.5], 2))?.point).toEqual([12, 0]);
+  });
+
+  it("a frozen layer's entity is never tracked, even if it was acquired before freezing", () => {
+    const { engine, ctx } = setup();
+    engine.execute(createLayer({ name: "A" }));
+    const [, layer] = engine.doc.layerOrder as [string, string];
+    engine.execute(createLine({ a: [0, 0], b: [10, 0], layerId: layer }));
+    const id = ids(engine)[0] as string;
+    const acquired: Acquired[] = [{ point: [10, 0], refs: [id] }];
+    expect(only("extension").snap({ ...ctx([20, 0.2]), acquired })).not.toBeNull();
+    engine.execute(updateLayer({ id: layer, set: { frozen: true } }));
+    expect(only("extension").snap({ ...ctx([20, 0.2]), acquired })).toBeNull();
+  });
+});
+
+describe("Step 24: the drafting arbiter (properties)", () => {
+  const off: DraftSettings = { ortho: false, polar: null, tracking: null, polarSnap: 0 };
+  const empty = () => setup().ctx;
+  const arbP = fc.tuple(
+    fc.integer({ min: -1000, max: 1000 }),
+    fc.integer({ min: -1000, max: 1000 }),
+  ) as fc.Arbitrary<Vec2>;
+
+  it("ortho gives a point EXACTLY on the horizontal or vertical through the base", () => {
+    const ctx = empty();
+    fc.assert(
+      fc.property(arbVec2, arbVec2, (from, cursor) => {
+        const r = draft(new Snapper([]), { ...ctx(cursor), from }, { ...off, ortho: true });
+        expect(r?.kind).toBe("ortho");
+        const p = r?.point ?? [NaN, NaN];
+        expect(p[0] === from[0] || p[1] === from[1]).toBe(true);
+      }),
+    );
+  });
+
+  it("polar gives a point on a polar angle; axis angles are exact (no float drift)", () => {
+    const ctx = empty();
+    const angles = polarAngles(15);
+    fc.assert(
+      fc.property(
+        arbP,
+        fc.constantFrom(...angles),
+        fc.integer({ min: 20, max: 500 }),
+        (from, a, len) => {
+          // 0.3 off the ray, sideways; at 20 or more along, the next ray (15° away) is out of reach
+          const rad = (a * Math.PI) / 180;
+          const [cx, cy] = [Math.cos(rad), Math.sin(rad)];
+          const cursor: Vec2 = [from[0] + len * cx - 0.3 * cy, from[1] + len * cy + 0.3 * cx];
+          const r = draft(new Snapper([]), { ...ctx(cursor, 1), from }, { ...off, polar: angles });
+          expect(r?.kind).toBe("polar");
+          const p = r?.point ?? [NaN, NaN];
+          const got = (Math.atan2(p[1] - from[1], p[0] - from[0]) * 180) / Math.PI;
+          expect(Math.abs(((got - a + 540) % 360) - 180)).toBeLessThan(1e-9);
+          if (a % 90 === 0) expect(p[0] === from[0] || p[1] === from[1]).toBe(true);
+        },
+      ),
+    );
+  });
+
+  it("where two tracking lines cross, the point lies on both; order of acquisition never matters", () => {
+    const ctx = empty();
+    fc.assert(
+      fc.property(arbP, arbP, (a, b) => {
+        fc.pre(a[0] !== b[0] && a[1] !== b[1]);
+        const corner: Vec2 = [b[0], a[1]]; // horizontal through a meets vertical through b
+        const acquired: Acquired[] = [
+          { point: a, refs: [] },
+          { point: b, refs: [] },
+        ];
+        const s = { ...off, tracking: [0, 90, 180, 270] };
+        const r = draft(new Snapper([]), { ...ctx(corner, 2), acquired }, s);
+        const r2 = draft(
+          new Snapper([]),
+          { ...ctx(corner, 2), acquired: [...acquired].reverse() },
+          s,
+        );
+        expect(r?.kind).toBe("tracking");
+        expect(r?.point).toEqual(corner);
+        expect(r2?.point).toEqual(r?.point);
+      }),
+    );
+  });
+
+  it("an object snap beats polar, ortho, tracking and the grid", () => {
+    const { engine, ctx } = setup();
+    engine.execute(createLine({ a: [10.3, 0.2], b: [50, 40] }));
+    const all: DraftSettings = {
+      ortho: true,
+      polar: polarAngles(90),
+      tracking: [0, 90],
+      polarSnap: 1,
+    };
+    const r = draft(only("endpoint"), { ...ctx([10, 0], 1, 1), from: [0, 0] }, all);
+    expect(r).toMatchObject({ kind: "endpoint", point: [10.3, 0.2] });
+    expect(draft(only("endpoint"), { ...ctx([10, 0], 1, 1), from: [0, 0] }, off)?.kind).toBe(
+      "endpoint",
     );
   });
 });

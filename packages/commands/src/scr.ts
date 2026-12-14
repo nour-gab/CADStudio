@@ -2,6 +2,7 @@ import { currentLayerId } from "@cadweb/doc-model";
 import type { Engine } from "@cadweb/engine";
 import { defaultCommands } from "./registry";
 import { Runtime, type RuntimeHost, type ShellAction } from "./runtime";
+import { snapTyped } from "./snap/snapper";
 import { Vars } from "./vars";
 
 /**
@@ -36,6 +37,21 @@ export const headlessRuntime = (
     },
     tolerance: () => 0,
     ...(opts.shell && { shell: opts.shell }),
+    snap: (p, kind, from) => {
+      const doc = engine.doc;
+      // shortcut: a scan instead of an index (one typed point at a time)
+      const search = (box: { minX: number; minY: number; maxX: number; maxY: number }) =>
+        doc.entities.ids().filter((id) => {
+          const b = engine.registry.bounds(doc.entities.get(id) as never);
+          return !(
+            b.maxX < box.minX ||
+            b.minX > box.maxX ||
+            b.maxY < box.minY ||
+            b.minY > box.maxY
+          );
+        });
+      return snapTyped({ doc, search, registry: engine.registry, ...(from && { from }) }, p, kind);
+    },
   };
   return new Runtime(host, defaultCommands);
 };

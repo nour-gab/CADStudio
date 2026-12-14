@@ -23,7 +23,22 @@ const flag = z.union([z.literal(0), z.literal(1)]);
 const int = (min: number, max: number) => z.number().int().min(min).max(max);
 
 /** Object snap bits, as `OSMODE` stores them. Only the kinds the snapper has today are listed. */
-export const OSNAP_BITS = { endpoint: 1, midpoint: 2, center: 4, quadrant: 16, intersection: 32 };
+export const OSNAP_BITS = {
+  endpoint: 1,
+  midpoint: 2,
+  center: 4,
+  node: 8, // point objects (Part 4): no provider yet
+  quadrant: 16,
+  intersection: 32,
+  insertion: 64, // blocks and text (Part 4): no provider yet
+  perpendicular: 128,
+  tangent: 256,
+  nearest: 512,
+  gcenter: 1024,
+  apparent: 2048,
+  extension: 4096,
+  parallel: 8192,
+} as const;
 /** OSMODE bit that suspends running snaps without forgetting which are chosen (F3). */
 export const OSNAP_OFF = 16384;
 
@@ -44,6 +59,79 @@ export const VARS: readonly VarDef[] = [
     schema: flag,
     default: 1,
     summary: "show the grid (F7)",
+  },
+  {
+    name: "ORTHOMODE",
+    scope: "drawing",
+    schema: flag,
+    default: 0,
+    summary:
+      "ortho (F8): points only horizontal or vertical from the last point; Shift held flips it",
+  },
+  {
+    name: "AUTOSNAP",
+    scope: "user",
+    schema: int(0, 63),
+    default: 63,
+    summary:
+      "1 marker, 2 magnet, 4 snap tooltip, 8 polar tracking (F10), 16 object snap tracking (F11), 32 tracking tooltip",
+  },
+  {
+    name: "POLARANG",
+    scope: "user",
+    schema: NumSchema.pipe(z.number().positive().max(360)),
+    default: 90,
+    summary: "polar tracking increment angle, in degrees",
+  },
+  {
+    name: "POLARADDANG",
+    scope: "user",
+    schema: z.string(),
+    default: "",
+    summary: "additional polar tracking angles, separated by ; (used when POLARMODE has 4)",
+  },
+  {
+    name: "POLARMODE",
+    scope: "user",
+    schema: int(0, 15),
+    default: 0,
+    summary:
+      "2: object snap tracking uses the polar angles (else only orthogonal); 4: use POLARADDANG",
+  },
+  {
+    name: "SNAPTYPE",
+    scope: "user",
+    schema: flag,
+    default: 0,
+    summary: "0 grid snap, 1 polar snap (lengths along polar tracking lines in POLARDIST steps)",
+  },
+  {
+    name: "POLARDIST",
+    scope: "user",
+    schema: NumSchema.pipe(z.number().nonnegative()),
+    default: 0,
+    summary: "polar snap increment (0: SNAPUNIT)",
+  },
+  {
+    name: "APERTURE",
+    scope: "user",
+    schema: int(1, 50),
+    default: 10,
+    summary: "object snap target size, in pixels",
+  },
+  {
+    name: "DYNMODE",
+    scope: "user",
+    schema: int(0, 3),
+    default: 3,
+    summary: "dynamic input (F12): 1 pointer input, 2 dimension input, 3 both; 0 off",
+  },
+  {
+    name: "DYNPICOORDS",
+    scope: "user",
+    schema: flag,
+    default: 0,
+    summary: "dynamic input: 0 a second point is relative (# for absolute), 1 absolute",
   },
   {
     name: "COLORTHEME",

@@ -10,6 +10,8 @@ import { Editor } from "./editor";
 const make = (over: { gridSize?: number } = {}) => {
   const sink = memorySink();
   const editor = new Editor({ engine: createTestEngine({ sink }), gridSize: over.gridSize ?? 0 });
+  // Steps 1-23 behaviour: object snaps only. Step 24's tests turn polar and tracking on themselves.
+  editor.vars.set("AUTOSNAP", 7);
   return { editor, sink };
 };
 
@@ -746,5 +748,70 @@ describe("Step 23 completed: lasso, cycling, hot grips", () => {
     click(editor, [30, 0]);
     at(editor, "move", [50, 0.2]);
     expect(editor.hoverGrip).toEqual([50, 0]);
+  });
+});
+
+describe("Step 24: drafting aids in the editor", () => {
+  const lineFrom = (p: Vec2, autosnap = 7) => {
+    const { editor } = make();
+    editor.vars.set("AUTOSNAP", autosnap);
+    editor.typed("_LINE");
+    editor.typed(`${p[0]},${p[1]}`);
+    return editor;
+  };
+  const lastB = (e: Editor) => (e.engine.doc.entities.values().at(-1) as Line).b;
+
+  it("Shift flips ortho for one point; the point is exactly horizontal or vertical", () => {
+    const e = lineFrom([0.1, 0.2]);
+    click(e, [30.7, 4.3], { shift: true });
+    expect(lastB(e)).toEqual([30.7, 0.2]);
+    e.vars.set("ORTHOMODE", 1);
+    click(e, [32, 50], { shift: true }); // ortho on + Shift = free
+    expect(lastB(e)).toEqual([32, 50]);
+  });
+
+  it("polar tracking: near 90° the point lands on the angle; a typed distance goes along it", () => {
+    const e = lineFrom([10, 10], 7 | 8);
+    at(e, "move", [10.3, 40]);
+    expect(e.snap).toMatchObject({ kind: "polar", point: [10, 40] });
+    e.typed("25"); // direct distance entry along the polar direction
+    expect(lastB(e)).toEqual([10, 35]);
+  });
+
+  it("direct distance entry follows the cursor when nothing tracks", () => {
+    const e = lineFrom([0, 0]);
+    at(e, "move", [30, 40]);
+    e.typed("10");
+    const b = lastB(e);
+    expect(b[0]).toBeCloseTo(6, 9);
+    expect(b[1]).toBeCloseTo(8, 9);
+  });
+
+  it("APERTURE sets the object snap reach in pixels", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
+    editor.typed("_LINE");
+    editor.vars.set("APERTURE", 5);
+    at(editor, "move", [104.5, 3]); // 5.4 px away
+    expect(editor.snap).toBeNull();
+    editor.vars.set("APERTURE", 10);
+    at(editor, "move", [104.1, 3]);
+    expect(editor.snap).toMatchObject({ kind: "endpoint", point: [100, 0] });
+  });
+
+  it("dwell acquires a snap point for tracking; a second dwell releases it", () => {
+    const { editor } = make();
+    editor.vars.set("AUTOSNAP", 7 | 16);
+    drawLine(editor, [0, 0], [100, 0]);
+    editor.typed("_LINE");
+    editor.typed("50,50");
+    at(editor, "move", [100.2, 0.1]);
+    editor.dwell();
+    expect(editor.acquired.map((a) => a.point)).toEqual([[100, 0]]);
+    at(editor, "move", [100.4, 30]); // straight up from the acquired point: a tracking line
+    expect(editor.snap).toMatchObject({ kind: "tracking", point: [100, 30] });
+    at(editor, "move", [100.2, 0.1]);
+    editor.dwell();
+    expect(editor.acquired).toHaveLength(0);
   });
 });

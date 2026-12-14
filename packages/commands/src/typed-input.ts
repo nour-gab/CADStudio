@@ -18,23 +18,28 @@ export type TypedPoint =
   | { readonly ok: false; readonly message: string };
 
 const SQRT3_2 = Math.sqrt(3) / 2;
+const R = Math.SQRT1_2;
 /**
- * Unit direction for an angle in degrees. Multiples of 30° use exact values: `Math.cos(π/2)` is
+ * Unit direction for an angle in degrees. Multiples of 30° and 45° use exact values: `Math.cos(π/2)` is
  * 6e-17, so "@10<90" would land 6e-16 off the vertical, and Step 11's exactness would be lost at
  * the keyboard. Students type 0, 90, 180, 270, 30, 45, 60 all day.
  */
 const EXACT: Readonly<Record<number, Vec2>> = {
   0: [1, 0],
   30: [SQRT3_2, 0.5],
+  45: [R, R],
   60: [0.5, SQRT3_2],
   90: [0, 1],
   120: [-0.5, SQRT3_2],
+  135: [-R, R],
   150: [-SQRT3_2, 0.5],
   180: [-1, 0],
   210: [-SQRT3_2, -0.5],
+  225: [-R, -R],
   240: [-0.5, -SQRT3_2],
   270: [0, -1],
   300: [0.5, -SQRT3_2],
+  315: [R, -R],
   330: [SQRT3_2, -0.5],
 };
 export const directionDeg = (deg: number): Vec2 => {

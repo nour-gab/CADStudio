@@ -711,3 +711,72 @@ describe("Step 23 completed: hot grips, Reference, QSELECT options, SELECTSIMILA
     expect(rt.message).toBe("2 found");
   });
 });
+
+describe("Step 24: one-off snaps and point modifiers, typed", () => {
+  const withLine = () => {
+    const s = setup();
+    s.type("_LINE", "0,0", "100,0", "");
+    return s;
+  };
+  const lastLine = (s: ReturnType<typeof setup>) => s.ents().at(-1) as Line;
+
+  it("END snaps a typed point to the nearest endpoint; NON keeps it raw; a miss is refused", () => {
+    const s = withLine();
+    s.type("_LINE", "END", "90,3", "50,50", "");
+    expect(lastLine(s).a).toEqual([100, 0]);
+    s.type("_LINE", "_NON", "90,3", "50,50", "");
+    expect(lastLine(s).a).toEqual([90, 3]);
+    const empty = setup();
+    empty.type("_LINE", "END", "5,5");
+    expect(empty.rt.message).toBe("No endpoint found for specified point.");
+    expect(empty.rt.prompt).toBe("of ");
+  });
+
+  it("PER from the last point lands at the foot of the perpendicular", () => {
+    const s = withLine();
+    s.type("_LINE", "30,40", "PER", "70,1", "");
+    expect(lastLine(s).b).toEqual([30, 0]);
+  });
+
+  it("TAN then TAN draws the common tangent nearest both picks (deferred tangent)", () => {
+    const s = setup();
+    s.type("_CIRCLE", "0,0", "10", "_CIRCLE", "100,0", "10");
+    s.type("_LINE", "TAN", "-1,9.9", "TAN", "101,9.9", "");
+    const l = lastLine(s);
+    expect(l.a[0]).toBeCloseTo(0, 9);
+    expect(l.a[1]).toBeCloseTo(10, 9);
+    expect(l.b[0]).toBeCloseTo(100, 9);
+    expect(l.b[1]).toBeCloseTo(10, 9);
+    s.type("_LINE", "TAN", "1,-9.9", "TAN", "99,9.9", ""); // the crossing (internal) tangent
+    const x = lastLine(s);
+    expect(x.a[1]).toBeLessThan(0);
+    expect(x.b[1]).toBeGreaterThan(0);
+  });
+
+  it("FROM takes a base then an offset relative to it; M2P is the midpoint of two points", () => {
+    const s = setup();
+    s.type("_LINE", "FROM", "10,10");
+    expect(s.rt.prompt).toBe("<Offset>: ");
+    s.type("@5,0", "M2P", "0,0", "20,40", "");
+    expect(lastLine(s)).toMatchObject({ a: [15, 10], b: [10, 20] });
+  });
+
+  it("TK collects tracking points, each along x or y from the last; Enter makes the last one the point", () => {
+    const s = setup();
+    s.type("_LINE", "TK", "0,0", "@10,1", "@2,5", "", "50,50", "");
+    expect(lastLine(s).a).toEqual([10, 5]);
+  });
+
+  it("# is absolute; dynamic input makes a second point relative; a number needs a direction", () => {
+    const s = setup();
+    s.type("_LINE", "5,5");
+    s.rt.submit("10,0", { dynamic: true });
+    s.rt.submit("#0,0", { dynamic: true });
+    s.type("");
+    const [a, b] = s.ents().slice(-2) as Line[];
+    expect(a?.b).toEqual([15, 5]);
+    expect(b?.b).toEqual([0, 0]);
+    s.type("_LINE", "0,0", "10");
+    expect(s.rt.message).toMatch(/needs a direction/);
+  });
+});

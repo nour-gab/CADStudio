@@ -35,6 +35,7 @@ import { renderSvg } from "./svg/svg-renderer";
 const camera = createCamera(200, 100);
 const make = () => {
   const editor = new Editor({ engine: createTestEngine(), gridSize: 0 });
+  editor.vars.set("AUTOSNAP", 7); // no polar tracking: these ghosts follow the raw cursor
   return { editor, input: (cam: Camera = camera) => sceneInput(editor, cam) };
 };
 const idsOf = (editor: Editor) => [...editor.engine.doc.entities.ids()];

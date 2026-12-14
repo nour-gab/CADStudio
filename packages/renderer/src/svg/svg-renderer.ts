@@ -48,6 +48,28 @@ const MARKERS: Record<SnapKind, (x: number, y: number) => string> = {
   intersection: (x, y) =>
     `M${n(x - 5)},${n(y - 5)}L${n(x + 5)},${n(y + 5)}M${n(x + 5)},${n(y - 5)}L${n(x - 5)},${n(y + 5)}`, // X
   grid: (x, y) => `M${n(x - 4)},${n(y)}H${n(x + 4)}M${n(x)},${n(y - 4)}V${n(y + 4)}`, // plus
+  // Step 24: the reference's shapes for the other snaps
+  gcenter: (x, y) =>
+    `M${n(x - 6)},${n(y)}a6,6 0 1,0 12,0a6,6 0 1,0 -12,0M${n(x - 2)},${n(y)}H${n(x + 2)}M${n(x)},${n(y - 2)}V${n(y + 2)}`, // circle with a dot cross
+  node: (x, y) =>
+    `M${n(x - 6)},${n(y)}a6,6 0 1,0 12,0a6,6 0 1,0 -12,0M${n(x - 4)},${n(y - 4)}L${n(x + 4)},${n(y + 4)}M${n(x + 4)},${n(y - 4)}L${n(x - 4)},${n(y + 4)}`, // circle with X
+  insertion: (x, y) => `M${n(x - 6)},${n(y - 6)}h8v4h4v8h-8v-4h-4Z`, // two offset squares
+  perpendicular: (x, y) =>
+    `M${n(x - 6)},${n(y + 6)}H${n(x + 6)}M${n(x - 6)},${n(y + 6)}V${n(y - 6)}M${n(x - 6)},${n(y)}H${n(x)}V${n(y + 6)}`, // right angle
+  tangent: (x, y) =>
+    `M${n(x - 5)},${n(y + 1)}a5,5 0 1,0 10,0a5,5 0 1,0 -10,0M${n(x - 7)},${n(y - 4)}H${n(x + 7)}`, // circle and a line on top
+  nearest: (x, y) => `M${n(x - 5)},${n(y - 5)}H${n(x + 5)}L${n(x - 5)},${n(y + 5)}H${n(x + 5)}Z`, // hourglass
+  apparent: (x, y) =>
+    `M${n(x - 5)},${n(y - 5)}h10v10h-10ZM${n(x - 5)},${n(y - 5)}L${n(x + 5)},${n(y + 5)}M${n(x + 5)},${n(y - 5)}L${n(x - 5)},${n(y + 5)}`, // square with X
+  extension: (x, y) => `M${n(x - 6)},${n(y)}h1M${n(x - 1)},${n(y)}h2M${n(x + 5)},${n(y)}h1`, // dots
+  parallel: (x, y) =>
+    `M${n(x - 6)},${n(y + 4)}L${n(x)},${n(y - 4)}M${n(x)},${n(y + 4)}L${n(x + 6)},${n(y - 4)}`, // two slashes
+  tracking: (x, y) =>
+    `M${n(x - 3)},${n(y - 3)}L${n(x + 3)},${n(y + 3)}M${n(x + 3)},${n(y - 3)}L${n(x - 3)},${n(y + 3)}`, // small x
+  polar: (x, y) =>
+    `M${n(x - 3)},${n(y - 3)}L${n(x + 3)},${n(y + 3)}M${n(x + 3)},${n(y - 3)}L${n(x - 3)},${n(y + 3)}`,
+  ortho: (x, y) =>
+    `M${n(x - 3)},${n(y - 3)}L${n(x + 3)},${n(y + 3)}M${n(x + 3)},${n(y - 3)}L${n(x - 3)},${n(y + 3)}`,
 };
 
 const marker = (camera: Camera, kind: SnapKind, p: Vec2, color: string): string => {
@@ -136,7 +158,30 @@ export const overlaySvg = (scene: Scene): string => {
       `<polygon points="${pts}" stroke="${esc(color)}" stroke-width="1"${window ? "" : ' stroke-dasharray="5 3"'} fill="${esc(color)}" fill-opacity="0.08"/>`,
     );
   }
-  if (scene.snap) out.push(marker(camera, scene.snap.kind, scene.snap.point, palette.ghost));
+  if (scene.snap) {
+    // tracking lines dotted, across the screen box; the marker and its tooltip at the point
+    for (const l of scene.snap.lines ?? []) {
+      const [x1, y1] = worldToScreen(camera, l.a);
+      const [x2, y2] = worldToScreen(camera, l.b);
+      out.push(
+        `<path d="M${n(x1)},${n(y1)}L${n(x2)},${n(y2)}" stroke="${esc(palette.ghost)}" stroke-width="1" stroke-dasharray="1 3" fill="none"/>`,
+      );
+    }
+    out.push(marker(camera, scene.snap.kind, scene.snap.point, palette.ghost));
+    const tip = scene.snap.tooltip;
+    if (tip) {
+      const [x, y] = worldToScreen(camera, scene.snap.point);
+      out.push(
+        `<text x="${n(x + 10)}" y="${n(y + 20)}" fill="${esc(palette.ghost)}" font-size="11" font-family="sans-serif">${esc(tip)}</text>`,
+      );
+    }
+  }
+  for (const a of scene.acquired) {
+    const [x, y] = worldToScreen(camera, a);
+    out.push(
+      `<path d="M${n(x - 3)},${n(y)}H${n(x + 3)}M${n(x)},${n(y - 3)}V${n(y + 3)}" stroke="${esc(palette.ghost)}" stroke-width="1" fill="none"/>`,
+    ); // acquired points: a small plus
+  }
   return out.filter(Boolean).join("\n");
 };
 

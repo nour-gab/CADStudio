@@ -26,6 +26,8 @@ export type Status = {
   /** Status-bar toggles, read from their system variables (no second source of truth). */
   readonly toggles: Readonly<Record<Toggle, boolean>>;
   readonly theme: Theme;
+  /** Dynamic input (DYNMODE): the prompt at the cursor, in screen pixels; null when off or idle. */
+  readonly tooltip: { readonly x: number; readonly y: number; readonly text: string } | null;
 };
 
 /** COLORTHEME 0, 1, 2. */
@@ -33,7 +35,12 @@ export const THEMES = ["dark", "light", "contrast"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** One right-click menu entry: typed input (so the transcript shows it), or a view action. */
-export type MenuItem = { readonly label: string; readonly input: readonly string[] };
+export type MenuItem = {
+  readonly label: string;
+  readonly input: readonly string[];
+  /** Typed into the running command (a one-off snap), instead of cancelling it first. */
+  readonly within?: boolean;
+};
 
 /** ZOOM Previous remembers this many views, as the reference does. */
 export const ZOOM_HISTORY = 10;
@@ -42,9 +49,41 @@ export const ZOOM_HISTORY = 10;
 export const TOGGLES = [
   { id: "GRID", key: "F7", title: "Grid display (F7)" },
   { id: "SNAP", key: "F9", title: "Snap to the snap grid (F9)" },
+  { id: "ORTHO", key: "F8", title: "Ortho mode (F8)" },
+  { id: "POLAR", key: "F10", title: "Polar tracking (F10)" },
   { id: "OSNAP", key: "F3", title: "Object snap (F3)" },
+  { id: "OTRACK", key: "F11", title: "Object snap tracking (F11)" },
+  { id: "DYN", key: "F12", title: "Dynamic input (F12)" },
 ] as const;
+
+/** The cursor rests this long on a snap point to acquire it for tracking, as in the reference. */
+export const DWELL_MS = 400;
+
+/** Shift + right click while picking a point: the one-off object snaps and point modifiers. */
+export const OSNAP_MENU: readonly MenuItem[] = [
+  ["Temporary track point", "_TK"],
+  ["From", "_FROM"],
+  ["Mid Between 2 Points", "_M2P"],
+  ["Endpoint", "_END"],
+  ["Midpoint", "_MID"],
+  ["Intersection", "_INT"],
+  ["Apparent Intersect", "_APP"],
+  ["Extension", "_EXT"],
+  ["Center", "_CEN"],
+  ["Geometric Center", "_GCE"],
+  ["Quadrant", "_QUA"],
+  ["Tangent", "_TAN"],
+  ["Perpendicular", "_PER"],
+  ["Parallel", "_PAR"],
+  ["Node", "_NOD"],
+  ["Insert", "_INS"],
+  ["Nearest", "_NEA"],
+  ["None", "_NON"],
+].map(([label, input]) => ({ label: label as string, input: [input as string], within: true }));
 export type Toggle = (typeof TOGGLES)[number]["id"];
+
+const POLAR_BIT = 8;
+const OTRACK_BIT = 16;
 
 /** How many transcript lines the command line shows above the prompt. */
 export const HISTORY_LINES = 3;
@@ -88,6 +127,9 @@ export class Controller {
   /** Did the Space hold pan? Then its release is not Enter. */
   #spacePanned = false;
   #message: string | null = null;
+  /** The last pointer position in screen pixels, for the dynamic input tooltip. */
+  #at: [number, number] | null = null;
+  #dwell: ReturnType<typeof setTimeout> | null = null;
   readonly #builder = new SceneBuilder();
   readonly #renderer = new SvgRenderer();
   readonly #views: Camera[] = [];
@@ -125,8 +167,9 @@ export class Controller {
    * The right-click menu. Null while a command runs: then right click is Enter, as before.
    * Idle it offers what students reach for, as the reference's default shortcut menu does.
    */
-  contextMenu(): MenuItem[] | null {
+  contextMenu(shift = false): MenuItem[] | null {
     const e = this.editor;
+    if (shift && e.runtime.wantsPoint) return [...OSNAP_MENU];
     if (e.busy) return null;
     const items: MenuItem[] = [];
     const last = e.runtime.lastCommand;
@@ -147,6 +190,7 @@ export class Controller {
   /** A context-menu choice. Deselect has no command: it is the selection's own. */
   choose(item: MenuItem): void {
     if (item.input.length === 0) this.editor.selection.clear();
+    else if (item.within) for (const t of item.input) this.submit(t);
     else this.run(item.input);
   }
 
@@ -161,8 +205,9 @@ export class Controller {
     }
     this.#message = null;
     // Right click finishes a command (a polyline) without the keyboard; idle it opens the menu.
+    // Shift + right click while picking a point opens the object snap menu instead.
     if (button === 2) {
-      if (this.editor.busy) this.editor.key("Enter");
+      if (this.editor.busy && !(shift && this.editor.runtime.wantsPoint)) this.editor.key("Enter");
     } else if (button === 0) this.#send("down", x, y, shift);
   }
 
@@ -172,7 +217,11 @@ export class Controller {
       this.#pan = { ...this.#pan, x, y };
       return;
     }
+    this.#at = [x, y];
     this.#send("move", x, y, shift);
+    // Resting on a snap point acquires it for tracking. The timer is the app's clock, not the core's.
+    if (this.#dwell) clearTimeout(this.#dwell);
+    this.#dwell = this.editor.snap ? setTimeout(() => this.editor.dwell(), DWELL_MS) : null;
   }
 
   pointerUp(x: number, y: number, button: Button = 0, shift = false): void {
@@ -205,6 +254,7 @@ export class Controller {
       return true;
     }
     if (k.key === " " && k.shift && this.editor.cycle()) return true; // selection cycling
+    if (k.key === "Tab" && !k.ctrl && !k.alt && this.editor.cycleSnap()) return true;
     if (k.key === " ") {
       // held: left-drag pans (and the page must not scroll); a tap is Enter, on release
       if (!this.#spaceHeld) this.#spacePanned = false;
@@ -248,8 +298,10 @@ export class Controller {
    * default, or repeat the last command); anything else is a command, a point, a value or an
    * option, and its answer is shown until the next click or key.
    */
-  submit(text: string): void {
-    this.#message = this.editor.typed(text).message;
+  /** `atCursor`: typed over the drawing, in the dynamic input tooltip (relative second points). */
+  submit(text: string, atCursor = false): void {
+    const dynamic = atCursor && (this.editor.vars.num("DYNMODE") & 1) === 1;
+    this.#message = this.editor.typed(text, { dynamic }).message;
   }
 
   /**
@@ -268,10 +320,25 @@ export class Controller {
 
   // ---- settings ----
 
-  /** Flip a status-bar toggle. OSNAP keeps the chosen snaps and flips the reference's "off" bit. */
+  /**
+   * Flip a status-bar toggle. OSNAP keeps the chosen snaps and flips the reference's "off" bit.
+   * Ortho and polar exclude each other, as in the reference: turning one on turns the other off.
+   */
   toggle(id: Toggle): void {
     const v = this.editor.vars;
+    const autosnap = (bit: number, on: boolean) =>
+      v.set("AUTOSNAP", on ? v.num("AUTOSNAP") | bit : v.num("AUTOSNAP") & ~bit);
     if (id === "OSNAP") v.set("OSMODE", v.num("OSMODE") ^ OSNAP_OFF);
+    else if (id === "ORTHO") {
+      const on = v.num("ORTHOMODE") === 0;
+      v.set("ORTHOMODE", on ? 1 : 0);
+      if (on) autosnap(POLAR_BIT, false);
+    } else if (id === "POLAR") {
+      const on = (v.num("AUTOSNAP") & POLAR_BIT) === 0;
+      autosnap(POLAR_BIT, on);
+      if (on) v.set("ORTHOMODE", 0);
+    } else if (id === "OTRACK") autosnap(OTRACK_BIT, (v.num("AUTOSNAP") & OTRACK_BIT) === 0);
+    else if (id === "DYN") v.set("DYNMODE", v.num("DYNMODE") === 0 ? 3 : 0);
     else {
       const name = id === "GRID" ? "GRIDMODE" : "SNAPMODE";
       v.set(name, 1 - v.num(name));
@@ -326,9 +393,17 @@ export class Controller {
       toggles: {
         GRID: e.vars.num("GRIDMODE") === 1,
         SNAP: e.vars.num("SNAPMODE") === 1,
+        ORTHO: e.vars.num("ORTHOMODE") === 1,
+        POLAR: (e.vars.num("AUTOSNAP") & POLAR_BIT) !== 0,
         OSNAP: (e.vars.num("OSMODE") & OSNAP_OFF) === 0 && e.vars.num("OSMODE") !== 0,
+        OTRACK: (e.vars.num("AUTOSNAP") & OTRACK_BIT) !== 0,
+        DYN: e.vars.num("DYNMODE") !== 0,
       },
       theme: THEMES[e.vars.num("COLORTHEME")] ?? "dark",
+      tooltip:
+        e.busy && this.#at && e.vars.num("DYNMODE") !== 0
+          ? { x: this.#at[0], y: this.#at[1], text: e.hint }
+          : null,
     };
   }
 

@@ -1,23 +1,28 @@
 import {
+  type Acquired,
   type CommandRegistry,
+  type Draft,
   defaultCommands,
+  draft,
   dryRun,
   editableIds,
   ghostId,
   OSNAP_BITS,
   OSNAP_OFF,
+  polarAngles,
   Runtime,
   type ShellAction,
+  type SnapKind,
+  Snapper,
+  snapTyped,
   Vars,
 } from "@cadweb/commands";
 import { currentLayerId, type Entity, type EntityRegistry } from "@cadweb/doc-model";
 import { type Command, deleteEntities, type Engine, setCurrentLayer } from "@cadweb/engine";
-import { distance, type Vec2 } from "@cadweb/geometry";
+import { type BBox, distance, type Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError } from "@cadweb/ops";
 import { gripPoints } from "./grips";
 import { Selection, type SelectionMode } from "./selection";
-import { Snapper } from "./snap/snapper";
-import type { SnapKind, SnapResult } from "./snap/types";
 import { SpatialIndex } from "./spatial/spatial-index";
 import { type SelectState, selectTool } from "./tools";
 import {
@@ -87,7 +92,11 @@ export class Editor {
 
   #select: SelectState = selectTool.initial();
   #cursor: Vec2 | null = null;
-  #snap: SnapResult | null = null;
+  #snap: Draft | null = null;
+  /** Points acquired for tracking (dwell on a snap point), newest last; at most 7. */
+  #acquired: Acquired[] = [];
+  /** Tab cycling through the object snaps at one cursor position. */
+  #snapCycle: { at: Vec2; list: Draft[]; i: number } | null = null;
   #pixelSize = 1;
   #error: string | null = null;
   #version = 0;
@@ -123,6 +132,23 @@ export class Editor {
         selection: () => this.selection.ids,
         tolerance: () => this.#tolerance(),
         shell: (action) => this.shell?.(action) ?? false,
+        snap: (p, kind, from) =>
+          snapTyped(
+            {
+              doc: this.engine.doc,
+              search: (box) => this.index.search(box),
+              registry: this.#registry,
+              ...(from && { from }),
+            },
+            p,
+            kind,
+          ),
+        direction: (base) => {
+          if (this.#snap?.dir) return this.#snap.dir;
+          const p = this.#snap?.point ?? this.#cursor;
+          const d = p && Math.hypot(p[0] - base[0], p[1] - base[1]);
+          return p && d ? [(p[0] - base[0]) / d, (p[1] - base[1]) / d] : null;
+        },
       },
       this.commands,
     );
@@ -190,7 +216,7 @@ export class Editor {
   get cursor(): Vec2 | null {
     return this.#cursor;
   }
-  get snap(): SnapResult | null {
+  get snap(): Draft | null {
     return this.#snap;
   }
   /** A refused input or a failed command, until the next deliberate action. */
@@ -307,13 +333,25 @@ export class Editor {
       this.#pixelSize = input.pixelSize;
       if (this.runtime.wantsPoint) {
         this.#hover = null;
-        const snap = this.#snapAt(input.world);
+        const c = this.#snapCycle;
+        const keep =
+          c !== null &&
+          input.type !== "down" &&
+          distance(c.at, input.world) <= this.#snapTolerance();
+        if (!keep) this.#snapCycle = null;
+        const snap =
+          keep && c ? (c.list[c.i] ?? null) : this.#snapAt(input.world, input.shift ?? false);
         const point = snap?.point ?? input.world;
         this.#snap = snap;
         this.#cursor = point;
         if (input.type === "down") {
           this.#error = null;
-          this.runtime.point(point, snap?.kind ?? "free", snap?.refs ?? []);
+          this.runtime.point(
+            point,
+            snap?.kind ?? "free",
+            snap?.refs ?? [],
+            snap?.deferred === true,
+          );
         }
       } else {
         // `Command:` or `Select objects:`: a grip starts GRIP, else the select tool, raw pointer.
@@ -420,11 +458,12 @@ export class Editor {
    * The command line: a command name or alias, a system variable, or an answer to the prompt
    * (a point "10,20", "@5,0", "@10<45", a number, an option letter). Empty is Enter.
    */
-  typed(text: string): TypedResult {
+  /** `dynamic`: typed in the dynamic input tooltip at the cursor (DYNMODE): second points are relative. */
+  typed(text: string, opts: { dynamic?: boolean } = {}): TypedResult {
     let ok = false;
     this.#batch(() => {
       this.#error = null;
-      ok = this.runtime.submit(text);
+      ok = this.runtime.submit(text, opts);
       this.#changed();
     });
     return { ok, message: this.runtime.message ?? this.hint };
@@ -436,23 +475,107 @@ export class Editor {
     return this.tolerancePx * this.#pixelSize;
   }
 
-  #snapAt(cursor: Vec2): SnapResult | null {
-    // OSMODE and SNAPMODE decide which snaps run (ADR 0017): read on every snap, so a SETVAR,
-    // the status bar or the agent changes them at once.
+  /** Points acquired for object snap tracking, extension and parallel (newest last). */
+  get acquired(): readonly Acquired[] {
+    return this.#acquired;
+  }
+
+  /**
+   * The cursor rested on a snap point (the app calls this after a pause): acquire it for object
+   * snap tracking, EXTension and PARallel, or release it if it was acquired. At most 7, as in the
+   * reference. Only object snaps, so a point on a frozen or off layer is never acquired.
+   */
+  dwell(): void {
+    const s = this.#snap;
+    if (!s || !this.runtime.wantsPoint || s.refs.length === 0) return;
+    this.#batch(() => {
+      const same = (a: Acquired) => a.point[0] === s.point[0] && a.point[1] === s.point[1];
+      this.#acquired = this.#acquired.some(same)
+        ? this.#acquired.filter((a) => !same(a))
+        : [...this.#acquired, { point: s.point, refs: s.refs }].slice(-7);
+      this.#changed();
+    });
+  }
+
+  /** Tab: the next object snap in the aperture at this cursor position (true if there is one). */
+  cycleSnap(): boolean {
+    const at = this.#cursor;
+    if (!at || !this.runtime.wantsPoint) return false;
+    let done = false;
+    this.#batch(() => {
+      if (!this.#snapCycle) {
+        const list = this.snapper
+          .snapAll(this.#snapContext(at))
+          .map((r): Draft => ({ ...r, lines: [] }));
+        if (list.length < 2) return;
+        this.#snapCycle = { at, list, i: 0 };
+      }
+      const c = this.#snapCycle;
+      c.i = (c.i + 1) % c.list.length;
+      this.#snap = c.list[c.i] ?? null;
+      this.#changed();
+      done = true;
+    });
+    return done;
+  }
+
+  #snapTolerance(): number {
+    return this.vars.num("APERTURE") * this.#pixelSize;
+  }
+
+  #snapContext(cursor: Vec2) {
+    const from = this.runtime.deferred ? undefined : this.runtime.base;
+    return {
+      cursor,
+      tolerance: this.#snapTolerance(),
+      doc: this.engine.doc,
+      search: (box: BBox) => this.index.search(box),
+      registry: this.#registry,
+      gridSize: 0,
+      acquired: this.runtime.running ? this.#acquired : [],
+      ...(from && { from }),
+    };
+  }
+
+  /**
+   * The drafting pipeline for one cursor position (Step 24): OSMODE (or a typed one-off override)
+   * picks the object snaps; AUTOSNAP 8/16 polar and object snap tracking; ORTHOMODE (Shift flips
+   * it); SNAPMODE the grid, or with SNAPTYPE 1 polar snap. Read on every move, so a SETVAR, the
+   * status bar or the agent change them at once.
+   */
+  #snapAt(cursor: Vec2, shift = false): Draft | null {
+    const override = this.runtime.override;
     const raw = this.vars.num("OSMODE");
     const osmode = raw & OSNAP_OFF ? 0 : raw;
     for (const [kind, bit] of Object.entries(OSNAP_BITS))
-      this.snapper.toggle(kind as SnapKind, (osmode & bit) !== 0);
-    const gridSize = this.vars.num("SNAPMODE") === 1 ? this.vars.num("SNAPUNIT") : 0;
-    this.snapper.toggle("grid", gridSize > 0);
-    return this.snapper.snap({
-      cursor,
-      tolerance: this.#tolerance(),
-      doc: this.engine.doc,
-      index: this.index,
-      registry: this.#registry,
-      gridSize,
-    });
+      this.snapper.toggle(kind as SnapKind, override ? kind === override : (osmode & bit) !== 0);
+    if (override) {
+      // a one-off snap is only that snap: no tracking, ortho or grid (NONe: nothing at all)
+      const hit = override === "none" ? null : this.snapper.snap(this.#snapContext(cursor));
+      return hit && { ...hit, lines: [] };
+    }
+    const snapOn = this.vars.num("SNAPMODE") === 1;
+    const polarSnap = snapOn && this.vars.num("SNAPTYPE") === 1;
+    const auto = this.vars.num("AUTOSNAP");
+    const mode = this.vars.num("POLARMODE");
+    const extra = String(this.vars.get("POLARADDANG") ?? "")
+      .split(";")
+      .filter((t) => t.trim() !== "")
+      .map(Number);
+    const angles = polarAngles(this.vars.num("POLARANG"), mode & 4 ? extra : []);
+    return draft(
+      this.snapper,
+      {
+        ...this.#snapContext(cursor),
+        gridSize: snapOn && !polarSnap ? this.vars.num("SNAPUNIT") : 0,
+      },
+      {
+        ortho: (this.vars.num("ORTHOMODE") === 1) !== shift,
+        polar: auto & 8 ? angles : null,
+        tracking: auto & 16 ? (mode & 2 ? angles : [0, 90, 180, 270]) : null,
+        polarSnap: polarSnap ? this.vars.num("POLARDIST") || this.vars.num("SNAPUNIT") : 0,
+      },
+    );
   }
 
   #computeGrips(): readonly Vec2[] {

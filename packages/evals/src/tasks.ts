@@ -444,4 +444,50 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "SELECTSIMILAR 0,2  ERASE\n",
   },
+  {
+    id: "mechanical/belt-tangent",
+    discipline: "mechanical",
+    difficulty: 3,
+    split: "train",
+    start: "CIRCLE 0,0 50\nCIRCLE 200,0 30\n",
+    instruction:
+      "Draw the upper straight run of a belt over the two pulleys: one line tangent to both circles, above them, ending at the tangent points.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "circle", c: [0, 0], r: 50 },
+        { type: "circle", c: [200, 0], r: 30 },
+        { type: "line", a: [5, 49.749371855331], b: [203, 29.8496231131986] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "LINE TAN 0,49 TAN 200,29.5 \n",
+  },
+  {
+    id: "mechanical/hole-from-corner",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "heldout",
+    start: "RECTANG 1234.5,678.25 @400,250\n",
+    instruction:
+      "Drill a hole of radius 20 whose centre is 80 to the right of and 60 above the plate's lower-left corner.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [1234.5, 678.25],
+            [1634.5, 678.25],
+            [1634.5, 928.25],
+            [1234.5, 928.25],
+          ],
+        },
+        { type: "circle", c: [1314.5, 738.25], r: 20 },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "CIRCLE FROM END 1235,679 @80,60 20\n",
+  },
 ].map((t) => TaskSchema.parse(t));

@@ -10,6 +10,8 @@ import { type BBox, bboxOfPoints, distance, type Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError, type Pick, type PickVia, type Run } from "@cadweb/ops";
 import { formatNumber, formatPrompt, type Keyword, kw, matchKeyword } from "./prompt";
 import { lastObject, type Query, runQuery } from "./select-query";
+import { type Deferred, parseModifier, parseOverride, resolveDeferred } from "./snap/deferred";
+import type { SnapKind } from "./snap/types";
 import { parseTypedPoint } from "./typed-input";
 import { type Vars, varDef } from "./vars";
 
@@ -79,7 +81,15 @@ export type Request =
   | TextRequest;
 
 export type Answer =
-  | { readonly kind: "point"; readonly p: Vec2 }
+  | {
+      readonly kind: "point";
+      readonly p: Vec2;
+      /**
+       * The previous point, corrected: a deferred tangent or perpendicular first point is only
+       * known once this one is (Step 24). LINE replaces its start with it.
+       */
+      readonly from?: Vec2;
+    }
   | { readonly kind: "number"; readonly n: number }
   | { readonly kind: "keyword"; readonly name: string }
   | { readonly kind: "selection"; readonly ids: readonly string[] }
@@ -159,11 +169,28 @@ export interface RuntimeHost {
   shell?(action: ShellAction): boolean;
   /** Replace the selection (QSELECT, SELECTSIMILAR). */
   select?(ids: readonly string[]): void;
+  /**
+   * A typed point with a one-off object snap (`END` then `5,0`): the snap of that kind nearest the
+   * point. `from` is the rubber band's base (perpendicular, tangent). Null: none found.
+   */
+  snap?(
+    p: Vec2,
+    kind: SnapKind,
+    from: Vec2 | undefined,
+  ): { point: Vec2; refs: readonly string[]; deferred?: boolean } | null;
+  /** Direct distance entry: the direction the cursor (with ortho/polar) points from `base`. */
+  direction?(base: Vec2): Vec2 | null;
 }
 
 // ---------- the runtime ----------
 
 type Picked = { readonly point: Vec2; readonly via: PickVia; readonly refs: readonly string[] };
+/** What a point prompt is waiting for before its point (Step 24): a one-off snap, FROM, M2P, TK. */
+type PointMod =
+  | { readonly kind: "osnap"; readonly snap: SnapKind | "none" }
+  | { readonly kind: "from"; base?: Vec2 }
+  | { readonly kind: "m2p"; first?: Vec2 }
+  | { readonly kind: "tk"; readonly pts: Vec2[] };
 type Frame = {
   readonly def: CommandDef;
   readonly gen: Generator<Step, void, Reply>;
@@ -173,6 +200,9 @@ type Frame = {
   picked: string[];
   /** The options state of the `Select objects:` being answered (Step 23). */
   sel?: SelState;
+  mods?: PointMod[];
+  /** A tangent/perpendicular first point waiting for the next point. */
+  deferred?: Deferred;
   commits: number;
   answers: number;
   /** This command run, once it has committed (logged in each record): U takes it back whole. */
@@ -207,6 +237,21 @@ export const SELECT_OPTIONS = [
   "AUto",
   "SIngle",
 ].map(kw);
+
+const modPrompt = (m: PointMod): string => {
+  switch (m.kind) {
+    case "osnap": // the reference asks "to" for snaps that reach a curve, "of" for its points
+      return ["perpendicular", "tangent", "nearest", "parallel"].includes(m.snap) ? "to " : "of ";
+    case "from":
+      return m.base ? "<Offset>: " : "Base point: ";
+    case "m2p":
+      return m.first ? "Second point of mid: " : "First point of mid: ";
+    case "tk":
+      return m.pts.length > 0
+        ? "Next point (Press ENTER to end tracking): "
+        : "First tracking point: ";
+  }
+};
 
 const angleFrom = (base: Vec2, p: Vec2): number => Math.atan2(p[1] - base[1], p[0] - base[0]);
 
@@ -244,6 +289,8 @@ export class Runtime {
   #failure: string | null = null;
   #last: string | null = null;
   #previous: string[] = [];
+  /** The text being submitted came from the dynamic input tooltip (Step 24). */
+  #dynamic = false;
 
   constructor(host: RuntimeHost, commands: CommandLookup) {
     this.#host = host;
@@ -278,9 +325,31 @@ export class Runtime {
   get request(): Request | null {
     return this.#stack.at(-1)?.request ?? null;
   }
+  /** The one-off object snap the next point uses (`END` typed), or null. */
+  get override(): SnapKind | "none" | null {
+    const m = this.#stack.at(-1)?.mods?.at(-1);
+    return m?.kind === "osnap" ? m.snap : null;
+  }
+  /** A deferred tangent/perpendicular waits: the next snap has no base point to measure from. */
+  get deferred(): boolean {
+    return this.#stack.at(-1)?.deferred !== undefined;
+  }
+  /** Where the rubber band starts: FROM's base, M2P's first point, TK's last, else the request's. */
+  get base(): Vec2 | undefined {
+    const f = this.#stack.at(-1);
+    for (const m of [...(f?.mods ?? [])].reverse()) {
+      if (m.kind === "from" && m.base) return m.base;
+      if (m.kind === "m2p" && m.first) return m.first;
+      if (m.kind === "tk" && m.pts.length > 0) return m.pts.at(-1);
+    }
+    const r = f?.request;
+    return r && "base" in r ? r.base : undefined;
+  }
   get prompt(): string {
     const r = this.request;
     if (!r) return "Command: ";
+    const mod = this.#stack.at(-1)?.mods?.at(-1);
+    if (mod) return modPrompt(mod);
     const prec = this.#host.vars.num("LUPREC");
     switch (r.kind) {
       case "distance":
@@ -368,10 +437,15 @@ export class Runtime {
    * system variable; empty repeats the last command. Running: an answer to the current request,
    * or `'NAME` for a transparent command. Returns false when the input was refused.
    */
-  submit(text: string): boolean {
+  submit(
+    text: string,
+    /** `dynamic`: typed in the dynamic input tooltip (DYNMODE): a second point is relative. */
+    opts: { readonly dynamic?: boolean } = {},
+  ): boolean {
     const raw = text.trim();
     this.#message = null;
     this.#failure = null;
+    this.#dynamic = opts.dynamic === true;
     try {
       if (!this.running) {
         if (!raw) return this.#last ? this.#start(this.#last, "") : true;
@@ -380,12 +454,19 @@ export class Runtime {
       if (raw.startsWith("'")) return this.#start(raw.slice(1), raw);
       return this.#answerText(raw);
     } finally {
+      this.#dynamic = false;
       this.#notify();
     }
   }
 
   /** A click (or a snapped point) at a point or distance request. */
-  point(p: Vec2, via: PickVia = "free", refs: readonly string[] = []): boolean {
+  point(
+    p: Vec2,
+    via: PickVia = "free",
+    refs: readonly string[] = [],
+    /** A tangent/perpendicular snap with no base yet (Step 24): resolved by the next point. */
+    deferred = false,
+  ): boolean {
     const frame = this.#stack.at(-1);
     const r = frame?.request;
     this.#message = null;
@@ -395,8 +476,13 @@ export class Runtime {
       // A snap point of a huge entity can overflow (the midpoint of ±1e308): refused like typed input.
       if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]))
         return this.#refuse("coordinates out of range");
-      if (r.kind === "point")
-        return this.#answer(frame, { kind: "point", p }, "", { point: p, via, refs });
+      if (r.kind === "point") {
+        const top = frame.mods?.at(-1);
+        if (top?.kind === "osnap" && top.snap !== "none" && via !== top.snap)
+          return this.#refuse(`No ${top.snap} found for specified point.`);
+        this.#history.push(this.prompt);
+        return this.#feedPoint(frame, p, via, refs, deferred);
+      }
       if (r.kind === "distance")
         return this.#answer(frame, { kind: "number", n: distance(r.base, p) }, "");
       if (r.kind === "angle")
@@ -490,22 +576,76 @@ export class Runtime {
     const last = this.#host.vars.get("LASTPOINT") as Vec2;
     switch (r.kind) {
       case "point": {
-        if (!raw)
+        frame.mods ??= [];
+        const mods = frame.mods;
+        const top = mods.at(-1);
+        if (!raw) {
+          if (top?.kind === "tk") {
+            // Enter ends tracking: the last tracking point is the point
+            this.#history.push(this.prompt);
+            mods.pop();
+            const end = top.pts.at(-1);
+            return end ? this.#feedPoint(frame, end, "typed", [], false) : true;
+          }
+          if (top) return this.#refuse("Point required.");
           return r.allowNone
             ? this.#answer(frame, { kind: "none" }, raw)
             : this.#refuse("Point or option keyword required.");
-        const typed = parseTypedPoint(raw, last);
-        if (typed?.ok)
-          return this.#answer(frame, { kind: "point", p: typed.point }, raw, {
-            point: typed.point,
-            via: "typed",
-            refs: [],
-          });
+        }
+        const typed = this.#parsePoint(frame, raw, last);
+        if (typed?.ok) {
+          let p = typed.point;
+          let via: PickVia = "typed";
+          let refs: readonly string[] = [];
+          let deferred = false;
+          if (top?.kind === "osnap" && top.snap !== "none") {
+            const from = frame.deferred ? undefined : this.base;
+            const hit = this.#host.snap?.(p, top.snap, from) ?? null;
+            if (!hit) return this.#refuse(`No ${top.snap} found for specified point.`);
+            ({ point: p, refs } = hit);
+            via = top.snap;
+            deferred = hit.deferred === true;
+          }
+          this.#history.push(`${this.prompt}${raw}`);
+          return this.#feedPoint(frame, p, via, refs, deferred);
+        }
         if (typed) return this.#refuse(typed.message);
+        const base = this.base;
+        if (NUMBER.test(raw) && Number.isFinite(Number(raw)) && base && top?.kind !== "osnap") {
+          // direct distance entry: that far along where the cursor (with ortho/polar) points
+          const dir = this.#host.direction?.(base) ?? null;
+          if (!dir)
+            return this.#refuse(
+              "Direct distance entry needs a direction: move the cursor, or type @distance<angle.",
+            );
+          const n = Number(raw);
+          this.#history.push(`${this.prompt}${raw}`);
+          return this.#feedPoint(
+            frame,
+            [base[0] + n * dir[0], base[1] + n * dir[1]],
+            "typed",
+            [],
+            false,
+          );
+        }
         const k = keyword();
-        return k
-          ? this.#answer(frame, k, raw)
-          : this.#refuse(this.#message ?? "Point or option keyword required.");
+        if (k) return this.#answer(frame, k, raw);
+        const snap = parseOverride(raw);
+        const mod = snap ? null : parseModifier(raw);
+        if (snap || mod) {
+          this.#history.push(`${this.prompt}${raw}`);
+          mods.push(
+            snap
+              ? { kind: "osnap", snap }
+              : mod === "from"
+                ? { kind: "from" }
+                : mod === "m2p"
+                  ? { kind: "m2p" }
+                  : { kind: "tk", pts: [] },
+          );
+          return true;
+        }
+        return this.#refuse(this.#message ?? "Point or option keyword required.");
       }
       case "distance": {
         if (!raw)
@@ -807,9 +947,126 @@ export class Runtime {
     return false;
   }
 
+  /**
+   * A typed point: `#x,y` is absolute; with dynamic input on, a second point without `@` is
+   * relative (DYNPICOORDS 0); inside FROM and TK, relative input is from their point.
+   */
+  #parsePoint(frame: Frame, raw: string, last: Vec2) {
+    let from = last;
+    for (const m of [...(frame.mods ?? [])].reverse()) {
+      if (m.kind === "from" && m.base) {
+        from = m.base;
+        break;
+      }
+      if (m.kind === "tk" && m.pts.length > 0) {
+        from = m.pts.at(-1) as Vec2;
+        break;
+      }
+    }
+    let t = raw.trim();
+    if (t.startsWith("#")) t = t.slice(1);
+    else if (
+      this.#dynamic &&
+      this.#host.vars.num("DYNPICOORDS") === 0 &&
+      this.base &&
+      !t.startsWith("@") &&
+      parseTypedPoint(t, from)?.ok
+    )
+      t = `@${t}`;
+    return parseTypedPoint(t, from);
+  }
+
+  /**
+   * A point reaches the prompt (typed or clicked, already snapped and echoed): the point modifiers
+   * take it first (FROM's base, M2P's halves, TK's path), then a deferred tangent/perpendicular is
+   * resolved, then the script gets it.
+   */
+  #feedPoint(
+    frame: Frame,
+    point: Vec2,
+    via: PickVia,
+    refs: readonly string[],
+    deferred: boolean,
+  ): boolean {
+    let p = point;
+    let v = via;
+    let rf = refs;
+    const mods = frame.mods ?? [];
+    if (mods.at(-1)?.kind === "osnap") mods.pop();
+    for (let top = mods.at(-1); top; top = mods.at(-1)) {
+      if (top.kind === "from") {
+        if (!top.base) {
+          top.base = p;
+          return true;
+        }
+        mods.pop(); // the offset point is the point
+      } else if (top.kind === "m2p") {
+        if (!top.first) {
+          top.first = p;
+          return true;
+        }
+        mods.pop();
+        p = [(top.first[0] + p[0]) / 2, (top.first[1] + p[1]) / 2];
+        v = "typed";
+        rf = [];
+      } else if (top.kind === "tk") {
+        const last = top.pts.at(-1);
+        top.pts.push(
+          last
+            ? Math.abs(p[0] - last[0]) >= Math.abs(p[1] - last[1])
+              ? [p[0], last[1]]
+              : [last[0], p[1]]
+            : p,
+        );
+        return true;
+      } else mods.pop();
+    }
+    const tanper = v === "tangent" || v === "perpendicular";
+    const first = frame.deferred;
+    frame.deferred = undefined;
+    if (first) {
+      const second =
+        tanper && deferred && rf[0]
+          ? { point: p, deferred: { kind: v as Deferred["kind"], ref: rf[0], pick: p } }
+          : { point: p };
+      const ends = resolveDeferred(
+        this.#host.engine.doc,
+        this.#host.engine.registry,
+        first,
+        second,
+      );
+      if (ends)
+        return this.#finishPoint(
+          frame,
+          { kind: "point", p: ends[1], from: ends[0] },
+          ends[1],
+          v,
+          rf,
+        );
+    } else if (tanper && deferred && rf[0])
+      frame.deferred = { kind: v as Deferred["kind"], ref: rf[0], pick: p };
+    return this.#finishPoint(frame, { kind: "point", p }, p, v, rf);
+  }
+
+  #finishPoint(
+    frame: Frame,
+    answer: Answer,
+    p: Vec2,
+    via: PickVia,
+    refs: readonly string[],
+  ): boolean {
+    frame.answers++;
+    frame.points.push({ point: p, via, refs });
+    this.#host.vars.set("LASTPOINT", p);
+    this.#advance(frame, answer);
+    return true;
+  }
+
   #answer(frame: Frame, answer: Answer, echo: string, picked?: Picked): boolean {
     this.#history.push(`${this.prompt}${echo}`);
     frame.answers++;
+    frame.mods = undefined;
+    frame.deferred = undefined;
     if (picked) {
       frame.points.push(picked);
       this.#host.vars.set("LASTPOINT", picked.point);

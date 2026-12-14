@@ -49,3 +49,26 @@ describe("Step 23 budgets", () => {
     expect(time(move)).toBeLessThan(2);
   });
 });
+
+describe("Step 24 budget", () => {
+  it("the whole drafting arbiter at 100k objects: ≤ 4 ms per mouse move (median of 30)", () => {
+    const editor = new Editor({ engine: createTestEngine({ drawing }), gridSize: 0 });
+    editor.vars.set("OSMODE", 16383); // every object snap, nearest and apparent included
+    editor.vars.set("AUTOSNAP", 63); // polar and object snap tracking on
+    editor.typed("_LINE");
+    editor.typed("500.25,50.25");
+    for (const p of [
+      [10, 10],
+      [20.5, 20.5],
+      [30, 30],
+    ] as const) {
+      editor.pointer({ type: "move", world: [p[0], p[1]], pixelSize: 0.05 });
+      editor.dwell();
+    }
+    expect(editor.acquired).toHaveLength(3);
+    let i = 0;
+    const move = () =>
+      editor.pointer({ type: "move", world: [(i++ * 7) % 1000, (i * 3) % 100], pixelSize: 0.05 });
+    expect(time(move)).toBeLessThan(4);
+  });
+});

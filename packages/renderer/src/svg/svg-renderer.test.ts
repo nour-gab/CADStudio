@@ -19,6 +19,7 @@ const base: Scene = {
   ghosts: [],
   box: undefined,
   grips: [],
+  acquired: [],
   lasso: undefined,
   gripSize: 5,
   hover: undefined,
