@@ -209,6 +209,18 @@ describe("Controller: navigation on a laptop", () => {
     expect(editor.runtime.started).toBe(true);
   });
 
+  it("Shift pressed or released with the cursor still flips ortho in the preview at once", () => {
+    const { editor, c } = make();
+    editor.setTool("line");
+    click(c, 400, 300); // world (0, 0)
+    c.pointerMove(500, 250); // world (100, 50)
+    expect(editor.cursor).toEqual([100, 50]);
+    c.shift(true);
+    expect(editor.cursor).toEqual([100, 0]); // locked horizontal before the mouse moves
+    c.shift(false);
+    expect(editor.cursor).toEqual([100, 50]);
+  });
+
   it("a Space tap is Enter: it finishes a command, and at Command: repeats the last one", () => {
     const { editor, c } = make();
     c.submit("c");
@@ -672,6 +684,12 @@ describe("Controller: drafting aids (Step 24)", () => {
     expect(c.status().tooltip?.text).toContain("next point");
     c.key({ key: "F12" });
     expect(c.status().tooltip).toBeNull();
+  });
+
+  it("with Shift held the tooltip sits at the ortho point, under the snap label, not at the mouse", () => {
+    const { c } = lineFrom(); // from world (5, 5) = screen (405, 295)
+    c.pointerMove(120, 80, true);
+    expect(c.status().tooltip).toMatchObject({ x: 120, y: 295 });
   });
 
   it("resting on a snap point acquires it for tracking; moving away first does not", () => {

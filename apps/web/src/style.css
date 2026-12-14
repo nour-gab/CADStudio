@@ -166,6 +166,9 @@ button.active {
   padding: 6px 8px;
   background: var(--base);
   overflow-x: auto;
+  /* the scrollbar a narrow window shows, in the theme's colours (not a white band) */
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface1) var(--base);
 }
 .panel {
   display: flex;

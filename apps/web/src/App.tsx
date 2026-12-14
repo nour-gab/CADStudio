@@ -200,6 +200,7 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keyOf(e);
+      if (e.key === "Shift" && !e.repeat) session.shift(true);
       // Bound keys (keymap.ts) work everywhere, also while typing in the command line. They are
       // the reference's ^C^C macros: cancel what runs, then type the command (the transcript shows it).
       const bound = typedFor(k);
@@ -224,7 +225,10 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
       }
       if (session.key(k)) e.preventDefault();
     };
-    const onKeyUp = (e: KeyboardEvent) => session.keyUp(keyOf(e));
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Shift") session.shift(false);
+      session.keyUp(keyOf(e));
+    };
     const onBlur = () => session.pointerCancel(); // alt-tab mid-pan, Space released elsewhere
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);

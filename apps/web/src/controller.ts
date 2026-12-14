@@ -3,7 +3,7 @@ import { layerThawed } from "@cadweb/doc-model";
 import type { Editor } from "@cadweb/editor";
 import { type BBox, bboxUnion } from "@cadweb/geometry";
 import { type Scene, SceneBuilder, SvgRenderer, sceneInput } from "@cadweb/renderer";
-import { type Camera, pixelSize, screenToWorld, type Viewport } from "@cadweb/view";
+import { type Camera, pixelSize, screenToWorld, type Viewport, worldToScreen } from "@cadweb/view";
 
 export type KeyInput = { key: string; ctrl?: boolean; shift?: boolean; alt?: boolean };
 
@@ -228,6 +228,11 @@ export class Controller {
     this.#dwell = this.editor.snap ? setTimeout(() => this.editor.dwell(), DWELL_MS) : null;
   }
 
+  /** Shift pressed or released with the cursor still: redraw so the preview shows the ortho flip now. */
+  shift(held: boolean): void {
+    if (this.#at && !this.#pan) this.#send("move", this.#at[0], this.#at[1], held);
+  }
+
   pointerUp(x: number, y: number, button: Button = 0, shift = false): void {
     if (this.#pan) {
       if (button === this.#pan.button) this.#pan = null;
@@ -432,11 +437,15 @@ export class Controller {
         DYN: e.vars.num("DYNMODE") !== 0,
       },
       theme: THEMES[e.vars.num("COLORTHEME")] ?? "dark",
-      tooltip:
-        e.busy && this.#at && e.vars.num("DYNMODE") !== 0
-          ? { x: this.#at[0], y: this.#at[1], text: e.hint }
-          : null,
+      tooltip: e.busy && this.#at && e.vars.num("DYNMODE") !== 0 ? this.#tooltipAt(e.hint) : null,
     };
+  }
+
+  /** At the snapped point when there is one: the snap's own label hangs there, and they must not overlap. */
+  #tooltipAt(text: string): { x: number; y: number; text: string } | null {
+    const snap = this.editor.snap;
+    const [x, y] = snap ? worldToScreen(this.viewport.camera, snap.point) : (this.#at ?? [0, 0]);
+    return { x, y, text };
   }
 
   #send(type: "down" | "move" | "up", x: number, y: number, shift: boolean): void {

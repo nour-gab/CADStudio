@@ -363,6 +363,10 @@ describe("Snapper: properties (random sessions with layers, hide/lock, undo, red
         const x = segmentIntersection(a1, a2, b1, b2);
         // a line shorter than 1e-6 is a point, not a line to cross (fast-check found 3e-19)
         fc.pre(x !== null && distance(a1, a2) > 1e-6 && distance(b1, b2) > 1e-6);
+        // a crossing within rounding of an end is "touching or not" by tolerance: oracle and
+        // kernel measure it differently (fast-check found one 1e-6 past the end of a 1006 line)
+        const ends = [a1, a2, b1, b2].map((p) => distance(p, x as Vec2));
+        if (Math.min(...ends) <= 1e-6 * Math.max(1, distance(a1, a2), distance(b1, b2))) return;
         const { engine, ctx } = setup();
         engine.execute(createLine({ a: a1, b: a2 }));
         engine.execute(createLine({ a: b1, b: b2 }));

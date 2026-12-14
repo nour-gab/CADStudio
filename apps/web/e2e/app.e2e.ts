@@ -346,4 +346,21 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("a ribbon drop-down opens over the drawing: its last option is on top and clickable", async () => {
+    const { page, errors } = await open();
+    await page.click('summary[aria-label="Circle options"]');
+    const onTop = await page.$eval('summary[aria-label="Circle options"]', (s) => {
+      const last = s.parentElement?.querySelector(".menu")?.lastElementChild;
+      const r = last?.getBoundingClientRect();
+      return !!r && last === document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    });
+    expect(onTop).toBe(true);
+    await page.click('summary[aria-label="Circle options"] + .menu button:last-child');
+    await page.waitForFunction(
+      () => document.querySelector(".tool.active")?.textContent === "Circle",
+    );
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });
