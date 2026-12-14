@@ -1,0 +1,82 @@
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 50,0
+Specify next point or [Undo]:
+Command: LINE
+Specify first point: 0,10
+Specify next point or [Undo]: 50,10
+Specify next point or [Undo]:
+Command: CIRCLE
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 10,5
+Specify radius of circle or [Diameter]: 5
+Command: CIRCLE
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 40,5
+Specify radius of circle or [Diameter] <5.0000>: 5
+Command: TRIM
+Current settings: Projection=UCS, Edge=None, Mode=Quick
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase]: 15,5
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]: 35,5
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]: 2,0
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]: U
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]: 2,0
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]: 48,0
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]: 2,10
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]: 48,10
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]:
+Command: OFFSET
+Current settings: Erase source=No  Layer=Source  OFFSETGAPTYPE=0
+Specify offset distance or [Through/Erase/Layer] <Through>: 2
+Select object to offset or [Exit/Undo] <Exit>: 25,0
+Specify point on side to offset or [Exit/Multiple/Undo] <Exit>: 25,-5
+Select object to offset or [Exit/Undo] <Exit>:
+Command: OFFSET
+Current settings: Erase source=No  Layer=Source  OFFSETGAPTYPE=0
+Specify offset distance or [Through/Erase/Layer] <2.0000>: T
+Select object to offset or [Exit/Undo] <Exit>: 25,10
+Specify through point or [Exit/Multiple/Undo] <Exit>: M
+Specify through point or [Exit/Undo] <next object>: 25,13
+Specify through point or [Exit/Undo] <next object>: 25,16
+Specify through point or [Exit/Undo] <next object>:
+Select object to offset or [Exit/Undo] <Exit>:
+Command: OFFSET
+Current settings: Erase source=No  Layer=Source  OFFSETGAPTYPE=0
+Specify offset distance or [Through/Erase/Layer] <Through>: E
+Erase source object after offsetting? [Yes/No] <No>: Y
+Current settings: Erase source=Yes  Layer=Source  OFFSETGAPTYPE=0
+Specify offset distance or [Through/Erase/Layer] <Through>: L
+Enter layer option for offset objects [Current/Source] <Source>: C
+Current settings: Erase source=Yes  Layer=Current  OFFSETGAPTYPE=0
+Specify offset distance or [Through/Erase/Layer] <Through>: 3
+Select object to offset or [Exit/Undo] <Exit>: 25,0
+Specify point on side to offset or [Exit/Multiple/Undo] <Exit>: 25,5
+Select object to offset or [Exit/Undo] <Exit>:
+Command: LINE
+Specify first point: 100,0
+Specify next point or [Undo]: 100,50
+Specify next point or [Undo]:
+Command: LINE
+Specify first point: 60,20
+Specify next point or [Undo]: 70,20
+Specify next point or [Undo]:
+Command: EXTEND
+Current settings: Projection=UCS, Edge=None, Mode=Quick
+Select object to extend or shift-select to trim or [Boundary edges/Crossing/mOde/Project]: 69,20
+Select object to extend or shift-select to trim or [Boundary edges/Crossing/mOde/Project/Undo]:
+Command: LINE
+Specify first point: 80,15
+Specify next point or [Undo]: 80,25
+Specify next point or [Undo]:
+Command: TRIM
+Current settings: Projection=UCS, Edge=None, Mode=Quick
+Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase]: O
+Enter a trim mode option [Quick/Standard] <Quick>: S
+Current settings: Projection=UCS, Edge=None, Mode=Standard
+Select cutting edges ...
+Select objects or <select all>: 80,20
+1 found
+Select objects or <select all>:
+Select object to trim or shift-select to extend or [Fence/Crossing/mOde/Project/Edge/eRase]: F
+Specify first fence point: 90,15
+Specify next fence point or [Undo]: 90,25
+Specify next fence point or [Undo]:
+Select object to trim or shift-select to extend or [Fence/Crossing/mOde/Project/Edge/eRase/Undo]:

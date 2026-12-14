@@ -79,6 +79,65 @@ Each pick in `TRIM` quick mode at 100k entities ≤ 10 ms (spatial index narrows
 - [ ] Gate C can start counting.
 
 
+## How this step was built in the repo
+
+Built in parts, as Step 25. **Part 1 (done):** `OFFSET`, `TRIM`, `EXTEND`, the engine's `entity.replace` and `entity.derive`, object picks ([ADR 0023](adr/0023-object-picks-and-entity-replace.md)). **Part 2 (next):** `FILLET`, `CHAMFER` (with `FILLETRAD`, `CHAMFERA`/`B`, polyline modes).
+
+```mermaid
+flowchart LR
+  subgraph cm["commands"]
+    K["modify/curves.ts (pure)<br/>curveOf: one parameter u along the entity<br/>cutsOf · keptSpans · span · extendEnd · shapesOf"]
+    T["commands/trim.ts: TRIM + EXTEND<br/>Quick/Standard · Fence · Crossing · Edge · eRase · Undo · Shift swap"]
+    O["commands/offset.ts: OFFSET<br/>distance/Through · Erase · Layer · Multiple · Undo"]
+  end
+  RT["runtime: PointRequest.pick → answer.shift<br/>ctx.pickAt · ctx.near (host index)"]
+  E["engine: entity.replace {changes} · entity.derive {from, shapes}"]
+  RT --> T & O
+  K --> T & O --> E
+```
+
+**Part 1: what changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| `entity.split`, `entity.replace` | `entity.replace {changes: [{id, with: shapes}]}` (no shapes = delete) and `entity.derive {from, shapes}`; shapes inherit the source's layer, colour, linetype, scale, lineweight; the first keeps the id | one command covers split, xline→ray, circle→arc; a fence over several objects is one Undo |
+| a pick returns the entity | a `point` request with `pick: true`: no snap moves it, Shift rides on the answer, the script calls `ctx.pickAt` | the piece is chosen from the same point; the agent and scripts pick by typing `x,y` |
+| quick mode: no edge → refuse | quick mode deletes an object nothing cuts, standard mode says "Object does not intersect an edge." | the reference since 2021 |
+| a closed object with one cut | refused: "Cannot TRIM a closed object with only one cutting edge." | the plan's rule; the exact reference wording is unrecorded (provisional) |
+| TRIM of XLINE/RAY | an xline cut keeps rays, a ray cut keeps a ray or a line; EXTEND refuses both | the reference's behaviour, decided as Step 25 asked |
+| polyline offset with joins | kernel `offsetChain` (OFFSETGAPTYPE 0: extend to meet); an ellipse becomes a polyline of chords | `shortcut:` OFFSETGAPTYPE 1/2 read as 0; the reference makes a spline from an ellipse |
+| `Layer` option | the session variable `OFFSETLAYER` (cadweb's name) | the reference keeps it without a name; scripts and the agent need to read it |
+| `Project` | accepted and stored in `PROJMODE`, no effect | 2D only |
+| a miss starts a fence/window (quick mode) | ignored | `shortcut:` typed `Fence`/`Crossing` cover it; add with the WebGL cursor work |
+| trimmed polylines | stay polylines with their bulges; their widths are dropped | `shortcut:` map widths per piece when a parity session shows wide polylines trimmed |
+
+**Found while building:**
+- **Edge=Extend found nothing:** the bounds pre-filter dropped an edge that only reaches the trimmed object through its extension. Off when EDGEMODE is 1.
+- **58 ms per TRIM pick at 100k:** two scans of every entity. The host now answers `pick`/`near` from the editor's spatial index: 18.6 ms. The profiler then showed `near()` sorting every id before checking it needed them: 0.3 ms.
+
+**Tests:**
+- **runtime:** 14 sessions in `modify.test.ts` (each option, messages, Undo inside, U after, Shift swap).
+- **properties:**
+  - kept pieces lie on the original curve and the picked point is gone;
+  - an extended end lies on an edge and on its own line;
+  - an offset circle or rectangle (either direction) is nowhere nearer than d, with each side's middle exactly d away, and offsetting back by d returns it;
+  - TRIM then `U` is the identity.
+- **fuzz:** `TRIM`, `EXTEND`, `OFFSET` in the command contract fuzz.
+- **editor:** picks are never snapped, and Shift+click extends.
+- **budget:** a TRIM pick at 100k entities is about 0.3 ms (budget 10).
+- **evals:** `mechanical/slot-trim`, `architecture/wall-offset` (held out), `mechanical/ribs-extend`.
+- **parity:** `offset-trim-extend` (provisional).
+
+| Sabotage | Caught by |
+|---|---|
+| trim picks the piece by distance to its middle | the xline/ray runtime session, the eval reference solutions |
+| offset of a closed polyline always to the left (wrong when clockwise) | the RECTANG offset session, the offset property (now with clockwise rectangles too), the eval reference solutions |
+| `Erase` option ignored | the runtime Erase session |
+| EXTEND moves the far end | 5 tests |
+| a pick reaches no trim (is the fuzz exercising TRIM at all?) | the command fuzz |
+
+**API notes for later steps:** `replaceEntities` (`entity.replace`), `deriveEntities` (`entity.derive`); `PointRequest.pick`, `answer.shift`; `ScriptContext.pickAt`, `ScriptContext.near`; `RuntimeHost.pick`/`search`; `modify/curves.ts` (`curveOf`, `paramNear`, `cutsOf`, `keptSpans`, `span`, `shapeOf`, `polylineOf`, `shapesOf`, `extendEnd`); `offsetShapes`; variables `OFFSETERASE`, `OFFSETGAPTYPE`, `OFFSETLAYER`, `TRIMEXTENDMODE`, `EDGEMODE`, `PROJMODE`. FILLET (Part 2) should pick with `pick: true` and commit through `entity.replace`.
+
 ## When the step is built
 
 Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

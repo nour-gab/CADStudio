@@ -30,6 +30,9 @@ const NAMES = [
   "XLINE",
   "RAY",
   "PTYPE",
+  "OFFSET",
+  "TRIM",
+  "EXTEND",
 ];
 
 const coord = fc.oneof(
@@ -62,6 +65,12 @@ const arbIn: fc.Arbitrary<In> = fc.oneof(
         "o",
         "t",
         "r",
+        "f",
+        "m",
+        "s",
+        "e",
+        "y",
+        "l",
         "0,0",
         "@5,0",
         "@3<45",

@@ -769,4 +769,79 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "RAY 0,0 30,10 30,-10 \n",
   },
+  {
+    id: "mechanical/slot-trim",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "train",
+    start: "LINE 0,0 50,0 \nLINE 0,10 50,10 \nCIRCLE 10,5 5\nCIRCLE 40,5 5\n",
+    instruction:
+      "Trim the construction into a slot outline: keep the outer halves of both circles and only the parts of the two lines between them.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [10, 0], b: [40, 0] },
+        { type: "line", a: [10, 10], b: [40, 10] },
+        { type: "arc", c: [10, 5], r: 5, from: [10, 10], to: [10, 0] },
+        { type: "arc", c: [40, 5], r: 5, from: [40, 0], to: [40, 10] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "TRIM 15,5 35,5 2,0 48,0 2,10 48,10 \n",
+  },
+  {
+    id: "architecture/wall-offset",
+    discipline: "architecture",
+    difficulty: 1,
+    split: "heldout",
+    start: "RECTANG 0,0 400,300\n",
+    instruction:
+      "The rectangle is the inner face of a room's walls. Offset it 20 outward to draw the outer face.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [0, 0],
+            [400, 0],
+            [400, 300],
+            [0, 300],
+          ],
+        },
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [-20, -20],
+            [420, -20],
+            [420, 320],
+            [-20, 320],
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "OFFSET 20 200,0 200,-50 \n",
+  },
+  {
+    id: "mechanical/ribs-extend",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "LINE 100,0 100,50 \nLINE 0,10 60,10 \nLINE 0,25 60,25 \nLINE 0,40 60,40 \n",
+    instruction: "Extend the three ribs so they meet the plate edge at x = 100.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [100, 0], b: [100, 50] },
+        { type: "line", a: [0, 10], b: [100, 10] },
+        { type: "line", a: [0, 25], b: [100, 25] },
+        { type: "line", a: [0, 40], b: [100, 40] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "EXTEND 60,10 60,25 60,40 \n",
+  },
 ].map((t) => TaskSchema.parse(t));

@@ -815,3 +815,27 @@ describe("Step 24: drafting aids in the editor", () => {
     expect(editor.acquired).toHaveLength(0);
   });
 });
+
+describe("Step 26: object picks (TRIM, EXTEND, OFFSET)", () => {
+  it("a pick is not moved by a snap, and Shift+click in TRIM extends", () => {
+    const { editor } = make();
+    editor.engine.execute(createLine({ a: [0, 0], b: [100, 0] }));
+    editor.engine.execute(createLine({ a: [50, -10], b: [50, 10] }));
+    editor.engine.execute(createLine({ a: [120, -10], b: [120, 10] }));
+    editor.typed("_TRIM");
+    // 2 px from the vertical line's endpoint (50, 10): a snap would pull the pick onto it
+    at(editor, "move", [51, 9]);
+    expect(editor.snap).toBeNull();
+    click(editor, [75, 1]); // the right piece of the horizontal line, 1 px off it
+    const lines = () => editor.engine.doc.entities.values() as Line[];
+    expect(lines().map((l) => [l.a, l.b])).toContainEqual([
+      [0, 0],
+      [50, 0],
+    ]);
+    click(editor, [40, 0], { shift: true }); // Shift: extend the nearer end, past x = 50, to 120
+    expect(lines().map((l) => [l.a, l.b])).toContainEqual([
+      [0, 0],
+      [120, 0],
+    ]);
+  });
+});

@@ -5,10 +5,12 @@ import { CIRCLE, LINE } from "./commands/draw";
 import { GRIP } from "./commands/grip";
 import { LAYER_COMMANDS } from "./commands/layer";
 import { ERASE, MOVE } from "./commands/modify";
+import { OFFSET } from "./commands/offset";
 import { PLINE } from "./commands/pline";
 import { PROPERTY_COMMANDS } from "./commands/props";
 import { QSELECT, SELECTSIMILAR } from "./commands/select";
 import { DONUT, ELLIPSE, POLYGON, RECTANG } from "./commands/shapes";
+import { EXTEND, TRIM } from "./commands/trim";
 import { REDO, SETVAR, U, UNDO } from "./commands/utility";
 import type { CommandDef, CommandLookup } from "./runtime";
 import { VARS } from "./vars";
@@ -28,6 +30,9 @@ export const COMMANDS: readonly CommandDef[] = [
   RAY,
   MOVE,
   ERASE,
+  OFFSET,
+  TRIM,
+  EXTEND,
   GRIP,
   QSELECT,
   SELECTSIMILAR,

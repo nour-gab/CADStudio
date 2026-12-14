@@ -72,3 +72,21 @@ describe("Step 24 budget", () => {
     expect(time(move)).toBeLessThan(4);
   });
 });
+
+describe("Step 26 budget", () => {
+  it("one TRIM pick in quick mode at 100k objects: ≤ 10 ms (median of 30)", () => {
+    const editor = new Editor({ engine: createTestEngine({ drawing }), gridSize: 0 });
+    editor.typed("_TRIM");
+    let i = 0;
+    const pick = () => {
+      const k = (i++ * 37) % N; // a different line each time: quick mode deletes one nothing cuts
+      const p: [number, number] = [(k % 1000) + 0.25, Math.floor(k / 1000) + 0.25];
+      editor.pointer({ type: "down", world: p, pixelSize: 0.05 });
+    };
+    const n = editor.engine.doc.entities.ids().length;
+    pick();
+    expect(editor.engine.doc.entities.ids().length).toBe(n - 1);
+    const ms = time(pick);
+    expect(ms).toBeLessThan(10);
+  });
+});

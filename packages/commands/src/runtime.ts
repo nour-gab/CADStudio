@@ -36,6 +36,12 @@ export type PointRequest = {
    * comes back as `on` instead of being resolved against the next point as a line.
    */
   readonly objects?: boolean;
+  /**
+   * The point picks an object (TRIM, EXTEND, OFFSET: `Select object to trim`): no object snap,
+   * ortho, polar or grid move it, and a click says whether Shift was held. The script finds the
+   * object with `ctx.pickAt`, and the point says which piece of it was meant.
+   */
+  readonly pick?: boolean;
 };
 export type DistanceRequest = {
   readonly kind: "distance";
@@ -98,6 +104,8 @@ export type Answer =
       readonly from?: Vec2;
       /** With `objects`: the point was a TAN or PER pick on this entity. */
       readonly on?: { readonly via: "tangent" | "perpendicular"; readonly ref: string };
+      /** A `pick` request clicked with Shift held (TRIM: extend instead). */
+      readonly shift?: boolean;
     }
   /** `at`: the point a distance or angle was given by (POLYGON's radius sets its rotation too). */
   | { readonly kind: "number"; readonly n: number; readonly at?: Vec2 }
@@ -143,6 +151,10 @@ export type ScriptContext = {
   selection(): readonly string[];
   /** One pick tolerance, in drawing units. */
   tolerance(): number;
+  /** The object a pick at p names: the nearest pickable one within tolerance, topmost on ties. */
+  pickAt(p: Vec2): string | null;
+  /** Ids whose bounds may overlap `box` (every id for null), in draw order: a broad phase. */
+  near(box: BBox | null): readonly string[];
 };
 export type Script = (ctx: ScriptContext) => Generator<Step, void, Reply>;
 
@@ -188,6 +200,10 @@ export interface RuntimeHost {
     kind: SnapKind,
     from: Vec2 | undefined,
   ): { point: Vec2; refs: readonly string[]; deferred?: boolean } | null;
+  /** What `pickAt` answers, from a spatial index (the editor). Absent: a scan. */
+  pick?(p: Vec2, tol: number): string | null;
+  /** What `near` answers, from a spatial index. Absent: a scan of the bounds. */
+  search?(box: BBox): readonly string[];
   /** Direct distance entry: the direction the cursor (with ortho/polar) points from `base`. */
   direction?(base: Vec2): Vec2 | null;
 }
@@ -313,6 +329,22 @@ export class Runtime {
       layerId: () => host.layerId(),
       selection: () => host.selection(),
       tolerance: () => host.tolerance(),
+      pickAt: (p) => this.#pickAt(p),
+      near: (box) => {
+        if (!box) return host.engine.doc.entities.ids();
+        if (host.search) return host.search(box);
+        const ids = host.engine.doc.entities.ids();
+        const reg = host.engine.registry;
+        return ids.filter((id) => {
+          const b = reg.bounds(host.engine.doc.entities.get(id) as Entity);
+          return !(
+            b.maxX < box.minX ||
+            b.minX > box.maxX ||
+            b.maxY < box.minY ||
+            b.minY > box.maxY
+          );
+        });
+      },
     };
   }
 
@@ -476,6 +508,8 @@ export class Runtime {
     refs: readonly string[] = [],
     /** A tangent/perpendicular snap with no base yet (Step 24): resolved by the next point. */
     deferred = false,
+    /** Shift held: only a `pick` request uses it. */
+    shift = false,
   ): boolean {
     const frame = this.#stack.at(-1);
     const r = frame?.request;
@@ -486,6 +520,8 @@ export class Runtime {
       // A snap point of a huge entity can overflow (the midpoint of ±1e308): refused like typed input.
       if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]))
         return this.#refuse("coordinates out of range");
+      if (r.kind === "point" && r.pick)
+        return this.#answer(frame, { kind: "point", p, ...(shift && { shift: true }) }, "");
       if (r.kind === "point") {
         const top = frame.mods?.at(-1);
         if (top?.kind === "osnap" && top.snap !== "none" && via !== top.snap)
@@ -910,6 +946,7 @@ export class Runtime {
 
   /** The object a typed point picks: the nearest within tolerance, topmost on ties. */
   #pickAt(pt: Vec2): string | null {
+    if (this.#host.pick) return this.#host.pick(pt, this.#host.tolerance());
     const doc = this.#host.engine.doc;
     const reg = this.#host.engine.registry;
     const tol = this.#host.tolerance();

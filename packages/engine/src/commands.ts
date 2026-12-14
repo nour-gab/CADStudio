@@ -632,6 +632,54 @@ export const loadLinetype = defineCommand({
   },
 });
 
+// ---------- modify: pieces of an entity (Step 26) ----------
+const GENERAL = ["layerId", "color", "linetype", "ltscale", "lineweight"] as const;
+/** What a new piece inherits from its source: layer, colour, linetype, scale, lineweight. */
+const generalOf = (e: Entity): Record<string, unknown> =>
+  Object.fromEntries(GENERAL.filter((k) => e[k] !== undefined).map((k) => [k, e[k]]));
+const shape = z
+  .record(z.string(), z.unknown())
+  .refine((s) => typeof s.type === "string", "every shape needs a type")
+  .refine((s) => !("id" in s), "a shape has no id: it gets one")
+  .describe('an entity without id, e.g. {"type":"line","a":[0,0],"b":[5,0]}');
+
+export const replaceEntities = defineCommand({
+  name: "entity.replace",
+  summary:
+    "Replace entities by shapes (TRIM, EXTEND, FILLET), in one step: each shape keeps its source's layer, colour and linetype unless it sets them, and the first keeps the source's id. No shapes: the entity is deleted.",
+  args: z.strictObject({
+    changes: z
+      .array(z.strictObject({ id, with: z.array(shape) }))
+      .min(1)
+      .refine((cs) => new Set(cs.map((c) => c.id)).size === cs.length, "ids must be unique"),
+  }),
+  build: (args, doc, { ids }) =>
+    args.changes.flatMap((c) => {
+      const general = generalOf(requireEntity(doc, c.id));
+      return [
+        { t: "entity.delete" as const, id: c.id },
+        ...c.with.map((s, i) => ({
+          t: "entity.create" as const,
+          entity: { ...general, ...s, id: i === 0 ? c.id : ids.next() } as Entity,
+        })),
+      ];
+    }),
+});
+
+export const deriveEntities = defineCommand({
+  name: "entity.derive",
+  summary:
+    "Create shapes from a source entity that stays (OFFSET): each keeps the source's layer, colour and linetype unless it sets them.",
+  args: z.strictObject({ from: id, shapes: z.array(shape).min(1) }),
+  build: (args, doc, { ids }) => {
+    const general = generalOf(requireEntity(doc, args.from));
+    return args.shapes.map((s) => ({
+      t: "entity.create" as const,
+      entity: { ...general, ...s, id: ids.next() } as Entity,
+    }));
+  },
+});
+
 // ---------- drawing variables ----------
 export const setVar = defineCommand({
   name: "var.set",
@@ -665,6 +713,8 @@ const factories = [
   setCurrentLayer,
   assignLayer,
   updateEntities,
+  replaceEntities,
+  deriveEntities,
   loadLinetype,
   setVar,
 ] as const;

@@ -143,6 +143,8 @@ export class Editor {
             p,
             kind,
           ),
+        pick: (p, tol) => this.index.pick(this.engine.doc, p, tol),
+        search: (box) => this.index.search(box),
         direction: (base) => {
           if (this.#snap?.dir) return this.#snap.dir;
           const p = this.#snap?.point ?? this.#cursor;
@@ -339,8 +341,13 @@ export class Editor {
           input.type !== "down" &&
           distance(c.at, input.world) <= this.#snapTolerance();
         if (!keep) this.#snapCycle = null;
-        const snap =
-          keep && c ? (c.list[c.i] ?? null) : this.#snapAt(input.world, input.shift ?? false);
+        const r = this.runtime.request;
+        const picking = r?.kind === "point" && r.pick === true; // an object pick: no snap moves it
+        const snap = picking
+          ? null
+          : keep && c
+            ? (c.list[c.i] ?? null)
+            : this.#snapAt(input.world, input.shift ?? false);
         const point = snap?.point ?? input.world;
         this.#snap = snap;
         this.#cursor = point;
@@ -351,6 +358,7 @@ export class Editor {
             snap?.kind ?? "free",
             snap?.refs ?? [],
             snap?.deferred === true,
+            input.shift ?? false,
           );
         }
       } else {

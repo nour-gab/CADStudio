@@ -138,6 +138,13 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
     fails("architecture/wall-guides", "XLINE O 150 50,15 0,100 50,15 0,300 \n", /missing: xline/);
     fails("civil/sight-lines", "RAY 30,10 0,0 \nRAY 0,0 30,-10 \n", /missing: ray/);
   });
+  it("TRIM: the inner halves kept (the wrong piece of each circle)", () => {
+    fails("mechanical/slot-trim", "TRIM 5,5 45,5 2,0 48,0 2,10 48,10 \n", /missing: arc/);
+  });
+  it("OFFSET: to the inside instead of the outside; EXTEND: only one end reached", () => {
+    fails("architecture/wall-offset", "OFFSET 20 200,0 200,50 \n", /missing: closed polyline/);
+    fails("mechanical/ribs-extend", "EXTEND 60,10 60,25 \n", /missing: line/);
+  });
   it("Ttr: the circle in the opposite corner", () => {
     fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
   });
