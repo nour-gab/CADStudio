@@ -97,6 +97,27 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
   it("arc: a curve to the right point that is not tangent to the straight", () => {
     fails("civil/road-curve", "ARC 100,0 120,5 150,50\n", /missing: arc/);
   });
+  it("PLINE: the right path but thin, or the curve not tangent", () => {
+    fails("civil/kerb-return", "PLINE 0,0 50,0 A 60,10 L 60,50 \n", /missing: open polyline/);
+    fails("civil/kerb-return", "PLINE 0,0 W 0.2 0.2 50,0 A S 57,3 60,10 L 60,50 \n", /missing/);
+  });
+  it("PLINE: drawn from the other end still passes (bulges flip, widths swap)", () => {
+    expect(
+      runTask(byId("civil/kerb-return"), "PLINE 60,50 W 0.2 0.2 60,10 A D 270 50,0 L 0,0 \n").pass,
+    ).toBe(true);
+  });
+  it("RECTANG: chamfered instead of filleted", () => {
+    fails("mechanical/rounded-plate", "RECTANG C 5 5 0,0 100,60\n", /missing: closed polyline/);
+  });
+  it("POLYGON: inscribed instead of circumscribed", () => {
+    fails("mechanical/hex-nut", "POLYGON 6 0,0 I 10\n", /missing: closed polyline/);
+  });
+  it("ELLIPSE: the full width given as the other half axis", () => {
+    fails("architecture/elliptical-table", "ELLIPSE C 0,0 600,0 800\n", /missing: ellipse/);
+  });
+  it("DONUT: radii typed as diameters", () => {
+    fails("electrical/solder-pads", "DONUT 0.5 1.5 0,0 10,0 \n", /missing: closed polyline/);
+  });
   it("Ttr: the circle in the opposite corner", () => {
     fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
   });

@@ -75,7 +75,7 @@ flowchart LR
 
 ## How this step was built in the repo
 
-Built in parts, as Steps 21–22. **Part 1 (done):** solvers, `ARC` with every construction, `CIRCLE Ttr` and `Ttt`, `LINE` and `ARC` continue. **Part 2:** `PLINE` arcs and widths, `RECTANG` options, `POLYGON`, `ELLIPSE`, `DONUT`. **Part 3:** `POINT`/`PTYPE` (with the node snap), `XLINE`, `RAY`, then `REVCLOUD` and `SPLINE` (P2).
+Built in parts, as Steps 21–22. **Part 1 (done):** solvers, `ARC` with every construction, `CIRCLE Ttr` and `Ttt`, `LINE` and `ARC` continue. **Part 2 (done):** `PLINE` arcs and widths, `RECTANG` options, `POLYGON`, `ELLIPSE`, `DONUT`. **Part 3:** `POINT`/`PTYPE` (with the node snap), `XLINE`, `RAY`, then `REVCLOUD` and `SPLINE` (P2).
 
 ```mermaid
 flowchart LR
@@ -109,11 +109,53 @@ flowchart LR
 |---|---|
 | ARC ignores ANGDIR | runtime "ANGDIR 1 turns the included angle clockwise" (only after the test checked the arc's midpoint: a point on the circle was not enough) |
 | Ttr picks the wrong solution | solver Ttr tests, the runtime Ttr session, the eval solution check |
-| PLINE loses width on Close | Part 2 (widths are built there) |
+| PLINE loses width on Close | Part 2, below |
 
 **Checked in the browser:** an arc and the ribbon; a fifth Draw button without an icon made the panel compact and its height fractional, which moved the canvas centre off a whole pixel. Arc got an icon; the two e2e checks that assumed a whole-pixel centre now allow half a pixel.
 
 **API notes so far:** `createArc` (`arc.create`); `PointRequest.objects` and `answer.on`; `lastEnd(ctx)`; the solvers and `Tangent`/`tangentObject`/`touchPoint` are exported from `@cadweb/commands`; ribbon variant answers may contain `\` (wait for the user).
+
+**Part 2 (done):** `PLINE` arcs and widths, `RECTANG` options, `POLYGON`, `ELLIPSE`, `DONUT`.
+
+```mermaid
+flowchart LR
+  subgraph dm["doc-model"]
+    W["polyline widths[i] = [start, end]<br/>registry fills(e): outlines"]
+  end
+  subgraph cm["commands"]
+    PL["pline.ts: PLINE<br/>Arc: Angle CEnter CLose Direction<br/>Line Radius Second pt · Width Halfwidth Length"]
+    SH["shapes.ts: RECTANG · POLYGON · ELLIPSE · DONUT"]
+  end
+  E["engine: polyline.create {bulges, widths} · ellipse.create"]
+  R["renderer: SceneEntity.fills, drawn under the curves"]
+  PL & SH --> E
+  W --> R
+```
+
+**Part 2: what changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| wide polylines render as filled outlines | `widths` on the polyline (per vertex, DXF's LWPOLYLINE); a new optional registry hook `fills(e)` gives outlines, `SceneEntity.fills` carries them, the SVG renderer fills them under the centreline | renderers still never look at `entity.type`; donuts and wide rectangles come for free. `shortcut:` pieces overlap at joints instead of being mitred |
+| the kernel treats them as centrelines | snaps, picks, trims use the centreline; bounds grow by half the widest width (so culling never clips the fill); a uniform scale scales widths | as the reference |
+| `PLINE` options | all of them; the end width carries on (`PLINEWID`); directions are kept as unit vectors, so `Length` after a vertical segment lands exactly on x | `cos(π/2)` is 6e-17, found by a test |
+| PLINE `Undo` with nothing left | drops the start point and asks for it again | the editor fuzz test found the toolbar undo looping forever on a do-nothing Undo (as GRIP's did in Step 23) |
+| `RECTANG` options remembered | for the current rectangle only | `shortcut:` the reference remembers them for the session ("Current rectangle modes"); a plain rectangle still goes through `rectangle.create` with the clicked corner unchanged (ADR 0012) |
+| `POLYGON` | sides (`POLYSIDES`), centre + Inscribed/Circumscribed + radius, or Edge; a radius given by a point sets the rotation (the number answer now carries `at`), a typed one puts the bottom edge flat | as in the reference |
+| `ELLIPSE` | axis ends or `Center`, the other half axis or `Rotation`; whichever axis is longer becomes the major one; `Arc` with start/end angles from the first axis, `Parameter` and `Included angle` | as in the reference |
+| `DONUT` | a closed polyline of two half circles at the mid radius, as wide as the ring; `DONUTID`/`DONUTOD`; centres until Enter | the reference's representation, so DXF export (Step 30) is direct |
+| the shapes checker | polylines compare bulges and widths too (walking backwards flips bulges and swaps widths); a new `ellipse` shape | |
+
+**Part 2 tests:** runtime sessions for every PLINE arc option, tangent chaining (an S of two half circles), widths carried and kept on Close, Length and Undo; RECTANG fillet, chamfer, width, a fillet too big, Area, Dimensions, Rotation; POLYGON typed, by point, circumscribed, edge; ELLIPSE axis, centre, rotation, minor axis first, arc; DONUT. Registry: fills, tapered outlines, bounds, scale and mirror of widths. SVG: the fill under the centreline. Five eval tasks (`civil/kerb-return`, `mechanical/rounded-plate`, `mechanical/hex-nut` held out, `architecture/elliptical-table`, `electrical/solder-pads`), each with a nearly-correct drawing that fails. Parity sessions `pline-arcs-widths`, `rectang-options`, `polygon-ellipse-donut` (provisional); RECTANG's prompts now list its options, which changed `move-erase-undo` by those two lines.
+
+| Sabotage | Caught by |
+|---|---|
+| PLINE loses width on Close | runtime "Close keeps it on the closing segment" |
+| the checker forgets to flip bulges walking a polyline backwards | evals "drawn from the other end still passes" |
+
+**Checked in the browser:** a tapered wide polyline with an arc, donuts, a filleted rectangle, a hexagon, an ellipse and an elliptical arc all draw as expected; the three new Draw buttons got icons so the panel keeps its full-size buttons.
+
+**API notes (Part 2):** `createEllipse`; `polyline.create` takes `bulges` and `widths`; `EntityKind.fills?` and `registry.fills`; `SceneEntity.fills`; the number answer's `at`; `bend(arc, start)` turns a solver arc into a bulge; `rectangle`, `polygonPoints`, `polygonFromEdge`, `ellipseFrom`, `eccentric`, `donut` are exported; variables `PLINEWID`, `POLYSIDES`, `DONUTID`, `DONUTOD`.
 
 ## When the step is built
 

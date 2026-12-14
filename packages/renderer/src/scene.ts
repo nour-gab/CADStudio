@@ -78,6 +78,8 @@ export type SceneEntity = {
    * primitives and never look at `entity.type`, so a new entity kind needs no renderer change.
    */
   readonly primitives: readonly Primitive[];
+  /** Filled outlines (world units) drawn under the curves: wide polylines, donuts. Usually empty. */
+  readonly fills: readonly (readonly Vec2[])[];
 };
 
 /**
@@ -333,6 +335,7 @@ export class SceneBuilder {
         dash,
         faded,
         primitives: old?.primitives ?? registry.primitives(entity),
+        fills: old?.fills ?? registry.fills(entity),
       };
       this.#made.set(entity, se);
       entities.push(se);

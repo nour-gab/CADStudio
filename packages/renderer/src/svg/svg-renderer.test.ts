@@ -37,6 +37,7 @@ const withEntity = (
       entity,
       color: over.color ?? "#ffffff",
       selected: over.selected ?? false,
+      fills: defaultRegistry.fills(entity),
       dash: "",
       faded: false,
       primitives: defaultRegistry.primitives(entity),
@@ -82,6 +83,28 @@ describe("renderSvg: examples", () => {
     });
     expect(renderSvg(withEntity(pl(true)))).toContain('d="M100,50L120,50L120,30Z"');
     expect(renderSvg(withEntity(pl(false)))).toContain('d="M100,50L120,50L120,30"');
+  });
+
+  it("fills a wide polyline under its centreline, in its colour (Step 25)", () => {
+    const wide: Entity = {
+      id: "w",
+      type: "polyline",
+      layerId: DEFAULT_LAYER_ID,
+      closed: false,
+      pts: [
+        [0, 0],
+        [10, 0],
+      ],
+      widths: [
+        [2, 2],
+        [2, 2],
+      ],
+    };
+    const svg = renderSvg(withEntity(wide));
+    expect(svg).toContain('<path d="M100,48L120,48L120,52L100,52Z" fill="#ffffff" stroke="none"/>');
+    expect(svg.indexOf('fill="#ffffff" stroke="none"')).toBeLessThan(
+      svg.indexOf('d="M100,50L120,50"'),
+    );
   });
 
   it("highlights selected entities", () => {

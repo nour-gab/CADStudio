@@ -1,4 +1,4 @@
-import { createCircle, createLine, createPolyline, createRectangle } from "@cadweb/engine";
+import { createCircle, createLine } from "@cadweb/engine";
 import { circumcircle, distance, distanceToPrimitive, type Vec2 } from "@cadweb/geometry";
 import { circleTtr, circleTtt, type Tangent, tangentObject } from "../draw/solvers";
 import { commandOrNull } from "../dry-run";
@@ -257,90 +257,6 @@ export const CIRCLE: CommandDef = {
           return;
         }
       }
-    }
-  },
-};
-
-/** RECTANG: two opposite corners, sent unchanged as the command's arguments. */
-export const RECTANG: CommandDef = {
-  name: "RECTANG",
-  aliases: ["REC", "RECTANGLE"],
-  summary: "Draw a rectangle from two opposite corners.",
-  ribbon: { panel: "Draw", label: "Rectangle" },
-  *script(ctx) {
-    const rect = (a: Vec2, b: Vec2) =>
-      commandOrNull(createRectangle, { a, b, layerId: ctx.layerId() });
-    for (;;) {
-      const a = yield* ask({ kind: "point", prompt: "Specify first corner point" });
-      if (a.kind !== "point") continue;
-      for (;;) {
-        const b = yield* ask({
-          kind: "point",
-          prompt: "Specify other corner point",
-          base: a.p,
-          preview: (p) => rect(a.p, p),
-        });
-        if (b.kind !== "point") continue;
-        const cmd = accepted(ctx, rect(a.p, b.p));
-        if (cmd && (yield* commit(cmd))) return; // a flat rectangle is ignored
-      }
-    }
-  },
-};
-
-/**
- * PLINE: vertices until Enter (open) or `Close`. One polyline, committed at the end. A click back
- * on the start point also closes it (instead of a zero-length closing edge): kept from Part 2, a
- * difference from the reference listed in the parity report.
- */
-export const PLINE: CommandDef = {
-  name: "PLINE",
-  aliases: ["PL", "POLYLINE"],
-  summary: "Draw a polyline: one entity made of connected segments.",
-  ribbon: { panel: "Draw", label: "Polyline" },
-  *script(ctx) {
-    const pl = (pts: Vec2[], closed: boolean) =>
-      commandOrNull(createPolyline, { pts, closed, layerId: ctx.layerId() });
-    const closesAt = (pts: Vec2[], p: Vec2) =>
-      pts.length >= 3 && distance(p, pts[0] as Vec2) <= ctx.tolerance();
-    const pts: Vec2[] = [];
-    for (;;) {
-      if (pts.length === 0) {
-        const a = yield* ask({ kind: "point", prompt: "Specify start point" });
-        if (a.kind === "point") pts.push(a.p);
-        continue;
-      }
-      const a = yield* ask({
-        kind: "point",
-        prompt: "Specify next point",
-        keywords: pts.length >= 3 ? [CLOSE, UNDO] : [UNDO],
-        allowNone: true,
-        base: pts.at(-1),
-        preview: (p) => (closesAt(pts, p) ? pl(pts, true) : pl([...pts, p], false)),
-      });
-      const finish = (closed: boolean) => accepted(ctx, pl([...pts], closed));
-      if (a.kind === "none") {
-        const cmd = pts.length >= 2 ? finish(false) : null;
-        if (cmd) yield* commit(cmd);
-        return;
-      }
-      if (a.kind === "keyword" && a.name === "Undo") {
-        pts.pop();
-        continue;
-      }
-      if (a.kind === "keyword" && a.name === "Close") {
-        const cmd = finish(true);
-        if (cmd && (yield* commit(cmd))) return;
-        continue;
-      }
-      if (a.kind !== "point") continue;
-      if (closesAt(pts, a.p)) {
-        const cmd = finish(true);
-        if (cmd && (yield* commit(cmd))) return;
-        continue;
-      }
-      const last = pts.at(-1) as Vec2;
-      if (last[0] !== a.p[0] || last[1] !== a.p[1]) pts.push(a.p); // a double click adds nothing
     }
   },
 };

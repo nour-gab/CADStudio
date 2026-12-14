@@ -1,0 +1,33 @@
+Command: PLINE
+Specify start point: 0,0
+Current line-width is 0.0000
+Specify next point or [Arc/Halfwidth/Length/Undo/Width]: W
+Specify starting width <0.0000>: 0.2
+Specify ending width <0.2000>: 0.2
+Specify next point or [Arc/Halfwidth/Length/Undo/Width]: 50,0
+Specify next point or [Arc/Halfwidth/Length/Undo/Width]: A
+Specify endpoint of arc (hold Ctrl to switch direction) or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]: 60,10
+Specify endpoint of arc (hold Ctrl to switch direction) or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]: CE
+Specify center point of arc: 50,20
+Specify endpoint of arc (hold Ctrl to switch direction) or [Angle/Length]: A
+Specify included angle: 90
+Specify endpoint of arc (hold Ctrl to switch direction) or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]: S
+Specify second point on arc: 30,25
+Specify end point of arc: 20,20
+Specify endpoint of arc (hold Ctrl to switch direction) or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]: L
+Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]: 0,20
+Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]: U
+Specify next point or [Arc/Close/Halfwidth/Length/Undo/Width]: C
+Command: PLINE
+Specify start point: 0,0
+Current line-width is 0.2000
+Specify next point or [Arc/Halfwidth/Length/Undo/Width]: H
+Specify starting half-width <0.1000>: 1
+Specify ending half-width <1.0000>: 0
+Specify next point or [Arc/Halfwidth/Length/Undo/Width]: L
+Specify length of line: 10
+Specify next point or [Arc/Halfwidth/Length/Undo/Width]: A
+Specify endpoint of arc (hold Ctrl to switch direction) or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]: R
+Specify radius of arc: 5
+Specify endpoint of arc (hold Ctrl to switch direction) or [Angle]: 10,10
+Specify endpoint of arc (hold Ctrl to switch direction) or [Angle/CEnter/CLose/Direction/Halfwidth/Line/Radius/Second pt/Undo/Width]: CL

@@ -153,12 +153,49 @@ export const createArc = defineCommand({
   ],
 });
 
+export const createEllipse = defineCommand({
+  name: "ellipse.create",
+  summary:
+    "Draw an ellipse or elliptical arc: centre c, major the vector from c to the end of the major axis, ratio minor/major in (0, 1], counter-clockwise from eccentric angle start to end (0 and 2π: whole).",
+  args: z
+    .strictObject({
+      c: Vec2Schema,
+      major: Vec2Schema,
+      ratio: z.number().positive().max(1),
+      start: finite.default(0),
+      end: finite.default(2 * Math.PI),
+      layerId,
+    })
+    .refine((a) => a.major[0] !== 0 || a.major[1] !== 0, {
+      message: "the major axis must not be zero",
+      path: ["major"],
+    }),
+  build: (args, doc, { ids }) => [
+    {
+      t: "entity.create",
+      entity: {
+        id: ids.next(),
+        type: "ellipse",
+        layerId: args.layerId ?? currentLayerId(doc),
+        c: args.c,
+        major: args.major,
+        ratio: args.ratio,
+        start: args.start,
+        end: args.end,
+      },
+    },
+  ],
+});
+
 export const createPolyline = defineCommand({
   name: "polyline.create",
-  summary: "Draw a polyline through the points pts; closed joins the last point to the first.",
+  summary:
+    "Draw a polyline through the points pts; closed joins the last point to the first. bulges[i] bends the segment from pts[i] into an arc (tan of a quarter of its sweep, positive counter-clockwise); widths[i] is its [start, end] width.",
   args: z.strictObject({
     pts: z.array(Vec2Schema).min(2),
     closed: z.boolean().default(false),
+    bulges: z.array(finite).optional(),
+    widths: z.array(z.tuple([finite, finite])).optional(),
     layerId,
   }),
   build: (args, doc, { ids }) => [
@@ -170,6 +207,8 @@ export const createPolyline = defineCommand({
         layerId: args.layerId ?? currentLayerId(doc),
         pts: args.pts,
         closed: args.closed,
+        ...(args.bulges?.some((b) => b !== 0) && { bulges: args.bulges }),
+        ...(args.widths?.some(([a, b]) => a !== 0 || b !== 0) && { widths: args.widths }),
       },
     },
   ],

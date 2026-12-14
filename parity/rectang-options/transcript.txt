@@ -1,0 +1,30 @@
+Command: RECTANG
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: F
+Specify fillet radius for rectangles <0.0000>: 5
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: 0,0
+Specify other corner point or [Area/Dimensions/Rotation]: 100,60
+Command: RECTANG
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: C
+Specify first chamfer distance for rectangles <0.0000>: 2
+Specify second chamfer distance for rectangles <2.0000>: 3
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: 0,100
+Specify other corner point or [Area/Dimensions/Rotation]: 100,160
+Command: RECTANG
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: W
+Specify line width for rectangles <0.0000>: 1
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: 0,200
+Specify other corner point or [Area/Dimensions/Rotation]: A
+Enter area of rectangle in current units <100.0000>: 50
+Calculate rectangle dimensions based on [Length/Width] <Length>: L
+Enter rectangle length <10.0000>: 10
+Command: RECTANG
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: 0,300
+Specify other corner point or [Area/Dimensions/Rotation]: D
+Specify length for rectangles <10.0000>: 40
+Specify width for rectangles <10.0000>: 20
+Specify other corner point or [Area/Dimensions/Rotation]: 50,350
+Command: RECTANG
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: 0,400
+Specify other corner point or [Area/Dimensions/Rotation]: R
+Specify rotation angle or [Pick points]: 30
+Specify other corner point or [Area/Dimensions/Rotation]: 40,430

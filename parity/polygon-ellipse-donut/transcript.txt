@@ -1,0 +1,40 @@
+Command: POLYGON
+Enter number of sides <4>: 6
+Specify center of polygon or [Edge]: 0,0
+Enter an option [Inscribed in circle/Circumscribed about circle] <I>: C
+Specify radius of circle: 10
+Command: POLYGON
+Enter number of sides <6>:
+Specify center of polygon or [Edge]: 50,0
+Enter an option [Inscribed in circle/Circumscribed about circle] <I>:
+Specify radius of circle: 50,10
+Command: POLYGON
+Enter number of sides <6>: 5
+Specify center of polygon or [Edge]: E
+Specify first endpoint of edge: 100,0
+Specify second endpoint of edge: 110,0
+Command: ELLIPSE
+Specify axis endpoint of ellipse or [Arc/Center]: -10,100
+Specify other endpoint of axis: 10,100
+Specify distance to other axis or [Rotation]: 5
+Command: ELLIPSE
+Specify axis endpoint of ellipse or [Arc/Center]: C
+Specify center of ellipse: 50,100
+Specify endpoint of axis: 50,104
+Specify distance to other axis or [Rotation]: R
+Specify rotation around major axis: 30
+Command: ELLIPSE
+Specify axis endpoint of ellipse or [Arc/Center]: A
+Specify axis endpoint of elliptical arc or [Center]: C
+Specify center of elliptical arc: 100,100
+Specify endpoint of axis: 110,100
+Specify distance to other axis or [Rotation]: 5
+Specify start angle or [Parameter]: 0
+Specify end angle or [Parameter/Included angle]: P
+Specify end parameter: 90
+Command: DONUT
+Specify inside diameter of donut <0.5000>: 1
+Specify outside diameter of donut <1.0000>: 3
+Specify center of donut or <exit>: 0,200
+Specify center of donut or <exit>: 10,200
+Specify center of donut or <exit>:

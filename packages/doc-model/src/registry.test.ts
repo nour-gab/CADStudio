@@ -162,3 +162,50 @@ describe("registry contract: hits never contradict bounds", () => {
     expect(sloppy.intersectsBox(line, { minX: 20, minY: 20, maxX: 30, maxY: 30 })).toBe(false);
   });
 });
+
+describe("wide polylines (Step 25)", () => {
+  const wide: Polyline = {
+    id: "w",
+    type: "polyline",
+    layerId: "x",
+    closed: false,
+    pts: [
+      [0, 0],
+      [10, 0],
+      [20, 0],
+    ],
+    widths: [
+      [2, 2],
+      [2, 0],
+      [0, 0],
+    ],
+  };
+  it("fills: one outline per wide piece, ± half the width, tapering to a point", () => {
+    const [f1, f2] = defaultRegistry.fills(wide);
+    expect(f1).toEqual([
+      [0, 1],
+      [10, 1],
+      [10, -1],
+      [0, -1],
+    ]);
+    expect(f2?.slice(0, 2)).toEqual([
+      [10, 1],
+      [20, 0],
+    ]);
+    expect(defaultRegistry.fills(square)).toEqual([]);
+    expect(defaultRegistry.fills(line)).toEqual([]);
+  });
+  it("bounds include the fill; a uniform scale scales the widths, a mirror keeps them", () => {
+    expect(defaultRegistry.bounds(wide)).toEqual({ minX: -1, minY: -1, maxX: 21, maxY: 1 });
+    expect(defaultRegistry.transform(wide, scaling(3))).toMatchObject({
+      widths: [
+        [6, 6],
+        [6, 0],
+        [0, 0],
+      ],
+    });
+    expect(defaultRegistry.transform(wide, reflection([0, 0], [1, 0]))).toMatchObject({
+      widths: wide.widths,
+    });
+  });
+});

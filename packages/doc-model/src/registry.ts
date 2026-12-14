@@ -66,6 +66,8 @@ export interface EntityKind<T extends Entity = Entity> {
    */
   snapPointsNear?(e: T, p: Vec2, r: number): SnapPoint[];
   primitivesNear?(e: T, p: Vec2, r: number): Primitive[];
+  /** Filled areas to draw under the curves (a wide polyline, a donut), as closed outlines. */
+  fills?(e: T): Vec2[][];
 }
 
 export interface EntityRegistry {
@@ -86,6 +88,8 @@ export interface EntityRegistry {
   snapPointsNear(e: Entity, p: Vec2, r: number): SnapPoint[];
   /** primitives within `r` of `p`, in primitives order. */
   primitivesNear(e: Entity, p: Vec2, r: number): Primitive[];
+  /** Filled outlines (world units); empty for most entities. */
+  fills(e: Entity): Vec2[][];
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: the registry erases per-type generics at its boundary
@@ -140,6 +144,7 @@ export const createRegistry = (kinds: readonly AnyKind[]): EntityRegistry => {
         ? k.snapPointsNear(e, p, r)
         : k.snapPoints(e).filter((s: SnapPoint) => distance(s.point, p) <= r);
     },
+    fills: (e) => get(e.type).fills?.(e) ?? [],
     primitivesNear: (e, p, r) => {
       const k = get(e.type);
       return k.primitivesNear

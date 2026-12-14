@@ -71,10 +71,24 @@ export const PolylineSchema = z
     pts: z.array(Vec2Schema).min(2),
     closed: z.boolean(),
     bulges: z.array(NumSchema).optional(),
+    /**
+     * `widths[i]`: [start, end] width of the segment from pts[i] (the closing one for the last
+     * point), as DXF's LWPOLYLINE. Absent: all zero (a thin line). Drawn filled; snaps, picks and
+     * trims use the centreline, as in the reference.
+     */
+    widths: z.array(z.tuple([NumSchema, NumSchema])).optional(),
   })
   .refine((p) => !p.bulges || p.bulges.length === p.pts.length, {
     message: "bulges needs one entry per point",
     path: ["bulges"],
+  })
+  .refine((p) => !p.widths || p.widths.length === p.pts.length, {
+    message: "widths needs one entry per point",
+    path: ["widths"],
+  })
+  .refine((p) => !p.widths || p.widths.every(([a, b]) => a >= 0 && b >= 0), {
+    message: "widths must not be negative",
+    path: ["widths"],
   });
 
 // A discriminated union picks the right schema by looking at the `type` field.

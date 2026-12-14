@@ -13,10 +13,22 @@ export const ShapeSchema = z.discriminatedUnion("type", [
     from: Vec2Schema,
     to: Vec2Schema,
   }),
+  /** `bulges` and `widths` as the entity stores them; absent means straight and thin. */
   z.strictObject({
     type: z.literal("polyline"),
     pts: z.array(Vec2Schema).min(2),
     closed: z.boolean(),
+    bulges: z.array(NumSchema).optional(),
+    widths: z.array(z.tuple([NumSchema, NumSchema])).optional(),
+  }),
+  /** A whole ellipse; with `from`/`to` an elliptical arc between those points, counter-clockwise. */
+  z.strictObject({
+    type: z.literal("ellipse"),
+    c: Vec2Schema,
+    major: Vec2Schema,
+    ratio: NumSchema,
+    from: Vec2Schema.optional(),
+    to: Vec2Schema.optional(),
   }),
 ]);
 export type Shape = z.infer<typeof ShapeSchema>;

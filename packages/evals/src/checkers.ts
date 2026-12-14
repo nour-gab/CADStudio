@@ -7,14 +7,40 @@ import { type CheckResult, type Shape, ShapeSchema } from "./task";
 export type Checker = (doc: Drawing, params: unknown, tolerance: number) => CheckResult;
 
 const near = (p: Vec2, q: Vec2, tol: number) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol;
-const samePts = (a: readonly Vec2[], b: readonly Vec2[], tol: number) =>
-  a.length === b.length && a.every((p, i) => near(p, b[i] as Vec2, tol));
+type Path = {
+  readonly pts: readonly Vec2[];
+  readonly bulges?: readonly number[];
+  readonly widths?: readonly (readonly [number, number])[];
+};
 
-/** Polylines: an open one may be drawn in either direction, a closed one from any vertex too. */
-const samePath = (a: readonly Vec2[], b: readonly Vec2[], closed: boolean, tol: number) => {
-  const orders = [b, [...b].reverse()];
-  if (!closed) return orders.some((o) => samePts(a, o, tol));
-  return orders.some((o) => o.some((_, k) => samePts(a, [...o.slice(k), ...o.slice(0, k)], tol)));
+/**
+ * Polylines: an open one may be drawn in either direction, a closed one from any vertex too.
+ * Walking a piece backwards flips its bulge and swaps its start and end widths.
+ */
+const samePath = (e: Path, s: Path, closed: boolean, tol: number) => {
+  const n = e.pts.length;
+  if (n !== s.pts.length) return false;
+  const pieces = closed ? n : n - 1;
+  const eb = (i: number) => e.bulges?.[i] ?? 0;
+  const ew = (i: number): readonly [number, number] => e.widths?.[i] ?? [0, 0];
+  const sw = (k: number): readonly [number, number] => s.widths?.[k] ?? [0, 0];
+  const tries = (start: number, dir: 1 | -1) => {
+    const at = (k: number) => (((start + dir * k) % n) + n) % n;
+    for (let k = 0; k < n; k++)
+      if (!near(e.pts[at(k)] as Vec2, s.pts[k] as Vec2, tol)) return false;
+    for (let k = 0; k < pieces; k++) {
+      // the entity's piece between at(k) and at(k + 1), as seen walking this way
+      const i = dir === 1 ? at(k) : at(k + 1);
+      const b = dir * eb(i);
+      const [w0, w1] = dir === 1 ? ew(i) : [ew(i)[1], ew(i)[0]];
+      const [x0, x1] = sw(k);
+      if (Math.abs(b - (s.bulges?.[k] ?? 0)) > tol) return false;
+      if (Math.abs(w0 - x0) > tol || Math.abs(w1 - x1) > tol) return false;
+    }
+    return true;
+  };
+  const starts = closed ? [...Array(n).keys()] : [0, n - 1];
+  return starts.some((k) => tries(k, 1) || tries(k, -1));
 };
 
 const matches = (e: Entity, s: Shape, tol: number): boolean => {
@@ -34,7 +60,20 @@ const matches = (e: Entity, s: Shape, tol: number): boolean => {
     );
   }
   if (e.type === "polyline" && s.type === "polyline")
-    return e.closed === s.closed && samePath(e.pts, s.pts, s.closed, tol);
+    return e.closed === s.closed && samePath(e, s, s.closed, tol);
+  if (e.type === "ellipse" && s.type === "ellipse") {
+    const minor: Vec2 = [-e.major[1] * e.ratio, e.major[0] * e.ratio];
+    const at = (t: number): Vec2 => [
+      e.c[0] + e.major[0] * Math.cos(t) + minor[0] * Math.sin(t),
+      e.c[1] + e.major[1] * Math.cos(t) + minor[1] * Math.sin(t),
+    ];
+    const neg: Vec2 = [-s.major[0], -s.major[1]];
+    const axis = near(e.major, s.major, tol) || (!s.from && near(e.major, neg, tol));
+    const whole = Math.abs(Math.abs(e.end - e.start) - 2 * Math.PI) < 1e-9 || e.end === e.start;
+    const ends =
+      s.from && s.to ? near(at(e.start), s.from, tol) && near(at(e.end), s.to, tol) : whole;
+    return near(e.c, s.c, tol) && Math.abs(e.ratio - s.ratio) <= tol && axis && ends;
+  }
   return false;
 };
 
@@ -45,7 +84,9 @@ const describe = (s: Shape) =>
       ? `circle at ${s.c} r=${s.r}`
       : s.type === "arc"
         ? `arc at ${s.c} r=${s.r} from ${s.from} to ${s.to}`
-        : `${s.closed ? "closed" : "open"} polyline ${s.pts.join(" ")}`;
+        : s.type === "ellipse"
+          ? `ellipse at ${s.c} major ${s.major} ratio ${s.ratio}`
+          : `${s.closed ? "closed" : "open"} polyline ${s.pts.join(" ")}`;
 
 /**
  * `shapes`: the drawing holds exactly these shapes, within the tolerance, nothing more. Score: the

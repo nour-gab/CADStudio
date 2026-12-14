@@ -93,6 +93,28 @@ const gridSvg = (camera: Camera, spacing: number, palette: Palette): string => {
     .join("\n");
 };
 
+/** Filled outlines (wide polylines, donuts), in the entity's colour, under its curves. */
+const fillSvg = (
+  camera: Camera,
+  fills: readonly (readonly Vec2[])[],
+  color: string,
+  faded: boolean,
+): string => {
+  if (fills.length === 0) return "";
+  const d = fills
+    .map(
+      (f) =>
+        `M${f
+          .map((p) => {
+            const [x, y] = worldToScreen(camera, p);
+            return `${n(x)},${n(y)}`;
+          })
+          .join("L")}Z`,
+    )
+    .join("");
+  return `<path d="${d}" fill="${esc(color)}" stroke="none"${faded ? ' fill-opacity="0.5"' : ""}/>`;
+};
+
 /** The entities' markup: depends only on the entities and the camera (cached by SvgRenderer). */
 export const entitiesSvg = (
   camera: Camera,
@@ -101,12 +123,15 @@ export const entitiesSvg = (
 ): string => {
   const box = screenBox(camera);
   return entities
-    .map((e) =>
-      shapeSvg(
-        pathData(toScreen(camera, e.primitives, box)),
-        e.selected ? palette.selected : e.color,
-        (e.dash ? ` stroke-dasharray="${e.dash}"` : "") + (e.faded ? ' stroke-opacity="0.5"' : ""),
-      ),
+    .map(
+      (e) =>
+        fillSvg(camera, e.fills, e.selected ? palette.selected : e.color, e.faded) +
+        shapeSvg(
+          pathData(toScreen(camera, e.primitives, box)),
+          e.selected ? palette.selected : e.color,
+          (e.dash ? ` stroke-dasharray="${e.dash}"` : "") +
+            (e.faded ? ' stroke-opacity="0.5"' : ""),
+        ),
     )
     .filter(Boolean)
     .join("\n");

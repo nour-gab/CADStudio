@@ -97,7 +97,8 @@ export type Answer =
       /** With `objects`: the point was a TAN or PER pick on this entity. */
       readonly on?: { readonly via: "tangent" | "perpendicular"; readonly ref: string };
     }
-  | { readonly kind: "number"; readonly n: number }
+  /** `at`: the point a distance or angle was given by (POLYGON's radius sets its rotation too). */
+  | { readonly kind: "number"; readonly n: number; readonly at?: Vec2 }
   | { readonly kind: "keyword"; readonly name: string }
   | { readonly kind: "selection"; readonly ids: readonly string[] }
   | { readonly kind: "text"; readonly text: string }
@@ -491,7 +492,7 @@ export class Runtime {
         return this.#feedPoint(frame, p, via, refs, deferred);
       }
       if (r.kind === "distance")
-        return this.#answer(frame, { kind: "number", n: distance(r.base, p) }, "");
+        return this.#answer(frame, { kind: "number", n: distance(r.base, p), at: p }, "");
       if (r.kind === "angle")
         return this.#answer(frame, { kind: "number", n: angleFrom(r.base, p) }, "", {
           point: p,
@@ -665,7 +666,11 @@ export class Runtime {
           return this.#answer(frame, { kind: "number", n: Number(raw) }, raw);
         const typed = parseTypedPoint(raw, last);
         if (typed?.ok)
-          return this.#answer(frame, { kind: "number", n: distance(r.base, typed.point) }, raw);
+          return this.#answer(
+            frame,
+            { kind: "number", n: distance(r.base, typed.point), at: typed.point },
+            raw,
+          );
         const k = keyword();
         return k
           ? this.#answer(frame, k, raw)

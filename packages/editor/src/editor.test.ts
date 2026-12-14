@@ -442,7 +442,7 @@ describe("undo inside a gesture steps back the gesture, not the drawing", () => 
     editor.typed("@10,0");
     editor.typed("@0,10");
     expect(editor.typed("u").ok).toBe(true); // PLINE's own Undo option
-    expect(editor.hint).toBe("Specify next point or [Undo]:");
+    expect(editor.hint).toBe("Specify next point or [Arc/Halfwidth/Length/Undo/Width]:");
     editor.key("Enter");
     expect(entities(editor)).toHaveLength(2);
     expect((entities(editor)[1] as Polyline).pts).toEqual([

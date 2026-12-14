@@ -359,7 +359,7 @@ describe("autocomplete", () => {
   it("by prefix of a name or alias, commands before system variables, each once", () => {
     expect(completions(defaultCommands, "ci")).toEqual(["CIRCLE", "CIRCLERAD"]);
     expect(completions(defaultCommands, "co")).toEqual(["COLORTHEME"]);
-    expect(completions(defaultCommands, "pl")).toEqual(["PLINE"]); // PL and POLYLINE both lead here
+    expect(completions(defaultCommands, "pl")).toEqual(["PLINE", "PLINEWID"]); // PL and POLYLINE both lead to PLINE once
     expect(completions(defaultCommands, "'set")).toEqual(["SETVAR"]);
     expect(completions(defaultCommands, " ")).toEqual([]);
   });
@@ -850,5 +850,182 @@ describe("Step 25: ARC, CIRCLE Ttr/Ttt, LINE and ARC continue", () => {
     s.type("LINE", "0,200", "100,200", "");
     s.type("CIRCLE", "T", "50,0", "50,200", "5"); // parallel lines 200 apart: no circle of radius 5
     expect(s.rt.message).toBe("Circle does not exist.");
+  });
+});
+
+describe("Step 25: PLINE arcs and widths", () => {
+  const lastPl = (s: ReturnType<typeof setup>) => s.ents().at(-1) as Polyline;
+
+  it("Arc mode: the default arc is tangent to the line before it; Line goes back", () => {
+    const s = setup();
+    s.type("PLINE", "0,0", "10,0", "A", "20,10", "L", "20,20", "");
+    const p = lastPl(s);
+    expect(p.pts).toEqual([
+      [0, 0],
+      [10, 0],
+      [20, 10],
+      [20, 20],
+    ]);
+    // a quarter turn left: bulge tan(90°/4)
+    expect(p.bulges?.[1]).toBeCloseTo(Math.tan(Math.PI / 8), 12);
+    expect(p.bulges?.[0]).toBe(0);
+    expect(p.bulges?.[2]).toBe(0);
+  });
+
+  it("tangent arcs chain: an S of two half circles turns left then right", () => {
+    const s = setup();
+    s.type("PLINE", "0,0", "10,0", "A", "10,10", "10,20", "");
+    const b = lastPl(s).bulges ?? [];
+    expect(b[1]).toBeCloseTo(1, 12); // half circle counter-clockwise
+    expect(b[2]).toBeCloseTo(-1, 12); // then clockwise, still tangent
+  });
+
+  it("Width carries the end width on; Close keeps it on the closing segment; PLINEWID remembers", () => {
+    const s = setup();
+    s.type("PLINE", "0,0", "W", "2", "4", "10,0", "10,10", "0,10", "C");
+    const p = lastPl(s);
+    expect(p.closed).toBe(true);
+    expect(p.widths).toEqual([
+      [2, 4],
+      [4, 4],
+      [4, 4],
+      [4, 4],
+    ]);
+    expect(s.vars.num("PLINEWID")).toBe(4);
+    s.type("PLINE", "0,0", "H", "1", "", "5,0", "");
+    expect(lastPl(s).widths?.[0]).toEqual([2, 2]);
+  });
+
+  it("Length goes on along the last direction; Undo takes the last segment back", () => {
+    const s = setup();
+    s.type("PLINE", "0,0", "0,10", "L", "5", "20,20", "U", "");
+    expect(lastPl(s).pts).toEqual([
+      [0, 0],
+      [0, 10],
+      [0, 15],
+    ]);
+  });
+
+  it("arc options: CEnter, Angle, Radius, Second pt, Direction, CLose", () => {
+    const s = setup();
+    s.type("PLINE", "10,0", "A", "CE", "0,0", "0,10", "");
+    expect(lastPl(s).bulges?.[0]).toBeCloseTo(Math.tan(Math.PI / 8), 12);
+    s.type("PLINE", "10,0", "A", "A", "180", "-10,0", "");
+    expect(lastPl(s).bulges?.[0]).toBeCloseTo(1, 12);
+    s.type("PLINE", "10,0", "A", "R", "10", "0,10", "");
+    expect(lastPl(s).bulges?.[0]).toBeCloseTo(Math.tan(Math.PI / 8), 12);
+    s.type("PLINE", "10,0", "A", "S", "0,10", "-10,0", "");
+    expect(lastPl(s).bulges?.[0]).toBeCloseTo(1, 12);
+    s.type("PLINE", "10,0", "A", "D", "270", "-10,0", "");
+    expect(lastPl(s).bulges?.[0]).toBeCloseTo(-1, 12); // leaves downwards: clockwise
+    s.type("PLINE", "0,0", "10,0", "10,10", "A", "CL");
+    const c = lastPl(s);
+    expect(c.closed).toBe(true);
+    // up from (10, 10), turning left back to (0, 0): a tangent arc of 270°, tan(270°/4)
+    expect(c.bulges?.[2]).toBeCloseTo(Math.tan((3 * Math.PI) / 8), 9);
+  });
+});
+
+describe("Step 25: RECTANG options, POLYGON, ELLIPSE, DONUT", () => {
+  type Ell = {
+    type: "ellipse";
+    c: number[];
+    major: number[];
+    ratio: number;
+    start: number;
+    end: number;
+  };
+  const last = (s: ReturnType<typeof setup>) => s.ents().at(-1) as unknown;
+  const near = (p: readonly number[] | undefined, q: readonly number[]) =>
+    expect(Math.hypot((p?.[0] ?? 0) - (q[0] ?? 0), (p?.[1] ?? 0) - (q[1] ?? 0))).toBeLessThan(1e-9);
+
+  it("RECTANG Fillet: eight points, an arc at each corner turning the same way", () => {
+    const s = setup();
+    s.type("RECTANG", "F", "2", "0,0", "10,5");
+    const p = last(s) as Polyline;
+    expect(p.pts).toHaveLength(8);
+    expect(p.bulges?.filter((b) => b !== 0)).toEqual(Array(4).fill(Math.tan(Math.PI / 8)));
+    expect(p.pts[0]).toEqual([0, 2]);
+    expect(p.pts[1]).toEqual([2, 0]);
+  });
+
+  it("RECTANG Chamfer, Width, and a fillet too big for the rectangle leaves it square", () => {
+    const s = setup();
+    s.type("RECTANG", "C", "1", "2", "0,0", "10,5");
+    const c = last(s) as Polyline;
+    expect(c.pts.slice(0, 2)).toEqual([
+      [0, 1],
+      [2, 0],
+    ]);
+    s.type("RECTANG", "W", "0.5", "0,0", "10,5");
+    expect((last(s) as Polyline).widths).toEqual(Array(4).fill([0.5, 0.5]));
+    s.type("RECTANG", "F", "4", "0,0", "10,5"); // 2·4 > 5
+    expect((last(s) as Polyline).pts).toHaveLength(4);
+  });
+
+  it("RECTANG Area, Dimensions (the point picks the quadrant) and Rotation", () => {
+    const s = setup();
+    s.type("RECTANG", "0,0", "A", "50", "L", "10");
+    expect((last(s) as Polyline).pts[2]).toEqual([10, 5]);
+    s.type("RECTANG", "0,0", "D", "4", "3", "-1,-1");
+    expect((last(s) as Polyline).pts[2]).toEqual([-4, -3]);
+    s.type("RECTANG", "0,0", "R", "90", "3,4"); // turned a quarter: the click is still the far corner
+    const r = last(s) as Polyline;
+    near(r.pts[2], [3, 4]);
+  });
+
+  it("POLYGON: typed radius puts the bottom edge flat; a point puts a vertex there; Circumscribed; Edge", () => {
+    const s = setup();
+    s.type("POLYGON", "6", "0,0", "I", "10");
+    const h = last(s) as Polyline;
+    expect(h.closed).toBe(true);
+    expect(h.pts).toHaveLength(6);
+    const ys = h.pts.map((p) => p[1]).sort((a, b) => a - b);
+    expect(ys[0]).toBeCloseTo(ys[1] as number, 12); // a horizontal bottom edge
+    s.type("POLYGON", "", "0,0", "", "0,10"); // Enter: 6 sides again, Inscribed
+    near((last(s) as Polyline).pts[0], [0, 10]);
+    s.type("POLYGON", "4", "0,0", "C", "5");
+    const sq = last(s) as Polyline;
+    for (const p of sq.pts) expect(Math.max(Math.abs(p[0]), Math.abs(p[1]))).toBeCloseTo(5, 12);
+    s.type("POLYGON", "3", "E", "0,0", "10,0");
+    const t = last(s) as Polyline;
+    near(t.pts[2], [5, 5 * Math.sqrt(3)]); // on the left of the edge
+    expect(s.vars.num("POLYSIDES")).toBe(3);
+  });
+
+  it("ELLIPSE: axis ends, Center, Rotation, the minor axis first, an elliptical arc", () => {
+    const s = setup();
+    s.type("ELLIPSE", "-10,0", "10,0", "5");
+    expect(last(s)).toMatchObject({ type: "ellipse", c: [0, 0], major: [10, 0], ratio: 0.5 });
+    s.type("ELLIPSE", "C", "0,0", "0,4", "8"); // the first axis is the minor one
+    const m = last(s) as Ell;
+    near(m.major, [-8, 0]);
+    expect(m.ratio).toBe(0.5);
+    s.type("ELLIPSE", "C", "0,0", "10,0", "R", "60");
+    expect((last(s) as Ell).ratio).toBeCloseTo(0.5, 12);
+    s.type("ELLIPSE", "A", "-10,0", "10,0", "5", "0", "90");
+    const a = last(s) as Ell;
+    expect(a.start).toBeCloseTo(0, 12);
+    expect(a.end).toBeCloseTo(Math.PI / 2, 12);
+  });
+
+  it("DONUT: a wide closed polyline of two half circles; centres until Enter; remembered diameters", () => {
+    const s = setup();
+    s.type("DONUT", "2", "6", "0,0", "20,0", "");
+    const d = last(s) as Polyline;
+    expect(d).toMatchObject({
+      closed: true,
+      bulges: [1, 1],
+      widths: [
+        [2, 2],
+        [2, 2],
+      ],
+    });
+    expect(d.pts).toEqual([
+      [18, 0],
+      [22, 0],
+    ]);
+    expect(s.ents()).toHaveLength(2);
+    expect(s.vars.num("DONUTOD")).toBe(6);
   });
 });

@@ -545,4 +545,140 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "CIRCLE T 10,0 0,10 8\n",
   },
+  {
+    id: "civil/kerb-return",
+    discipline: "civil",
+    difficulty: 3,
+    split: "train",
+    start: "",
+    instruction:
+      "Draw the kerb as ONE polyline 0.2 wide: straight from 0,0 to 50,0, then a curve tangent to it ending at 60,10, then straight to 60,50.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: false,
+          pts: [
+            [0, 0],
+            [50, 0],
+            [60, 10],
+            [60, 50],
+          ],
+          bulges: [0, 0.41421356237309503, 0, 0],
+          widths: [
+            [0.2, 0.2],
+            [0.2, 0.2],
+            [0.2, 0.2],
+            [0, 0],
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "PLINE 0,0 W 0.2 0.2 50,0 A 60,10 L 60,50 \n",
+  },
+  {
+    id: "mechanical/rounded-plate",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "train",
+    start: "",
+    instruction: "Draw a 100 by 60 plate from 0,0 with every corner rounded to radius 5.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [0, 5],
+            [5, 0],
+            [95, 0],
+            [100, 5],
+            [100, 55],
+            [95, 60],
+            [5, 60],
+            [0, 55],
+          ],
+          bulges: [
+            0.41421356237309503, 0, 0.41421356237309503, 0, 0.41421356237309503, 0,
+            0.41421356237309503, 0,
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "RECTANG F 5 0,0 100,60\n",
+  },
+  {
+    id: "mechanical/hex-nut",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "heldout",
+    start: "CIRCLE 0,0 10\n",
+    instruction:
+      "Draw the hexagon of a nut around the bolt circle: six sides, circumscribed about the circle (each side touches it), bottom side horizontal.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "circle", c: [0, 0], r: 10 },
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [5.773502691896, -10],
+            [11.547005383793, 0],
+            [5.773502691896, 10],
+            [-5.773502691896, 10],
+            [-11.547005383793, 0],
+            [-5.773502691896, -10],
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "POLYGON 6 0,0 C 10\n",
+  },
+  {
+    id: "architecture/elliptical-table",
+    discipline: "architecture",
+    difficulty: 2,
+    split: "train",
+    start: "",
+    instruction: "Draw an elliptical table top centred at 0,0, 1200 long along x and 800 wide.",
+    checker: "shapes",
+    params: {
+      shapes: [{ type: "ellipse", c: [0, 0], major: [600, 0], ratio: 0.6666666666666666 }],
+    },
+    tolerance: 0.001,
+    solution: "ELLIPSE C 0,0 600,0 400\n",
+  },
+  {
+    id: "electrical/solder-pads",
+    discipline: "electrical",
+    difficulty: 2,
+    split: "train",
+    start: "",
+    instruction:
+      "Place two solder pads (filled rings, inside diameter 1, outside diameter 3) centred at 0,0 and 10,0.",
+    checker: "shapes",
+    params: {
+      shapes: [0, 10].map((x) => ({
+        type: "polyline",
+        closed: true,
+        pts: [
+          [x - 1, 0],
+          [x + 1, 0],
+        ],
+        bulges: [1, 1],
+        widths: [
+          [1, 1],
+          [1, 1],
+        ],
+      })),
+    },
+    tolerance: 0.001,
+    solution: "DONUT 1 3 0,0 10,0 \n",
+  },
 ].map((t) => TaskSchema.parse(t));

@@ -1,11 +1,13 @@
 import { APP_COMMANDS } from "./commands/app";
 import { ARC } from "./commands/arc";
-import { CIRCLE, LINE, PLINE, RECTANG } from "./commands/draw";
+import { CIRCLE, LINE } from "./commands/draw";
 import { GRIP } from "./commands/grip";
 import { LAYER_COMMANDS } from "./commands/layer";
 import { ERASE, MOVE } from "./commands/modify";
+import { PLINE } from "./commands/pline";
 import { PROPERTY_COMMANDS } from "./commands/props";
 import { QSELECT, SELECTSIMILAR } from "./commands/select";
+import { DONUT, ELLIPSE, POLYGON, RECTANG } from "./commands/shapes";
 import { REDO, SETVAR, U, UNDO } from "./commands/utility";
 import type { CommandDef, CommandLookup } from "./runtime";
 import { VARS } from "./vars";
@@ -17,6 +19,9 @@ export const COMMANDS: readonly CommandDef[] = [
   ARC,
   RECTANG,
   PLINE,
+  POLYGON,
+  ELLIPSE,
+  DONUT,
   MOVE,
   ERASE,
   GRIP,
