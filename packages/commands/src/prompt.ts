@@ -14,9 +14,12 @@ export type KeywordMatch =
   | { readonly ok: true; readonly keyword: Keyword }
   | { readonly ok: false; readonly reason: "none" | "ambiguous" };
 
-/** Which keyword the user meant: its letters exactly, else the one keyword whose name starts so. */
+/**
+ * Which keyword the user meant: its letters exactly, else the one keyword whose name starts so.
+ * A leading `_` is the global (language-independent) form menus and scripts use: `_E` is `E`.
+ */
 export const matchKeyword = (text: string, keywords: readonly Keyword[]): KeywordMatch => {
-  const t = text.trim().toUpperCase();
+  const t = text.trim().replace(/^_/, "").toUpperCase();
   if (!t) return { ok: false, reason: "none" };
   const exact = keywords.find((k) => k.letters === t || k.name.toUpperCase() === t);
   if (exact) return { ok: true, keyword: exact };

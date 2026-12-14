@@ -1,8 +1,9 @@
-import { completions, OSNAP_OFF } from "@cadweb/commands";
+import { completions, OSNAP_OFF, type ShellAction } from "@cadweb/commands";
+import { layerThawed } from "@cadweb/doc-model";
 import type { Editor } from "@cadweb/editor";
 import { type BBox, bboxUnion } from "@cadweb/geometry";
 import { type Scene, SceneBuilder, SvgRenderer, sceneInput } from "@cadweb/renderer";
-import { pixelSize, screenToWorld, type Viewport } from "@cadweb/view";
+import { type Camera, pixelSize, screenToWorld, type Viewport } from "@cadweb/view";
 
 export type KeyInput = { key: string; ctrl?: boolean; shift?: boolean; alt?: boolean };
 
@@ -24,8 +25,18 @@ export type Status = {
   readonly history: readonly string[];
   /** Status-bar toggles, read from their system variables (no second source of truth). */
   readonly toggles: Readonly<Record<Toggle, boolean>>;
-  readonly theme: "dark" | "light";
+  readonly theme: Theme;
 };
+
+/** COLORTHEME 0, 1, 2. */
+export const THEMES = ["dark", "light", "contrast"] as const;
+export type Theme = (typeof THEMES)[number];
+
+/** One right-click menu entry: typed input (so the transcript shows it), or a view action. */
+export type MenuItem = { readonly label: string; readonly input: readonly string[] };
+
+/** ZOOM Previous remembers this many views, as the reference does. */
+export const ZOOM_HISTORY = 10;
 
 /** The status-bar toggles and their function keys, in the reference's order. */
 export const TOGGLES = [
@@ -79,11 +90,65 @@ export class Controller {
   #message: string | null = null;
   readonly #builder = new SceneBuilder();
   readonly #renderer = new SvgRenderer();
+  readonly #views: Camera[] = [];
+  /** What the app does for files and palettes (Documents and the workspace set it). */
+  app: ((action: ShellAction) => boolean) | null = null;
 
   constructor(
     readonly editor: Editor,
     readonly viewport: Viewport,
-  ) {}
+  ) {
+    editor.shell = (action) => this.#shell(action);
+  }
+
+  /** ZOOM is the view's own; files and palettes go to the app. */
+  #shell(action: ShellAction): boolean {
+    if (action.do !== "zoom") return this.app?.(action) ?? false;
+    if ("to" in action && action.to === "previous") {
+      const prev = this.#views.pop();
+      if (!prev) return false;
+      this.viewport.setCamera(prev);
+      return true;
+    }
+    const before = this.viewport.camera;
+    if ("to" in action) this.fitAll();
+    else if ("window" in action) this.viewport.fit(action.window, 0);
+    else this.viewport.zoomAt([before.width / 2, before.height / 2], action.scale);
+    if (this.viewport.camera !== before) {
+      this.#views.push(before);
+      if (this.#views.length > ZOOM_HISTORY) this.#views.shift();
+    }
+    return true;
+  }
+
+  /**
+   * The right-click menu. Null while a command runs: then right click is Enter, as before.
+   * Idle it offers what students reach for, as the reference's default shortcut menu does.
+   */
+  contextMenu(): MenuItem[] | null {
+    const e = this.editor;
+    if (e.busy) return null;
+    const items: MenuItem[] = [];
+    const last = e.runtime.lastCommand;
+    if (last) items.push({ label: `Repeat ${last}`, input: [""] });
+    if (e.selection.ids.length > 0)
+      items.push(
+        { label: "Erase", input: ["_ERASE"] },
+        { label: "Move", input: ["_MOVE"] },
+        { label: "Match Properties", input: ["_MATCHPROP"] },
+        { label: "Properties", input: ["_PROPERTIES"] },
+        { label: "Deselect All", input: [] },
+      );
+    if (e.engine.canUndo) items.push({ label: "Undo", input: ["_U"] });
+    items.push({ label: "Zoom Extents", input: ["_ZOOM", "_E"] });
+    return items;
+  }
+
+  /** A context-menu choice. Deselect has no command: it is the selection's own. */
+  choose(item: MenuItem): void {
+    if (item.input.length === 0) this.editor.selection.clear();
+    else this.run(item.input);
+  }
 
   // ---- pointer ----
 
@@ -95,9 +160,10 @@ export class Controller {
       return;
     }
     this.#message = null;
-    if (button === 2)
-      this.editor.key("Enter"); // finish a polyline without the keyboard
-    else if (button === 0) this.#send("down", x, y, shift);
+    // Right click finishes a command (a polyline) without the keyboard; idle it opens the menu.
+    if (button === 2) {
+      if (this.editor.busy) this.editor.key("Enter");
+    } else if (button === 0) this.#send("down", x, y, shift);
   }
 
   pointerMove(x: number, y: number, shift = false): void {
@@ -211,16 +277,22 @@ export class Controller {
     }
   }
 
+  /** Dark ↔ light; from high contrast back to dark. */
   toggleTheme(): void {
-    this.editor.vars.set("COLORTHEME", 1 - this.editor.vars.num("COLORTHEME"));
+    this.editor.vars.set("COLORTHEME", this.editor.vars.num("COLORTHEME") === 0 ? 1 : 0);
+  }
+  setTheme(theme: Theme): void {
+    this.editor.vars.set("COLORTHEME", THEMES.indexOf(theme));
   }
 
   // ---- view ----
 
-  /** Zoom to show every entity ("zoom extents"). Does nothing for an empty drawing. */
+  /** Zoom to show every entity not frozen ("zoom extents"). Does nothing for an empty drawing. */
   fitAll(): void {
     let box: BBox | undefined;
-    for (const id of this.editor.engine.doc.entities.ids()) {
+    const doc = this.editor.engine.doc;
+    for (const id of doc.entities.ids()) {
+      if (!layerThawed(doc, doc.entities.get(id)?.layerId ?? "")) continue;
       const b = this.editor.index.boundsOf(id);
       if (b) box = box ? bboxUnion(box, b) : b;
     }
@@ -255,7 +327,7 @@ export class Controller {
         SNAP: e.vars.num("SNAPMODE") === 1,
         OSNAP: (e.vars.num("OSMODE") & OSNAP_OFF) === 0 && e.vars.num("OSMODE") !== 0,
       },
-      theme: e.vars.num("COLORTHEME") === 1 ? "light" : "dark",
+      theme: THEMES[e.vars.num("COLORTHEME")] ?? "dark",
     };
   }
 

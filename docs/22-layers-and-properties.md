@@ -73,6 +73,70 @@ flowchart LR
 - [ ] `-LAYER` and `MATCHPROP` transcripts match.
 
 
+## How this step was built in the repo
+
+```mermaid
+flowchart TB
+  subgraph dm["doc-model"]
+    LR["layers.ts<br/>layerShown · layerThawed · layerLocked<br/>layerByName · currentLayerId (CLAYER)"]
+    LIN["lin.ts<br/>parseLin · CADWEB_LIN (our own)"]
+    PF["entities/fields.ts<br/>registry properties / setProperty"]
+  end
+  subgraph en["engine commands"]
+    LC["layer.create / update (all fields)<br/>layer.current · layer.delete<br/>entity.update · linetype.load"]
+  end
+  subgraph cm["commands (scripts)"]
+    CLI["-LAYER, LAYOFF/ON/FRZ/THW,<br/>LAYISO/UNISO, LAYCUR, LAYMCUR,<br/>LINETYPE, CHPROP, MATCHPROP"]
+  end
+  subgraph use["who reads the one visibility rule"]
+    SC["scene: off/frozen hidden,<br/>locked faded, dashes"]
+    SI["spatial index picks"]
+    SN["snap providers"]
+    RT["runtime ALL (thawed)"]
+    SEL["selection prune"]
+  end
+  subgraph web["apps/web"]
+    PM["palette-model.ts<br/>rows, VARIES, commands"]
+    PT["palettes.tsx<br/>Layer, Properties, Quick Properties,<br/>colour picker, layer dropdown"]
+  end
+  LR --> SC & SI & SN & RT & SEL
+  CLI --> LC
+  PM --> LC
+  PT -->|"editor.apply(cmd, 'LAYER')"| PM
+  PF --> PM
+```
+
+**What changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| the palettes type `-LAYER` and `CHPROP` | the palettes build engine commands (`palette-model.ts`) and run them with `editor.apply`, logged as a `LAYER` or `PROPERTIES` run | typed input cannot carry a layer name with a space (Space is Enter), and typing cancels the running command while the reference's palettes are modeless; every change still goes through the engine and U names it ([ADR 0020](adr/0020-shell-port-and-modeless-palettes.md)) |
+| the engine refuses edits on locked layers | locks stay an interaction rule (`editableIds`, the pick filter), as recorded in `editable.ts` | reversing a recorded decision needs its own ADR; the agent's scripts already go through `objects()`, which leaves locked entities out and says so |
+| current layer in the editor | `CLAYER`, a drawing variable holding a **name** (as in DXF): saved, undoable; a rename of the current layer carries `CLAYER` with it | it survives reload and is what scripts and the agent read |
+| `ALL` = visible | `ALL` = not frozen (off layers included), a point pick = on and thawed | the reference's behaviour (and its classic trap); frozen never selectable or snappable |
+| `MATCHPROP` with Settings | all five general properties, always; each destination pick applies at once (`single` selection request) | the parity transcript showed our first version needed an Enter after each pick |
+| LAYISO lock-and-fade setting | LAYISO turns the other layers off and remembers exactly which in `$LAYISO` (a drawing variable) | LAYUNISO restores only those, also after a reload; `shortcut:` lock-and-fade |
+| lineweight display | stored, edited, listed; not drawn yet | `LWDISPLAY` with the WebGL renderer (Step 29) |
+| bundled `.lin` | our own `cadweb.lin`: 8 families (DASHED, HIDDEN, CENTER, PHANTOM, DOT, DASHDOT, DIVIDE, BORDER) × normal, `2` (half), `X2` (double), in mm | no copied file; complex linetypes are skipped by the parser |
+
+Dashes are drawn in screen pixels from pattern × `LTSCALE` × entity `ltscale`; a pattern denser than 2 px per dash draws solid, as the reference does. Locked layers draw at 50 % opacity (the reference's `LAYLOCKFADECTL` default).
+
+**Tests:** layer rules (shown, thawed, CLAYER by name, fallback to 0); `.lin` parser (24 bundled linetypes, complex ones skipped); every editable property round-trips through `setProperty`, derived ones refuse, bulged polyline area; engine (new entities on CLAYER, rename keeps current, undo restores, freezing/deleting the current layer refused, frozen cannot become current, `entity.update` null = ByLayer, `linetype.load` by name); scene (off/frozen hidden, locked faded, dash arrays by zoom and LTSCALE; the diff and cache properties now include `dash` and `faded`); editor (frozen: not picked, not snapped, pruned from the selection; locked: snapped, not picked); runtime (LAYISO/LAYUNISO with one U, CHPROP and ByLayer, locked left out, LINETYPE wildcards); palette models (rows, U says LAYER, refused delete shows a message, VARIES, mixed types); 12 eval tasks with a new `props` checker, a test that every command has a task (utility, file, view and palette commands exempt) and a test that every task script ends back at `Command:` with no refused input; parity sessions `layer-cli` and `matchprop` (provisional); e2e (palette: new layer, current by double click, red by `-LAYER`, freeze hides it, render count unchanged by mouse moves).
+
+| Sabotage | Caught by |
+|---|---|
+| a palette change that skips the engine | 4 palette-model tests (hash, undo stack, U names LAYER) |
+| frozen layers still snappable | editor "layer states" test |
+| locked layers selectable for MOVE | 3 tests (editor, controller) |
+
+**API notes for later steps**
+
+- Visibility is one rule: `layerShown(doc, layerId)` for drawing, picking, snapping; `layerThawed` for `ALL` and extents; `editableIds` for locks. New consumers (grips in Step 23, the WebGL renderer) use these.
+- New entities take `ctx.layerId()` (= `currentLayerId(doc)`); engine create commands default to it too.
+- General properties: `entity.update {changes: [{id, set}]}`, `null` = ByLayer. Geometry fields: `registry.properties(e)` / `registry.setProperty(e, key, value)`; a new entity kind adds both (see `entities/fields.ts`).
+- `SelectionRequest.single`: the first pick answers (no Enter). `KeywordRequest.allowNone`: Enter answers `none` (option loops).
+- Eval tasks about properties use the `props` checker; `.scr` spacing is checked by the hygiene test.
+
 ## When the step is built
 
 Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

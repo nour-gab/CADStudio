@@ -330,6 +330,38 @@ describe("selecting", () => {
   });
 });
 
+describe("layer states (Step 22)", () => {
+  const onLayer = (editor: Editor, set: { frozen?: boolean; locked?: boolean }) => {
+    editor.engine.execute(createLayer({ name: "L" }));
+    const id = Object.values(editor.engine.doc.layers).find((l) => l.name === "L")?.id as string;
+    editor.engine.execute(createLine({ a: [0, 0], b: [10, 0], layerId: id }));
+    if (Object.keys(set).length) editor.engine.execute(updateLayer({ id, set }));
+  };
+  it("a frozen layer's entities cannot be picked, snapped to, or kept selected", () => {
+    const { editor } = make();
+    onLayer(editor, {});
+    editor.selection.set(ids(editor));
+    editor.engine.execute(
+      updateLayer({ id: entities(editor)[0]?.layerId as string, set: { frozen: true } }),
+    );
+    expect(editor.selection.ids).toEqual([]);
+    click(editor, [5, 0]);
+    expect(editor.selection.ids).toEqual([]);
+    editor.setTool("line");
+    at(editor, "move", [10.5, 0.5]);
+    expect(editor.snap).toBeNull(); // the endpoint 10,0 is on a frozen layer
+  });
+  it("a locked layer's entities still snap but cannot be picked for MOVE", () => {
+    const { editor } = make();
+    onLayer(editor, { locked: true });
+    click(editor, [5, 0]);
+    expect(editor.selection.ids).toEqual([]);
+    editor.setTool("line");
+    at(editor, "move", [10.5, 0.5]);
+    expect(editor.snap?.kind).toBe("endpoint");
+  });
+});
+
 describe("moving", () => {
   it("moves the selection: base point, then destination, with a ghost in between", () => {
     const { editor } = make();

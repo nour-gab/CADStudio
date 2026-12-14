@@ -48,6 +48,10 @@ export class Viewport {
   zoomAt(screenPoint: Vec2, factor: number): void {
     this.#set(zoomAt(this.#camera, screenPoint, factor));
   }
+  /** Back to a view seen before (ZOOM Previous), at the canvas's current size. */
+  setCamera(camera: Camera): void {
+    this.#set(resizeCamera(camera, this.#camera.width, this.#camera.height));
+  }
   fit(box: BBox, paddingPx?: number): void {
     this.#set(fitBounds(this.#camera, box, paddingPx));
   }

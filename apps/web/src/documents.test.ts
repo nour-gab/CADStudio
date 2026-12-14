@@ -115,3 +115,25 @@ describe("Documents", () => {
     expect(second.docs[0]?.id).not.toBe(first.docs[0]?.id); // it started a new drawing instead
   });
 });
+
+describe("Step 21: file commands typed at the command line", () => {
+  it("NEW, QSAVE, CLOSE typed in a drawing reach Documents; palettes go to onShell", async () => {
+    const { files, disk } = fakeFiles();
+    const docs = make(memoryDrawingStore(), files);
+    await docs.start();
+    type(docs, "CIRCLE", "0,0", "5");
+    type(docs, "QSAVE");
+    await new Promise((r) => setTimeout(r, 0));
+    expect([...disk.keys()]).toEqual(["Drawing1.cadweb"]);
+    type(docs, "NEW");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(docs.docs.map((d) => d.name)).toEqual(["Drawing1", "Drawing2"]);
+    type(docs, "CLOSE");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(docs.docs.map((d) => d.name)).toEqual(["Drawing1"]);
+    const asked: unknown[] = [];
+    docs.onShell = (a) => asked.push(a) > 0;
+    type(docs, "LA");
+    expect(asked).toEqual([{ do: "palette", name: "layers", open: true }]);
+  });
+});

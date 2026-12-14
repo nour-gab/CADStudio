@@ -18,6 +18,23 @@
   --ok: #a6e3a1; /* green */
   --error: #f38ba8; /* red */
 }
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --base: #000000;
+  --mantle: #000000;
+  --crust: #000000;
+  --surface0: #1f1f1f;
+  --surface1: #ffffff;
+  --surface2: #ffffff;
+  --overlay1: #ffffff;
+  --subtext0: #ffffff;
+  --text: #ffffff;
+  --accent: #00ffff;
+  --accent-2: #ffff00;
+  --warn: #ffff00;
+  --ok: #00ff00;
+  --error: #ff6b6b;
+}
 :root[data-theme="light"] {
   color-scheme: light;
   --base: #eff1f5;
@@ -55,6 +72,7 @@ body {
 .app {
   display: grid;
   grid-template-rows: auto auto auto 1fr auto auto auto;
+  grid-template-columns: minmax(0, 1fr); /* a wide ribbon scrolls; it never widens the page */
   height: 100%;
 }
 .spacer {
@@ -147,6 +165,7 @@ button.active {
   gap: 4px;
   padding: 6px 8px;
   background: var(--base);
+  overflow-x: auto;
 }
 .panel {
   display: flex;
@@ -204,7 +223,9 @@ button.active {
   background: var(--surface0);
 }
 .variants .menu,
-.recent .menu {
+.app-menu .menu,
+.color-picker .menu,
+.context-menu {
   position: absolute;
   z-index: 10;
   top: 100%;
@@ -219,12 +240,14 @@ button.active {
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
 }
 .variants .menu button,
-.recent .menu button {
+.app-menu .menu button,
+.context-menu.menu button {
   text-align: left;
   background: transparent;
 }
 .variants .menu button:hover,
-.recent .menu button:hover {
+.app-menu .menu button:hover,
+.context-menu.menu button:hover {
   background: var(--surface0);
 }
 
@@ -274,21 +297,6 @@ button.active {
 /* ---- drawings (Step 20) ---- */
 .loading {
   padding: 24px;
-}
-.recent {
-  position: relative;
-}
-.recent summary {
-  list-style: none;
-  padding: 2px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.recent summary::-webkit-details-marker {
-  display: none;
-}
-.recent summary:hover {
-  background: var(--surface0);
 }
 .file-tabs {
   display: flex;
@@ -437,4 +445,223 @@ button.active {
 }
 .statusbar .message {
   color: var(--warn);
+}
+
+/* ---------- Step 21: app menu, context menu, palettes (Step 22) ---------- */
+.app-menu,
+.color-picker {
+  position: relative;
+}
+.app-menu summary,
+.color-picker summary {
+  list-style: none;
+  cursor: pointer;
+}
+.app-menu summary::-webkit-details-marker,
+.color-picker summary::-webkit-details-marker {
+  display: none;
+}
+.app-menu .menu {
+  min-width: 220px;
+}
+.app-menu .menu button {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.app-menu kbd {
+  color: var(--subtext0);
+  font: inherit;
+}
+.menu-heading {
+  padding: 6px 8px 2px;
+  color: var(--subtext0);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.context-menu {
+  position: fixed;
+  top: auto;
+}
+.placeholder {
+  margin: 12px;
+  color: var(--subtext0);
+}
+.main {
+  display: flex;
+  min-height: 0;
+  position: relative;
+}
+.main[data-dock="left"] {
+  flex-direction: row-reverse;
+}
+.main .canvas {
+  flex: 1;
+}
+.palettes {
+  width: 340px;
+  overflow: auto;
+  background: var(--mantle);
+  border-left: 1px solid var(--surface0);
+}
+.palette header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: var(--crust);
+}
+.palette h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.palette h3 {
+  margin: 8px 8px 4px;
+  font-size: 11px;
+  color: var(--subtext0);
+  text-transform: uppercase;
+}
+.palette > header > button.close-palette {
+  padding: 0 6px;
+  background: transparent;
+}
+.palette-body {
+  padding: 6px;
+}
+.palette-tools {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.palette input,
+.palette select {
+  width: 100%;
+  min-width: 0;
+  background: var(--base);
+  color: var(--text);
+  border: 1px solid var(--surface1);
+  border-radius: 4px;
+  padding: 1px 4px;
+  font: inherit;
+}
+table.layers {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+table.layers th {
+  text-align: left;
+  color: var(--subtext0);
+  font-weight: 500;
+}
+table.layers td {
+  padding: 1px 2px;
+}
+table.layers tr.picked {
+  background: var(--surface0);
+}
+.flag {
+  width: 22px;
+  padding: 0;
+  background: transparent;
+}
+.flag.on {
+  color: var(--accent);
+}
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--surface2);
+  border-radius: 3px;
+  vertical-align: middle;
+}
+.color-menu {
+  width: 260px;
+  gap: 4px;
+}
+.aci-row,
+.aci-grid,
+.color-menu .by {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+}
+.aci-grid {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+}
+.aci {
+  width: auto;
+  min-width: 9px;
+  height: 10px;
+  padding: 0;
+  border-radius: 0;
+}
+.aci-row .aci {
+  width: 18px;
+  height: 14px;
+}
+.aci.on {
+  outline: 2px solid var(--text);
+}
+.true-color {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+dl.props {
+  display: grid;
+  grid-template-columns: 40% 60%;
+  gap: 2px 4px;
+  margin: 0;
+}
+dl.props .row {
+  display: contents;
+}
+dl.props dt {
+  color: var(--subtext0);
+  align-self: center;
+}
+dl.props dd {
+  margin: 0;
+}
+.object-type {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.varies,
+.empty {
+  color: var(--subtext0);
+}
+.quick-properties {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 260px;
+  background: var(--mantle);
+  border: 1px solid var(--surface1);
+  border-radius: 8px;
+}
+.layer-dropdown {
+  max-width: 160px;
+  background: var(--base);
+  color: var(--text);
+  border: 1px solid var(--surface1);
+  border-radius: 4px;
+}
+
+/* Commands without an icon of their own: compact text buttons, two rows per panel. */
+.panel .buttons.compact {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  gap: 2px 4px;
+  align-content: start;
+}
+.panel .buttons.compact .tool {
+  flex-direction: row;
+  padding: 2px 8px;
+  white-space: nowrap;
 }

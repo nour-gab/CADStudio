@@ -160,7 +160,7 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
   it("ribbon Circle ▾ 2-Point, two clicks; F3 and the theme button change the status bar and canvas", async () => {
     const { page, errors, centre } = await open();
     await page.click('summary[aria-label="Circle options"]');
-    await page.click('button[role="menuitem"]:nth-child(2)'); // 2-Point
+    await page.click('.variants[open] button[role="menuitem"]:nth-child(2)'); // 2-Point
     await shows(page, "hint", "Specify first end point of circle's diameter:");
     await shows(page, "history", /Command: _CIRCLE[\s\S]*2P/); // a click is typing
     await page.mouse.click(centre.x, centre.y);
@@ -180,6 +180,56 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     await page.click("button.theme");
     await page.waitForSelector(`[data-testid="canvas"] rect[fill="${fills[after]}"]`);
     expect(await page.$eval("html", (h) => h.dataset.theme)).toBe(after);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("Layer palette: new layer, make it current, colour by -LAYER, freeze it; a mouse move does not re-render the palette (Steps 21-22)", async () => {
+    const { page, errors, centre } = await open();
+    const bar = 'input[aria-label="command line"]';
+    const typeAll = async (...inputs: string[]) => {
+      for (const t of inputs) {
+        await page.type(bar, t);
+        await page.keyboard.press("Enter");
+      }
+    };
+    await typeAll("LA"); // LAYER opens the palette
+    await page.waitForSelector('[data-testid="layer-palette"]');
+    await page.click('[data-testid="layer-palette"] .palette-tools button'); // New layer
+    await page.waitForSelector('input[aria-label="Name of layer Layer1"]');
+    await page.click('input[aria-label="Name of layer Layer1"]', { count: 2 }); // double click: current
+    await page.waitForFunction(
+      () =>
+        (document.querySelector('[data-testid="layer-dropdown"]') as HTMLSelectElement)
+          ?.selectedOptions[0]?.textContent === "Layer1",
+    );
+    await typeAll("L", "0,0", "100,0", "", "-LAYER", "C", "1", "", "");
+    await shows(page, "count", "1 entity");
+    await page.waitForSelector('svg path[stroke="#ff0000"]'); // ByLayer: the layer's red
+
+    // a mouse move redraws the canvas, not the palette
+    const renders = () =>
+      page.$eval('[data-testid="layer-palette"]', (el) => el.getAttribute("data-render-count"));
+    const before = await renders();
+    for (let i = 0; i < 5; i++) await page.mouse.move(centre.x + i * 7, centre.y + i * 3);
+    await shows(page, "cursor", /\d/);
+    expect(await renders()).toBe(before);
+
+    // layer 0 current from the ribbon list, then freeze Layer1: its line disappears, still counted
+    const layer0 = await page.$eval(
+      '[data-testid="layer-dropdown"] option',
+      (o) => (o as HTMLOptionElement).value,
+    );
+    await page.select('[data-testid="layer-dropdown"]', layer0);
+    await page.click('button[aria-label="Layer1: frozen"]');
+    await page.waitForFunction(() => !document.querySelector('svg path[stroke="#ff0000"]'));
+    await shows(page, "count", "1 entity");
+
+    // idle right click: the context menu; Zoom Extents is typed through ZOOM
+    await page.mouse.click(centre.x, centre.y, { button: "right" });
+    await page.waitForSelector('[data-testid="context-menu"]');
+    await page.click('[data-testid="context-menu"] button:last-child');
+    await shows(page, "history", /_ZOOM/);
     expect(errors).toEqual([]);
     await page.close();
   });

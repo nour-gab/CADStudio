@@ -1,14 +1,36 @@
 import { type RibbonButton, ribbonPanels } from "@cadweb/commands";
 import type { DrawingMeta } from "@cadweb/engine";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type Controller, opensCommandBar, TOGGLES } from "./controller";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type Controller, type MenuItem, opensCommandBar, THEMES, TOGGLES } from "./controller";
 import { type Doc, Documents } from "./documents";
+import { typedFor } from "./keymap";
+import { type Apply, LayerDropdown, LayerPalette, PropertiesPalette } from "./palettes";
 import { browserFiles, browserLocks } from "./persist/browser-ports";
 import { openIdbStore } from "./persist/idb";
 import { storagePreferences } from "./session";
+import { Workspace as WorkspaceStore } from "./workspace";
 
-type Tab = "Home" | "View";
-const TABS: readonly Tab[] = ["Home", "View"];
+type Tab = "Home" | "Insert" | "Annotate" | "View";
+const TABS: readonly Tab[] = ["Home", "Insert", "Annotate", "View"];
+/** Commands that have an icon in style.css; the others are compact text buttons. */
+const ICONS = new Set(["LINE", "CIRCLE", "RECTANG", "PLINE", "MOVE", "ERASE"]);
+const THEME_LABEL = { dark: "Dark (Mocha)", light: "Light (Latte)", contrast: "High contrast" };
+
+/** Re-render when something outside React changes (palettes open, the drawings list). */
+const useStore = (store: { subscribe(l: () => void): () => void }): number => {
+  const s = useMemo(() => {
+    let version = 0;
+    return {
+      subscribe: (notify: () => void) =>
+        store.subscribe(() => {
+          version++;
+          notify();
+        }),
+      snapshot: () => version,
+    };
+  }, [store]);
+  return useSyncExternalStore(s.subscribe, s.snapshot);
+};
 
 /** Re-render whenever the editor or the viewport changes. A counter is the cheap "version" token. */
 const useSession = (session: Controller): number => {
@@ -33,22 +55,6 @@ const useSession = (session: Controller): number => {
   return useSyncExternalStore(store.subscribe, store.snapshot);
 };
 
-/** Re-render when the list of drawings, the active one, or a save state changes. */
-const useDocuments = (docs: Documents): number => {
-  const store = useMemo(() => {
-    let version = 0;
-    return {
-      subscribe: (notify: () => void) =>
-        docs.subscribe(() => {
-          version++;
-          notify();
-        }),
-      snapshot: () => version,
-    };
-  }, [docs]);
-  return useSyncExternalStore(store.subscribe, store.snapshot);
-};
-
 /** What the status bar says about saving: the log is the save, so this is about the browser copy. */
 const saveState = (d: Doc): string => {
   const { pending, error } = d.log.state;
@@ -61,23 +67,33 @@ const saveState = (d: Doc): string => {
  * workspace. Storage is asked to be persistent so the browser does not evict drawings under pressure.
  */
 export function App() {
-  const [docs, setDocs] = useState<Documents | null>(null);
+  const [docs, setDocs] = useState<{ docs: Documents; ws: WorkspaceStore } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
     void (async () => {
       try {
         void navigator.storage?.persist?.();
+        const prefs = storagePreferences(
+          typeof localStorage === "undefined" ? undefined : localStorage,
+        );
         const d = new Documents({
           store: await openIdbStore(),
           files: browserFiles(),
           locks: browserLocks(),
-          prefs: storagePreferences(typeof localStorage === "undefined" ? undefined : localStorage),
+          prefs,
           // Safari has no requestIdleCallback
           idle: (f) =>
             "requestIdleCallback" in globalThis ? requestIdleCallback(() => f()) : setTimeout(f, 0),
         });
+        const ws = new WorkspaceStore(prefs);
+        // LAYER, PROPERTIES typed anywhere open their palette.
+        d.onShell = (a) => {
+          if (a.do !== "palette") return false;
+          ws.palette(a.name, a.open);
+          return true;
+        };
         await d.start();
-        setDocs(d);
+        setDocs({ docs: d, ws });
       } catch (e) {
         setFailed(e instanceof Error ? e.message : String(e));
       }
@@ -85,7 +101,7 @@ export function App() {
   }, []);
   if (failed) return <p className="loading">Cannot start: {failed}</p>;
   if (!docs) return <p className="loading">Opening drawings…</p>;
-  return <Workspace docs={docs} />;
+  return <Workspace docs={docs.docs} ws={docs.ws} />;
 }
 
 /** ", L" for a tooltip: the command's first alias, the one students type. */
@@ -114,8 +130,10 @@ const keyOf = (e: KeyboardEvent) => ({
  * The DOM shell. It converts browser events to numbers for the Controller and prints what the
  * Controller computes (frame, status). No geometry, no tool logic, no undo logic lives here.
  */
-function Workspace({ docs }: { docs: Documents }) {
-  useDocuments(docs);
+function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
+  useStore(docs);
+  useStore(ws);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const doc = docs.active;
   const session = doc.controller;
   useSession(session);
@@ -130,6 +148,9 @@ function Workspace({ docs }: { docs: Documents }) {
   const { editor, viewport } = session;
   const [tab, setTab] = useState<Tab>("Home");
   const panels = useMemo(() => ribbonPanels(editor.commands), [editor]);
+  const apply = useCallback<Apply>((c, name) => editor.apply(c, name), [editor]);
+  const closeLayers = useCallback(() => ws.palette("layers", false), [ws]);
+  const closeProps = useCallback(() => ws.palette("properties", false), [ws]);
 
   const local = (e: { clientX: number; clientY: number }) => localTo(canvas.current, e);
 
@@ -163,17 +184,15 @@ function Workspace({ docs }: { docs: Documents }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keyOf(e);
-      // File keys work everywhere, also while typing in the command line.
-      if (k.ctrl && !k.alt && (e.key === "s" || e.key === "S")) {
+      // Bound keys (keymap.ts) work everywhere, also while typing in the command line. They are
+      // the reference's ^C^C macros: cancel what runs, then type the command (the transcript shows it).
+      const bound = typedFor(k);
+      if (bound) {
         e.preventDefault();
-        void docs.save(k.shift);
+        session.run(bound);
         return;
       }
-      if (k.ctrl && !k.alt && !k.shift && e.key === "o") {
-        e.preventDefault();
-        void docs.openFile();
-        return;
-      }
+      if (e.key === "Escape") setMenu(null);
       if (e.key === "F2") {
         e.preventDefault();
         setShowHistory((v) => !v);
@@ -198,7 +217,7 @@ function Workspace({ docs }: { docs: Documents }) {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [session, docs]);
+  }, [session]);
 
   // Leaving: snapshot when the page is hidden (it may never come back), and warn before closing
   // while writes are still on their way to disk.
@@ -239,7 +258,9 @@ function Workspace({ docs }: { docs: Documents }) {
         onClick={() => run(b.input)}
         title={`${b.label} (${b.command}${aliasOf(session, b.command)})`}
       >
-        <span className={`icon icon-${b.command.toLowerCase()}`} aria-hidden="true" />
+        {ICONS.has(b.command) && (
+          <span className={`icon icon-${b.command.toLowerCase()}`} aria-hidden="true" />
+        )}
         {b.label}
       </button>
       {b.variants.length > 0 && (
@@ -275,49 +296,76 @@ function Workspace({ docs }: { docs: Documents }) {
   return (
     <div className="app">
       <header className="titlebar">
-        <span className="brand" aria-hidden="true">
-          cw
-        </span>
+        <details
+          className="app-menu"
+          onToggle={(e) => {
+            if (e.currentTarget.open) void docs.recent().then(setRecent);
+          }}
+        >
+          <summary className="brand" title="Application menu" aria-label="Application menu">
+            cw
+          </summary>
+          <div className="menu" role="menu">
+            {(
+              [
+                ["New", "_NEW", "Alt+N"],
+                ["Open…", "_OPEN", "Ctrl+O"],
+                ["Save", "_QSAVE", "Ctrl+S"],
+                ["Save As…", "_SAVEAS", "Ctrl+Shift+S"],
+              ] as const
+            ).map(([label, cmd, key]) => (
+              <button
+                key={cmd}
+                type="button"
+                role="menuitem"
+                onClick={(e) => {
+                  e.currentTarget.closest("details")?.removeAttribute("open");
+                  run([cmd]);
+                }}
+              >
+                {label}
+                <kbd>{key}</kbd>
+              </button>
+            ))}
+            <button type="button" role="menuitem" disabled title="DXF export comes with Step 30">
+              Export…
+            </button>
+            <div className="menu-heading">Recent</div>
+            {recent.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="menuitem"
+                onClick={(e) => {
+                  e.currentTarget.closest("details")?.removeAttribute("open");
+                  void docs.openRecent(m.id);
+                }}
+              >
+                {m.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={(e) => {
+                e.currentTarget.closest("details")?.removeAttribute("open");
+                run(["_CLOSE"]);
+              }}
+            >
+              Close
+            </button>
+          </div>
+        </details>
         <div className="qat" role="toolbar" aria-label="quick access">
-          <button type="button" onClick={() => void docs.create()} title="New drawing">
+          <button type="button" onClick={() => run(["_NEW"])} title="New drawing (Alt+N)">
             New
           </button>
-          <button
-            type="button"
-            onClick={() => void docs.openFile()}
-            title="Open a .cadweb file (Ctrl+O)"
-          >
+          <button type="button" onClick={() => run(["_OPEN"])} title="Open a .cadweb file (Ctrl+O)">
             Open
           </button>
-          <button type="button" onClick={() => void docs.save()} title="Save (Ctrl+S)">
+          <button type="button" onClick={() => run(["_QSAVE"])} title="Save (Ctrl+S)">
             Save
           </button>
-          <button type="button" onClick={() => void docs.save(true)} title="Save As (Ctrl+Shift+S)">
-            Save As
-          </button>
-          <details
-            className="recent"
-            onToggle={(e) => {
-              if (e.currentTarget.open) void docs.recent().then(setRecent);
-            }}
-          >
-            <summary title="Recent drawings">Recent</summary>
-            <div className="menu" role="menu">
-              {recent.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="menuitem"
-                  onClick={(e) => {
-                    e.currentTarget.closest("details")?.removeAttribute("open");
-                    void docs.openRecent(m.id);
-                  }}
-                >
-                  {m.name}
-                </button>
-              ))}
-            </div>
-          </details>
           <button type="button" onClick={() => run(["_U"])} title="Undo (Ctrl+Z)">
             ↶
           </button>
@@ -358,35 +406,62 @@ function Workspace({ docs }: { docs: Documents }) {
           {tab === "Home" &&
             panels.map((p) => (
               <section key={p.name} className="panel" aria-label={p.name}>
-                <div className="buttons">{p.buttons.map(ribbonButton)}</div>
+                <div
+                  className={
+                    p.buttons.every((b) => ICONS.has(b.command)) ? "buttons" : "buttons compact"
+                  }
+                >
+                  {p.name === "Layers" && <LayerDropdown doc={editor.engine.doc} apply={apply} />}
+                  {p.buttons.map(ribbonButton)}
+                </div>
                 <h2>{p.name}</h2>
               </section>
             ))}
+          {(tab === "Insert" || tab === "Annotate") && (
+            <p className="placeholder">
+              {tab === "Insert"
+                ? "Blocks and references come in a later step."
+                : "Text, dimensions and hatches come in a later step."}
+            </p>
+          )}
           {tab === "View" && (
             <>
               <section className="panel" aria-label="Navigate">
                 <div className="buttons">
-                  <button
-                    type="button"
-                    className="tool"
-                    onClick={() => session.fitAll()}
-                    title="Zoom to the whole drawing"
-                  >
-                    Extents
-                  </button>
+                  {(
+                    [
+                      ["Extents", "_E", "Zoom to the whole drawing (ZOOM E)"],
+                      ["Window", "_W", "Zoom to a window you pick (ZOOM W)"],
+                      ["Previous", "_P", "Back to the previous view (ZOOM P)"],
+                    ] as const
+                  ).map(([label, opt, title]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      className="tool"
+                      onClick={() => run(["_ZOOM", opt])}
+                      title={title}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
                 <h2>Navigate</h2>
               </section>
               <section className="panel" aria-label="Interface">
                 <div className="buttons">
-                  <button
-                    type="button"
-                    className="tool"
-                    onClick={() => session.toggleTheme()}
-                    title="Switch between Catppuccin Mocha and Latte (COLORTHEME)"
-                  >
-                    {status.theme === "dark" ? "Light theme" : "Dark theme"}
-                  </button>
+                  {THEMES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className={status.theme === t ? "tool active" : "tool"}
+                      aria-pressed={status.theme === t}
+                      onClick={() => session.setTheme(t)}
+                      title={`${THEME_LABEL[t]} (COLORTHEME ${THEMES.indexOf(t)})`}
+                    >
+                      {THEME_LABEL[t]}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     className={showHistory ? "tool active" : "tool"}
@@ -397,6 +472,30 @@ function Workspace({ docs }: { docs: Documents }) {
                   </button>
                 </div>
                 <h2>Interface</h2>
+              </section>
+              <section className="panel" aria-label="Palettes">
+                <div className="buttons">
+                  {(["layers", "properties"] as const).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      className={ws.state.palettes[p] ? "tool active" : "tool"}
+                      aria-pressed={ws.state.palettes[p]}
+                      onClick={() => ws.palette(p)}
+                    >
+                      {p === "layers" ? "Layers" : "Properties"}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="tool"
+                    onClick={() => ws.dock(ws.state.dock === "right" ? "left" : "right")}
+                    title="Dock the palettes on the other side"
+                  >
+                    Dock {ws.state.dock === "right" ? "left" : "right"}
+                  </button>
+                </div>
+                <h2>Palettes</h2>
               </section>
             </>
           )}
@@ -438,35 +537,96 @@ function Workspace({ docs }: { docs: Documents }) {
         </button>
       </div>
 
-      <div
-        ref={canvas}
-        className="canvas"
-        data-testid="canvas"
-        role="application"
-        aria-label="drawing canvas"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" takes keyboard input
-        tabIndex={0}
-        onPointerDown={(e) => {
-          e.currentTarget.focus(); // keys now go to the drawing, not the command bar
-          e.currentTarget.setPointerCapture(e.pointerId);
-          const [x, y] = local(e);
-          session.pointerDown(x, y, e.button, e.shiftKey);
-        }}
-        onPointerMove={(e) => {
-          const [x, y] = local(e);
-          session.pointerMove(x, y, e.shiftKey);
-        }}
-        onPointerUp={(e) => {
-          const [x, y] = local(e);
-          session.pointerUp(x, y, e.button, e.shiftKey);
-        }}
-        onPointerCancel={() => session.pointerCancel()}
-        onContextMenu={(e) => e.preventDefault()} // right click is Enter
-        // Safe: the SVG renderer normalizes colours to #rrggbb and escapes every attribute
-        // (see the renderer's tests). React only touches the DOM when the string changes.
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: output of our own escaping renderer
-        dangerouslySetInnerHTML={{ __html: svg }}
-      />
+      <div className="main" data-dock={ws.state.dock}>
+        <div
+          ref={canvas}
+          className="canvas"
+          data-testid="canvas"
+          role="application"
+          aria-label="drawing canvas"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" takes keyboard input
+          tabIndex={0}
+          onPointerDown={(e) => {
+            setMenu(null);
+            e.currentTarget.focus(); // keys now go to the drawing, not the command bar
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const [x, y] = local(e);
+            session.pointerDown(x, y, e.button, e.shiftKey);
+          }}
+          onPointerMove={(e) => {
+            const [x, y] = local(e);
+            session.pointerMove(x, y, e.shiftKey);
+          }}
+          onPointerUp={(e) => {
+            const [x, y] = local(e);
+            session.pointerUp(x, y, e.button, e.shiftKey);
+          }}
+          onPointerCancel={() => session.pointerCancel()}
+          onContextMenu={(e) => {
+            e.preventDefault(); // while a command runs right click was Enter (pointerDown)
+            const items = session.contextMenu();
+            if (items) setMenu({ x: e.clientX, y: e.clientY, items });
+          }}
+          // Safe: the SVG renderer normalizes colours to #rrggbb and escapes every attribute
+          // (see the renderer's tests). React only touches the DOM when the string changes.
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: output of our own escaping renderer
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+        {(ws.state.palettes.layers || ws.state.palettes.properties) && (
+          <aside className="palettes" aria-label="palettes">
+            {ws.state.palettes.layers && (
+              <LayerPalette doc={editor.engine.doc} apply={apply} onClose={closeLayers} />
+            )}
+            {ws.state.palettes.properties && (
+              <PropertiesPalette
+                doc={editor.engine.doc}
+                registry={editor.engine.registry}
+                selection={editor.selection.ids}
+                apply={apply}
+                onClose={closeProps}
+              />
+            )}
+          </aside>
+        )}
+        {!ws.state.palettes.properties &&
+          editor.vars.num("QPMODE") === 1 &&
+          editor.selection.ids.length > 0 && (
+            <div className="quick-properties">
+              <PropertiesPalette
+                quick
+                doc={editor.engine.doc}
+                registry={editor.engine.registry}
+                selection={editor.selection.ids}
+                apply={apply}
+                onClose={() => editor.vars.set("QPMODE", 0)}
+              />
+            </div>
+          )}
+      </div>
+      {menu && (
+        <div
+          className="context-menu menu"
+          role="menu"
+          data-testid="context-menu"
+          style={{ left: menu.x, top: menu.y }}
+          onPointerLeave={() => setMenu(null)}
+        >
+          {menu.items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenu(null);
+                session.choose(item);
+                canvas.current?.focus();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="layout-tabs" role="tablist" aria-label="model and layouts">
         <button type="button" role="tab" aria-selected className="layout-tab active">

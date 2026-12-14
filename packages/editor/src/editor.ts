@@ -7,10 +7,11 @@ import {
   OSNAP_BITS,
   OSNAP_OFF,
   Runtime,
+  type ShellAction,
   Vars,
 } from "@cadweb/commands";
 import { currentLayerId, type Entity, type EntityRegistry } from "@cadweb/doc-model";
-import { deleteEntities, type Engine, setCurrentLayer } from "@cadweb/engine";
+import { type Command, deleteEntities, type Engine, setCurrentLayer } from "@cadweb/engine";
 import type { Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError } from "@cadweb/ops";
 import { Selection } from "./selection";
@@ -80,6 +81,8 @@ export class Editor {
   readonly runtime: Runtime;
   readonly commands: CommandRegistry;
   readonly #registry: EntityRegistry;
+  /** The app around the editor (files, palettes, view): ZOOM, QSAVE, LAYER... reach it here. */
+  shell: ((action: ShellAction) => boolean) | null = null;
 
   #select: SelectState = selectTool.initial();
   #cursor: Vec2 | null = null;
@@ -110,6 +113,7 @@ export class Editor {
         layerId: () => this.layerId,
         selection: () => this.selection.ids,
         tolerance: () => this.#tolerance(),
+        shell: (action) => this.shell?.(action) ?? false,
       },
       this.commands,
     );
@@ -222,9 +226,18 @@ export class Editor {
   /** Make a layer current (sets CLAYER through the engine). False if it is missing or frozen. */
   setLayer(layerId: string): boolean {
     if (layerId === this.layerId) return !!this.engine.doc.layers[layerId];
+    return this.apply(setCurrentLayer({ id: layerId }), "LAYER");
+  }
+
+  /**
+   * A palette's change (Layer, Properties): an engine command, run without cancelling the command
+   * in progress (palettes are modeless, as in the reference). Logged as a run named `name`, so U
+   * takes it back and says so. An OpError becomes the status-bar message; false then.
+   */
+  apply(command: Command, name: string): boolean {
     let ok = false;
     this.#batch(() => {
-      ok = this.#guard(() => this.engine.execute(setCurrentLayer({ id: layerId })));
+      ok = this.#guard(() => this.engine.execute(command, { run: { name } }));
     });
     return ok;
   }

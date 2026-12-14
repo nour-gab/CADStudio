@@ -62,6 +62,7 @@ describe("prompts and keywords", () => {
     expect(name("erase")).toBe("eRase");
     expect(name("un")).toBe("Undo");
     expect(name("3p")).toBe("3P");
+    expect(name("_R")).toBe("eRase"); // the global form, as menus and scripts send it
     expect(name("x")).toBe("none");
     expect(matchKeyword("c", [kw("CEnter"), kw("CLose")])).toEqual({
       ok: false,

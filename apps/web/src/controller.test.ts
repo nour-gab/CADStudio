@@ -1,12 +1,13 @@
 import { headlessRuntime } from "@cadweb/commands";
 import { Editor } from "@cadweb/editor";
-import { createLayer, memorySink, updateLayer } from "@cadweb/engine";
+import { createLayer, createLine, memorySink, updateLayer } from "@cadweb/engine";
 import { createTestEngine } from "@cadweb/engine/testkit";
 import { createCamera, screenToWorld, Viewport } from "@cadweb/view";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   Controller,
+  type MenuItem,
   opensCommandBar,
   WHEEL_LINE_PX,
   WHEEL_MAX_PX,
@@ -542,5 +543,53 @@ describe("Controller: one runtime for every client", () => {
     }
     expect(editor.history).toEqual(headless.history);
     expect(editor.history.length).toBeGreaterThan(10);
+  });
+});
+
+describe("Step 21: ZOOM, the context menu, themes", () => {
+  it("ZOOM Window then Previous comes back; Extents skips frozen layers", () => {
+    const { editor, viewport, c } = make();
+    const start = viewport.camera;
+    editor.typed("ZOOM");
+    editor.typed("0,0");
+    editor.typed("100,100");
+    expect(viewport.camera).not.toBe(start);
+    editor.typed("Z");
+    editor.typed("P");
+    expect(viewport.camera).toMatchObject({ cx: start.cx, cy: start.cy, zoom: start.zoom });
+    editor.engine.execute(createLayer({ name: "F" }));
+    const f = Object.values(editor.engine.doc.layers).find((l) => l.name === "F")?.id as string;
+    editor.typed("CIRCLE");
+    editor.typed("0,0");
+    editor.typed("10");
+    editor.engine.execute(createLine({ a: [1000, 0], b: [2000, 0], layerId: f }));
+    editor.engine.execute(updateLayer({ id: f, set: { frozen: true } }));
+    c.run(["_ZOOM", "_E"]);
+    const [x] = screenToWorld(viewport.camera, [viewport.camera.width, 0]);
+    expect(x).toBeLessThan(100); // fitted to the circle, not to the frozen line at x = 2000
+  });
+
+  it("right click: Enter while a command runs, a menu when idle, with selection items", () => {
+    const { editor, c } = make();
+    editor.typed("LINE");
+    expect(c.contextMenu()).toBeNull();
+    c.key({ key: "Escape" });
+    editor.typed("CIRCLE");
+    editor.typed("0,0");
+    editor.typed("5");
+    expect(c.contextMenu()?.map((i) => i.label)).toEqual(["Repeat CIRCLE", "Undo", "Zoom Extents"]);
+    click(c, 405, 300); // on the circle: selected
+    const menu = c.contextMenu() ?? [];
+    expect(menu.map((i) => i.label)).toContain("Erase");
+    c.choose(menu.find((i) => i.label === "Erase") as MenuItem);
+    expect(count(editor)).toBe(0);
+  });
+
+  it("COLORTHEME 2 is high contrast; the toggle goes back to dark", () => {
+    const { c } = make();
+    c.setTheme("contrast");
+    expect(c.status().theme).toBe("contrast");
+    c.toggleTheme();
+    expect(c.status().theme).toBe("dark");
   });
 });

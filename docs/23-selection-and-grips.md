@@ -2,7 +2,7 @@
 
 **Phase B · size M · depends on 17, 19**
 
-> **In this repo: start state.** Steps 17 and 19 ticked. **What exists:** `applySelection`, `SelectionMode` and `SelectionOptions` in `editor/src/selection.ts`; `SpatialIndex` with `BoxMode` window/crossing; the Part 2 select tool, ported to a script in Step 17; registry v2 `grips`/`moveGrip` stubs from Step 19.
+> **In this repo: start state.** Steps 17 and 19 ticked. **What exists:** `applySelection`, `SelectionMode` and `SelectionOptions` in `editor/src/selection.ts`; `SpatialIndex` with `BoxMode` window/crossing; the Part 2 select tool, ported to a script in Step 17; registry v2 `grips`/`moveGrip` stubs from Step 19. From Steps 21-22: `SelectionRequest.single` (first pick answers), visibility rules `layerShown`/`layerThawed` and `editableIds` (use them for grips and hover), `ALL` already skips frozen layers only, `Editor.apply` for modeless changes, the right-click menu in `Controller.contextMenu`.
 >
 > **Touches:** `commands` (the `selection` request and its options), `editor/src/selection.ts`, `editor/src/spatial/` (fence and polygon queries), `doc-model` registry (grips per entity), `renderer` (grip and highlight overlay).
 >

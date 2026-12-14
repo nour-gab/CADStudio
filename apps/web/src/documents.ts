@@ -1,4 +1,4 @@
-import { type Preferences, VARS } from "@cadweb/commands";
+import { type Preferences, type ShellAction, VARS } from "@cadweb/commands";
 import { createDrawing } from "@cadweb/doc-model";
 import {
   type DrawingMeta,
@@ -57,6 +57,8 @@ export class Documents {
   readonly docs: Doc[] = [];
   #active = 0;
   message: string | null = null;
+  /** Shell actions that are not about files (palettes): the workspace handles them. */
+  onShell: ((action: ShellAction) => boolean) | null = null;
   readonly #listeners = new Set<() => void>();
   readonly #store: DrawingStore;
   readonly #files: FilePort;
@@ -267,6 +269,7 @@ export class Documents {
   }): Doc {
     const controller = createController(o.engine, this.#prefs);
     const doc: Doc = { ...o, controller };
+    controller.app = (action) => this.#shell(doc, action);
     o.engine.subscribe(() => {
       if (o.log.state.sinceSnapshot >= SNAPSHOT_EVERY)
         this.#idle(() => {
@@ -292,6 +295,32 @@ export class Documents {
     void this.#putMeta(doc, true);
     this.#notify();
     return doc;
+  }
+
+  /**
+   * NEW, OPEN, QSAVE, SAVEAS, CLOSE typed in a drawing (or from a menu or key). The work is async;
+   * the command ends at once, as the reference's dialog-based commands do, and errors are said.
+   */
+  #shell(doc: Doc, action: ShellAction): boolean {
+    const later = (p: Promise<unknown>) =>
+      void p.catch((e) => this.#say(e instanceof Error ? e.message : String(e)));
+    switch (action.do) {
+      case "new":
+        later(this.create());
+        return true;
+      case "open":
+        later(this.openFile());
+        return true;
+      case "save":
+        this.activate(this.docs.indexOf(doc));
+        later(this.save(action.as));
+        return true;
+      case "close":
+        later(this.close(this.docs.indexOf(doc)));
+        return true;
+      default:
+        return this.onShell?.(action) ?? false;
+    }
   }
 
   #putMeta(d: Doc, open: boolean): Promise<void> {

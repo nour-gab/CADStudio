@@ -121,6 +121,54 @@ Still to do in Step 21: the application menu (needs Step 20), context menus, the
 
 **Tests added:** ribbon model (every placed command once; every button and variant is input the runtime accepts; Circle 2-Point is `_CIRCLE 2P`), controller (F3 keeps the chosen snaps, F7 and F9 flip, a button cancels then types, the theme switches the canvas), scene (colour 7 in ink, other colours kept, cache notices the theme), e2e (ribbon Circle ▾ 2-Point, F3, theme button in a real browser).
 
+## How this step was built in the repo
+
+Part 1 (21a) is above. Part 2 finished the shell once saving (Step 20) existed, and was built together with Step 22.
+
+```mermaid
+flowchart LR
+  subgraph IN["input"]
+    TY["typed: QSAVE, Z W, 'Z"]
+    KM["keymap.ts<br/>Ctrl+S = ^C^C_QSAVE"]
+    MENU["app menu, QAT,<br/>context menu"]
+  end
+  TY --> RT["Runtime"]
+  KM -->|"run(['_QSAVE'])"| RT
+  MENU -->|"run(input)"| RT
+  RT -->|"effect: shell(action)"| H["RuntimeHost.shell?<br/>(absent headless:<br/>'needs the app')"]
+  H --> ED["Editor.shell"]
+  ED --> C["Controller"]
+  C -->|"zoom: extents, window,<br/>scale, previous"| VP["Viewport"]
+  C -->|"new, open, save, close"| D["Documents"]
+  D -->|"palette"| WS["Workspace store<br/>(prefs: palettes, dock)"]
+```
+
+**What changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| app-level commands call Documents directly | `NEW`, `OPEN`, `QSAVE`, `SAVEAS`, `CLOSE`, `ZOOM`, `LAYER`, `PROPERTIES` are ordinary scripts that yield one `shell` effect; the host port is optional ([ADR 0020](adr/0020-shell-port-and-modeless-palettes.md)) | the CLI, the evals and the agent run the same commands; headless they say "needs the app" instead of failing |
+| keys handled one by one in App | `keymap.ts`: one table, each binding typed input (the reference's `^C^C` macros); a test refuses duplicates and browser-reserved keys | Ctrl+N belongs to the browser, so New is Alt+N; Ctrl+1 opens Properties |
+| floating and docked palettes | docked column, left or right, open state saved per person | `shortcut:` floating palettes when a student asks for them |
+| ZOOM with every option | All, Extents, Previous (10 views), Scale (`2`, `2X`), Window, a point starts a window; transparent (`'Z`) | All = Extents until drawing limits exist; a scale straight at the first prompt needs a number-or-point request (`shortcut:` in `app.ts`) |
+| right click = Enter always | Enter while a command runs, a menu when idle (Repeat, Erase/Move/Match Properties/Properties/Deselect with a selection, Undo, Zoom Extents) | the reference's default shortcut menus |
+| — | `_E` accepted at any prompt (`matchKeyword` drops a leading `_`) | menus and keys send global keywords; found by the e2e test |
+| high contrast | `COLORTHEME` 2: black, white, saturated accents, for chrome and canvas | |
+| render-count test | `data-render-count` on palettes; e2e moves the mouse and checks it did not change | palettes are `memo` on the drawing and the selection, which keep their identity across mouse moves |
+
+The e2e test also found the wider ribbon pushing the whole page sideways (the canvas was at x = −365): the app grid is now `minmax(0, 1fr)` and the ribbon scrolls inside itself. Commands without an icon of ours show as compact text buttons, never as a blank square.
+
+**Identity checklist (ADR 0015):** no other product's name, logo or icon artwork in the UI; the six icons are ours; prompts are short functional wording; the app menu is our `cw` mark; themes are Catppuccin.
+
+**Tests:** keymap (no duplicates, no browser-reserved keys, every binding names a command); runtime (shell actions for QSAVE, SAVEAS, ZOOM E/window/scale, LAYER; headless message; `'Z` inside LINE resumes it); Documents (QSAVE, NEW, CLOSE typed reach Documents; LA reaches the palette hook); Controller (ZOOM Window then Previous; Extents skips frozen layers; right-click menu by state; COLORTHEME 2); ribbon (every button, now with Layers and Properties panels, is accepted input); e2e (Layer palette, a mouse move does not re-render it, context menu Zoom Extents typed through ZOOM).
+
+**API notes for later steps**
+
+- A command that needs the app yields `yield* shell(action)` (`script.ts`); add a `ShellAction` variant and handle it in `Controller.#shell` (view) or `Documents.#shell` (files) or `Documents.onShell` (workspace).
+- `headlessRuntime(engine, { shell })` stands in for the app in tests.
+- Keys: add a row to `KEYMAP`; the test checks it.
+- `Editor.apply(command, name)` runs an engine command modelessly, logged as a run named `name` (what palettes use).
+
 ## When the step is built
 
 Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).
