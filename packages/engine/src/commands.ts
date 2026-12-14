@@ -269,10 +269,11 @@ export const scaleEntities = defineCommand({
 export const stretchGrips = defineCommand({
   name: "stretch",
   summary:
-    "Drag grips to the point to: each {id, index} names grip number index of an entity (registry grip order).",
+    "Drag grips to the point to: each {id, index} names grip number index of an entity (registry grip order). With from, every grip moves by to - from instead (several hot grips).",
   args: z.strictObject({
     grips: z.array(z.strictObject({ id, index: z.number().int().nonnegative() })).min(1),
     to: Vec2Schema,
+    from: Vec2Schema.optional(),
     copy: copyFlag,
   }),
   build: (args, doc, { registry, ids }) => {
@@ -280,14 +281,19 @@ export const stretchGrips = defineCommand({
     for (const g of args.grips) byEntity.set(g.id, [...(byEntity.get(g.id) ?? []), g.index]);
     return [...byEntity].map(([entityId, indexes]) => {
       let e = requireEntity(doc, entityId);
+      const start = registry.grips(e); // grip positions before any of this entity's grips move
       let set: Record<string, unknown> = {};
       for (const i of indexes) {
-        if (i >= registry.grips(e).length)
+        if (i >= start.length)
           throw new OpError("INVALID", `entity ${entityId} has no grip ${i}`, {
             entityId,
             path: ["grips"],
           });
-        const patch = registry.stretchGrip(e, i, args.to);
+        const g = start[i] as Vec2;
+        const to: Vec2 = args.from
+          ? [g[0] + args.to[0] - args.from[0], g[1] + args.to[1] - args.from[1]]
+          : args.to;
+        const patch = registry.stretchGrip(e, i, to);
         if (!patch)
           throw new OpError("INVALID", `grip ${i} of ${entityId} cannot go there`, {
             entityId,

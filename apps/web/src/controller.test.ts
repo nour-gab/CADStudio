@@ -593,3 +593,22 @@ describe("Step 21: ZOOM, the context menu, themes", () => {
     expect(c.status().theme).toBe("dark");
   });
 });
+
+describe("Controller: selection cycling (Step 23)", () => {
+  it("Shift+Space over two overlapping lines cycles; plain Space is still Enter", () => {
+    const { editor, c } = make();
+    editor.setTool("line");
+    click(c, 400, 300);
+    click(c, 500, 300);
+    c.key({ key: "Escape" });
+    editor.setTool("line");
+    click(c, 400, 300);
+    click(c, 500, 300);
+    c.key({ key: "Escape" });
+    c.pointerMove(450, 300);
+    const top = editor.hover;
+    expect(c.key({ key: " ", shift: true })).toBe(true);
+    expect(editor.hover).not.toBe(top);
+    expect(editor.hover).not.toBeNull();
+  });
+});

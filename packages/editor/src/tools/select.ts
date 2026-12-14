@@ -10,7 +10,13 @@ export type SelectState =
       readonly hitId: string | null;
       readonly shift: boolean;
     }
-  | { readonly phase: "dragging"; readonly start: Vec2; readonly shift: boolean }
+  | {
+      readonly phase: "dragging";
+      readonly start: Vec2;
+      readonly shift: boolean;
+      /** The pointer's path, kept when the drag is a lasso. */
+      readonly path: readonly Vec2[];
+    }
   /** A click on empty space: the box's first corner; the next click is the opposite one. */
   | { readonly phase: "corner"; readonly start: Vec2; readonly shift: boolean };
 const IDLE: SelectState = { phase: "idle" };
@@ -19,6 +25,27 @@ const boxOf = (a: Vec2, b: Vec2): BBox => bboxOfPoints([a, b]);
 const modeOf = (start: Vec2, end: Vec2): BoxMode => (end[0] >= start[0] ? "window" : "crossing");
 /** Only a real move makes a drag, so shaky clicks stay clicks. */
 const isDrag = (start: Vec2, p: Vec2, ctx: ToolContext) => distance(start, p) > ctx.tolerance;
+
+/** A lasso is a window if it first heads right, crossing if it first heads left (as a box). */
+const lassoMode = (path: readonly Vec2[]): BoxMode => {
+  const start = path[0] as Vec2;
+  const first = path.find((p) => p[0] !== start[0]);
+  return !first || first[0] > start[0] ? "window" : "crossing";
+};
+
+const finishDrag = (
+  state: { start: Vec2; shift: boolean; path: readonly Vec2[] },
+  end: Vec2,
+  ctx: ToolContext,
+): ToolResult<SelectState> => {
+  if (!ctx.lasso || !ctx.polygonSelect || state.path.length < 3)
+    return finishBox(state.start, end, state.shift, ctx);
+  const pts = [...state.path, end];
+  return {
+    state: IDLE,
+    select: { ids: ctx.polygonSelect(pts, lassoMode(pts)), mode: state.shift ? "add" : "replace" },
+  };
+};
 
 const finishBox = (
   start: Vec2,
@@ -70,7 +97,21 @@ export const selectTool: Tool<SelectState> = {
 
     if (input.type === "move" && state.phase === "pressed") {
       return isDrag(state.start, input.point, ctx)
-        ? { state: { phase: "dragging", start: state.start, shift: state.shift } }
+        ? {
+            state: {
+              phase: "dragging",
+              start: state.start,
+              shift: state.shift,
+              path: [state.start, input.point],
+            },
+          }
+        : { state };
+    }
+
+    if (input.type === "move" && state.phase === "dragging" && ctx.lasso) {
+      const last = state.path.at(-1) as Vec2;
+      return distance(last, input.point) > ctx.tolerance
+        ? { state: { ...state, path: [...state.path, input.point] } }
         : { state };
     }
 
@@ -88,13 +129,16 @@ export const selectTool: Tool<SelectState> = {
       return { state: { phase: "corner", start: state.start, shift: state.shift } };
     }
 
-    if (input.type === "up" && state.phase === "dragging") {
-      return finishBox(state.start, input.point, state.shift, ctx);
-    }
+    if (input.type === "up" && state.phase === "dragging")
+      return finishDrag(state, input.point, ctx);
 
     return { state };
   },
-  preview(state, cursor) {
+  preview(state, cursor, ctx) {
+    if (state.phase === "dragging" && ctx?.lasso && state.path.length >= 3) {
+      const pts = [...state.path, cursor];
+      return { ghosts: [], lasso: { pts, mode: lassoMode(pts) } };
+    }
     if (state.phase !== "dragging" && state.phase !== "corner") return NO_PREVIEW;
     return {
       ghosts: [],

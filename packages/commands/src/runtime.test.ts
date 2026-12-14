@@ -583,7 +583,7 @@ describe("QSELECT and SELECTSIMILAR (Step 23)", () => {
       "5",
     ])
       rt.submit(i);
-    for (const i of ["QSELECT", "C", "LA", "0"]) rt.submit(i);
+    for (const i of ["QSELECT", "C", "LA", "", "0", "", ""]) rt.submit(i);
     expect(rt.message).toBe("1 item(s) selected.");
     rt.submit("ERASE");
     expect(s.ents().map((e) => e.type)).toEqual(["line", "circle"]);
@@ -597,5 +597,117 @@ describe("QSELECT and SELECTSIMILAR (Step 23)", () => {
     expect(rt.message).toBe("2 found");
     rt.submit("ERASE");
     expect(s.ents().map((e) => e.type)).toEqual(["line"]);
+  });
+});
+
+describe("Step 23 completed: hot grips, Reference, QSELECT options, SELECTSIMILAR settings", () => {
+  const corner = () => {
+    let sel: readonly string[] = [];
+    const s = setup(() => sel);
+    s.type("LINE", "0,0", "10,0", "10,10", "");
+    sel = s.ents().map((e) => e.id);
+    return s;
+  };
+  const ends = (s: ReturnType<typeof corner>) =>
+    s.ents().map((e) => [(e as Line).a, (e as Line).b]);
+
+  it("Multiple hot grips move by one displacement; the last one is the base", () => {
+    const s = corner();
+    s.type("GRIP", "M", "0,0", "10,10", "", "10,15");
+    expect(ends(s)).toEqual([
+      [
+        [0, 5],
+        [10, 0],
+      ],
+      [
+        [10, 0],
+        [10, 15],
+      ],
+    ]);
+  });
+  it("ROTATE Reference: from the reference angle to the new angle", () => {
+    const s = corner();
+    s.type("GRIP", "0,0", "", "", "R", "0", "90");
+    const [a, b] = ends(s)[0] as unknown as [number[], number[]];
+    expect(a).toEqual([0, 0]);
+    expect(b[0]).toBeCloseTo(0, 9);
+    expect(b[1]).toBeCloseTo(10, 9);
+  });
+  it("SCALE Reference: new length / reference length", () => {
+    const s = corner();
+    s.type("GRIP", "0,0", "", "", "", "R", "10", "25");
+    expect(ends(s)[0]).toEqual([
+      [0, 0],
+      [25, 0],
+    ]);
+  });
+
+  const circles = () => {
+    const s = setup();
+    const rt = headlessRuntime(s.engine);
+    for (const i of [
+      "CIRCLE",
+      "0,0",
+      "5",
+      "CIRCLE",
+      "20,0",
+      "10",
+      "CIRCLE",
+      "40,0",
+      "15",
+      "LINE",
+      "0,0",
+      "9,9",
+      "",
+    ])
+      rt.submit(i);
+    const erase = (...inputs: string[]) => {
+      for (const i of ["QSELECT", ...inputs]) rt.submit(i);
+      const message = rt.message;
+      rt.submit("ERASE");
+      return {
+        message,
+        left: s.ents().map((e) => (e.type === "circle" ? (e as Circle).r : e.type)),
+      };
+    };
+    return { s, rt, erase };
+  };
+  it("QSELECT: a geometry property with Greater than", () => {
+    const { erase } = circles();
+    expect(erase("C", "Radius", "G", "7", "", "")).toEqual({
+      message: "2 item(s) selected.",
+      left: [5, "line"],
+    });
+  });
+  it("QSELECT: Not equal, Exclude, wildcard, Select all", () => {
+    expect(circles().erase("C", "Radius", "N", "10", "", "").left).toEqual([10, "line"]);
+    expect(circles().erase("C", "Radius", "E", "10", "E", "").left).toEqual([10, "line"]);
+    expect(circles().erase("ANy", "LA", "W", "?", "", "").left).toEqual([]);
+    expect(circles().erase("L", "", "S", "", "").left).toEqual([5, 10, 15]);
+  });
+  it("QSELECT: Append adds to the selection; Apply to Current selection narrows", () => {
+    const { rt, s } = circles();
+    for (const i of ["QSELECT", "L", "", "S", "", ""]) rt.submit(i); // the line
+    for (const i of ["QSELECT", "C", "C", "Radius", "", "5", "", "Y"]) rt.submit(i); // Current selection
+    expect(rt.message).toBe("0 item(s) selected."); // only the line was in scope
+    for (const i of ["QSELECT", "E", "C", "Radius", "", "5", "", "Y"]) rt.submit(i); // Entire drawing
+    rt.submit("ERASE");
+    expect(s.ents().map((e) => (e as Circle).r)).toEqual([10, 15]);
+  });
+  it("QSELECT: an unknown property or a bad value says so", () => {
+    const { rt } = circles();
+    for (const i of ["QSELECT", "C", "Colour wheel"]) rt.submit(i);
+    expect(rt.message).toBe("No property Colour wheel for this object type.");
+    for (const i of ["QSELECT", "C", "Radius", "", "big"]) rt.submit(i);
+    expect(rt.message).toBe("Invalid value.");
+  });
+  it("SELECTSIMILAR SEttings: SELECTSIMILARMODE 1 matches colour instead of layer", () => {
+    const s = setup();
+    const rt = headlessRuntime(s.engine, { vars: s.vars });
+    for (const i of ["CIRCLE", "0,0", "5", "-LAYER", "M", "X", "", "CIRCLE", "20,0", "5"])
+      rt.submit(i);
+    for (const i of ["SELECTSIMILAR", "SE", "1", "0,5", ""]) rt.submit(i);
+    expect(s.vars.num("SELECTSIMILARMODE")).toBe(1);
+    expect(rt.message).toBe("2 found");
   });
 });

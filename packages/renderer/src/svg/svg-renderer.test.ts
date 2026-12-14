@@ -19,6 +19,7 @@ const base: Scene = {
   ghosts: [],
   box: undefined,
   grips: [],
+  lasso: undefined,
   gripSize: 5,
   hover: undefined,
   snap: undefined,
@@ -247,11 +248,26 @@ describe("renderSvg: grips and hover (Step 23)", () => {
   it("grips are GRIPSIZE squares at their screen points; hover is a thick path", () => {
     const svg = renderSvg({
       ...base,
-      grips: [[0, 0]],
+      grips: [{ point: [0, 0], color: "#ff0000" }],
       gripSize: 4,
       hover: [{ kind: "segment", a: [0, 0], b: [10, 0] }],
     });
     expect(svg).toContain('<rect x="96" y="46" width="8" height="8"');
     expect(svg).toContain('stroke-width="3"');
+    expect(svg).toContain('fill="#ff0000"');
+  });
+  it("a crossing lasso is a dashed polygon", () => {
+    const svg = renderSvg({
+      ...base,
+      lasso: {
+        pts: [
+          [0, 0],
+          [10, 0],
+          [0, 10],
+        ],
+        mode: "crossing",
+      },
+    });
+    expect(svg).toMatch(/<polygon points="100,50 120,50 100,30"[^>]*stroke-dasharray/);
   });
 });

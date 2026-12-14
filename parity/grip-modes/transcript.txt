@@ -6,15 +6,15 @@ Command: GRIP
 Select objects: L
 1 found
 Select objects:
-Specify grip: 0,0
+Specify grip or [Multiple]: 0,0
 ** STRETCH **
 Specify stretch point or [Base point/Copy/Undo/eXit]:
 ** MOVE **
 Specify move point or [Base point/Copy/Undo/eXit]:
 ** ROTATE **
-Specify rotation angle or [Base point/Copy/Undo/eXit]:
+Specify rotation angle or [Base point/Copy/Undo/Reference/eXit]:
 ** SCALE **
-Specify scale factor or [Base point/Copy/Undo/eXit]:
+Specify scale factor or [Base point/Copy/Undo/Reference/eXit]:
 ** MIRROR **
 Specify second point or [Base point/Copy/Undo/eXit]:
 ** STRETCH **

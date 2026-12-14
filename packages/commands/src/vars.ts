@@ -110,6 +110,50 @@ export const VARS: readonly VarDef[] = [
     summary: "no grips when more objects than this are selected (0: no limit)",
   },
   {
+    name: "PICKAUTO",
+    scope: "user",
+    schema: int(0, 7),
+    default: 1,
+    summary:
+      "1: implied windowing; 4: press and drag draws a lasso instead of a box (the reference's default is 5)",
+  },
+  {
+    name: "SELECTIONCYCLING",
+    scope: "user",
+    schema: int(0, 2),
+    default: 2,
+    summary: "Shift+Space cycles through overlapping objects under the cursor (0: off)",
+  },
+  {
+    name: "SELECTSIMILARMODE",
+    scope: "user",
+    schema: int(0, 255),
+    default: 130,
+    summary:
+      "what SELECTSIMILAR matches besides type: 1 color, 2 layer, 4 linetype, 8 ltscale, 16 lineweight",
+  },
+  {
+    name: "GRIPCOLOR",
+    scope: "user",
+    schema: int(1, 255),
+    default: 150,
+    summary: "colour number of unselected (cold) grips",
+  },
+  {
+    name: "GRIPHOVER",
+    scope: "user",
+    schema: int(1, 255),
+    default: 11,
+    summary: "colour number of the grip under the cursor",
+  },
+  {
+    name: "GRIPHOT",
+    scope: "user",
+    schema: int(1, 255),
+    default: 12,
+    summary: "colour number of hot (selected) grips",
+  },
+  {
     name: "PICKBOX",
     scope: "user",
     schema: int(0, 50),

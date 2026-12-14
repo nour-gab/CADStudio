@@ -56,37 +56,39 @@ const segments = (pts: readonly Vec2[], closed: boolean): Primitive[] => {
 const crosses = (prims: readonly Primitive[], edges: readonly Primitive[]): boolean =>
   prims.some((p) => edges.some((q) => intersect(p, q).length > 0));
 
+/** The area a query can reach: what an index narrows candidates by. */
+export const queryArea = (q: Query): BBox => ("box" in q ? q.box : bboxOfPoints(q.pts));
+
+/** Does the query select this (pickable) entity? The one rule typed options and the mouse share. */
+export const matchesQuery = (registry: EntityRegistry, e: Entity, q: Query): boolean => {
+  switch (q.kind) {
+    case "window":
+      return bboxContainsBox(q.box, registry.bounds(e));
+    case "crossing":
+      return registry.intersectsBox(e, q.box);
+    case "fence":
+      return crosses(registry.primitives(e), segments(q.pts, false));
+    default: {
+      // No crossing of the boundary and one point inside: the (connected) piece is inside.
+      const prims = registry.primitives(e);
+      const cut = crosses(prims, segments(q.pts, true));
+      const inside = !cut && prims.every((p) => insidePolygon(pointAt(p, 0.5), q.pts));
+      return q.kind === "wpolygon" ? inside : cut || inside;
+    }
+  }
+};
+
 /** The ids a query selects, in draw order. */
 export const runQuery = ({ doc, registry }: QueryContext, q: Query): string[] => {
   const out: string[] = [];
-  const area = "box" in q ? q.box : bboxOfPoints(q.pts);
+  const area = queryArea(q);
   for (const id of doc.entities.ids()) {
     const e = doc.entities.get(id) as Entity;
     if (!pickable(doc, e)) continue;
     const b = registry.bounds(e);
     if (b.maxX < area.minX || b.minX > area.maxX || b.maxY < area.minY || b.minY > area.maxY)
       continue;
-    let hit = false;
-    switch (q.kind) {
-      case "window":
-        hit = bboxContainsBox(q.box, b);
-        break;
-      case "crossing":
-        hit = registry.intersectsBox(e, q.box);
-        break;
-      case "fence":
-        hit = crosses(registry.primitives(e), segments(q.pts, false));
-        break;
-      default: {
-        // No crossing of the boundary and one point inside: the (connected) piece is inside.
-        const prims = registry.primitives(e);
-        const edges = segments(q.pts, true);
-        const cut = crosses(prims, edges);
-        const inside = !cut && prims.every((p) => insidePolygon(pointAt(p, 0.5), q.pts));
-        hit = q.kind === "wpolygon" ? inside : cut || inside;
-      }
-    }
-    if (hit) out.push(id);
+    if (matchesQuery(registry, e, q)) out.push(id);
   }
   return out;
 };

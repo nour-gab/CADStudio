@@ -111,7 +111,12 @@ describe("select tool", () => {
   });
   it("shows a rubber-band box while dragging", () => {
     const t = selectTool;
-    const dragging = { phase: "dragging" as const, start: [0, 0] as Vec2, shift: false };
+    const dragging = {
+      phase: "dragging" as const,
+      start: [0, 0] as Vec2,
+      shift: false,
+      path: [[0, 0] as Vec2],
+    };
     expect(t.preview(dragging, [10, 20], ctx()).box).toEqual({
       minX: 0,
       minY: 0,
@@ -120,5 +125,30 @@ describe("select tool", () => {
       mode: "window",
     });
     expect(t.preview(dragging, [-10, 20], ctx()).box?.mode).toBe("crossing");
+  });
+  it("with lasso on, a drag is a polygon: heading right is a window lasso, left a crossing one", () => {
+    const calls: unknown[] = [];
+    const c = ctx({
+      lasso: true,
+      polygonSelect: (pts, mode) => {
+        calls.push({ n: pts.length, mode });
+        return ["e1"];
+      },
+    });
+    const right = drive(
+      "select",
+      [ptr("down", [0, 0]), ptr("move", [10, 0]), ptr("move", [10, 10]), ptr("up", [0, 10])],
+      c,
+    );
+    expect(right.selects).toEqual([{ ids: ["e1"], mode: "replace" }]);
+    drive(
+      "select",
+      [ptr("down", [0, 0]), ptr("move", [-10, 0]), ptr("move", [-10, 10]), ptr("up", [0, 10])],
+      c,
+    );
+    expect(calls).toEqual([
+      { n: 4, mode: "window" },
+      { n: 4, mode: "crossing" },
+    ]);
   });
 });

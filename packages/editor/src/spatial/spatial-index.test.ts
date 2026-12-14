@@ -210,6 +210,16 @@ describe("SpatialIndex: properties (random sessions with layers, hide/lock, undo
             const { b } = realise(engine.doc, raw);
             for (const kind of ["window", "crossing"] as const)
               expect(runQuery(ctx, { kind, box: b })).toEqual(index.boxSelect(engine.doc, b, kind));
+            // a lasso is a polygon: the index answers it exactly like the typed WP / CP / F
+            const poly: Vec2[] = [
+              [b.minX, b.minY],
+              [b.maxX, b.minY],
+              [(b.minX + b.maxX) / 2, b.maxY],
+            ];
+            for (const kind of ["wpolygon", "cpolygon", "fence"] as const)
+              expect(index.query(engine.doc, { kind, pts: poly })).toEqual(
+                runQuery(ctx, { kind, pts: poly }),
+              );
           }
         },
       ),

@@ -204,6 +204,7 @@ export class Controller {
       this.toggle(toggle.id);
       return true;
     }
+    if (k.key === " " && k.shift && this.editor.cycle()) return true; // selection cycling
     if (k.key === " ") {
       // held: left-drag pans (and the page must not scroll); a tap is Enter, on release
       if (!this.#spaceHeld) this.#spacePanned = false;

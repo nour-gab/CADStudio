@@ -62,6 +62,8 @@ export type SelectionRequest = {
   readonly prompt: string;
   /** The first pick answers, no Enter (MATCHPROP: `Select source object:`, each destination). */
   readonly single?: boolean;
+  /** The command's own options, offered next to the selection options (`[SEttings]`). */
+  readonly keywords?: readonly Keyword[];
 };
 export type TextRequest = {
   readonly kind: "text";
@@ -136,7 +138,7 @@ export type CommandDef = {
 };
 
 export type RibbonPlacement = {
-  readonly panel: "Draw" | "Modify" | "Layers" | "Properties";
+  readonly panel: "Draw" | "Modify" | "Layers" | "Properties" | "Utilities";
   readonly label: string;
   /** A split button's options: each is the command then these typed answers (`2P`). */
   readonly variants?: readonly { readonly label: string; readonly answers: readonly string[] }[];
@@ -614,6 +616,13 @@ export class Runtime {
       if (hit) return this.#applyPick(frame, sel, [hit]);
       sel.pending = { kind: "BOX", pts: [typed.point] }; // implied windowing
       return true;
+    }
+    // The command's own options (SELECTSIMILAR's SEttings) come before the selection options.
+    const own = r.keywords ? matchKeyword(raw, r.keywords) : null;
+    if (own?.ok) {
+      frame.picked = [];
+      frame.sel = undefined;
+      return this.#answer(frame, { kind: "keyword", name: own.keyword.name }, raw);
     }
     const m = matchKeyword(raw, SELECT_OPTIONS);
     if (!m.ok) {

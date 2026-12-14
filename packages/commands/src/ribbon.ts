@@ -16,7 +16,13 @@ export type RibbonPanel = {
   readonly buttons: RibbonButton[];
 };
 
-const PANELS: readonly RibbonPanel["name"][] = ["Draw", "Modify", "Layers", "Properties"];
+const PANELS: readonly RibbonPanel["name"][] = [
+  "Draw",
+  "Modify",
+  "Layers",
+  "Properties",
+  "Utilities",
+];
 
 /** The Home tab's panels, from the registry: a command with a placement appears exactly once. */
 export const ribbonPanels = (registry: CommandRegistry): RibbonPanel[] =>

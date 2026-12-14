@@ -95,6 +95,13 @@ export class Editor {
   #dirty = false;
   #memo: { preview?: Preview; hint?: string; grips?: readonly Vec2[] } = {};
   #hover: string | null = null;
+  /** Grips made hot with Shift+click, waiting for a click on one of them. */
+  #hot: Vec2[] = [];
+  /** The grips the running GRIP edits (drawn hot). */
+  #editing: Vec2[] = [];
+  #hoverGrip: Vec2 | null = null;
+  /** Shift+Space selection cycling: the objects under `at`, and which one a click picks. */
+  #cycle: { at: Vec2; ids: string[]; i: number } | null = null;
   readonly #listeners = new Set<() => void>();
 
   constructor(opts: EditorOptions) {
@@ -221,6 +228,43 @@ export class Editor {
     return this.#hover;
   }
 
+  /** Hot grips (GRIPHOT): Shift+clicked ones at rest, the edited ones while GRIP runs. */
+  get hotGrips(): readonly Vec2[] {
+    if (this.runtime.mainCommand === "GRIP") return this.#editing;
+    return this.#hot.filter((h) => this.grips.some((g) => g[0] === h[0] && g[1] === h[1]));
+  }
+
+  /** The grip under the cursor (GRIPHOVER), at rest. */
+  get hoverGrip(): Vec2 | null {
+    return this.#hoverGrip;
+  }
+
+  /**
+   * Selection cycling (Shift+Space, SELECTIONCYCLING): the next of the objects under the cursor
+   * becomes the one a click picks, and is highlighted. False when there is nothing to cycle.
+   */
+  cycle(): boolean {
+    const p = this.#cursor;
+    if (!p || this.vars.num("SELECTIONCYCLING") === 0 || this.runtime.wantsPoint) return false;
+    let done = false;
+    this.#batch(() => {
+      const doc = this.engine.doc;
+      const tol = this.#tolerance();
+      if (!this.#cycle || distance(this.#cycle.at, p) > tol) {
+        const top = this.index.pick(doc, p, tol);
+        const all = this.index.hitAll(doc, p, tol).reverse(); // top first
+        if (!top || all.length < 2) return;
+        this.#cycle = { at: p, ids: [top, ...all.filter((id) => id !== top)], i: 0 };
+      }
+      const c = this.#cycle;
+      c.i = (c.i + 1) % c.ids.length;
+      this.#hover = c.ids[c.i] ?? null;
+      this.#changed();
+      done = true;
+    });
+    return done;
+  }
+
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -275,21 +319,26 @@ export class Editor {
         // `Command:` or `Select objects:`: a grip starts GRIP, else the select tool, raw pointer.
         this.#snap = null;
         this.#cursor = input.world;
-        if (input.type === "down" && this.#startGrip(input.world)) {
+        if (input.type === "down" && this.#startGrip(input.world, input.shift ?? false)) {
           this.#hover = null;
+          this.#hoverGrip = null;
           this.#changed();
           return;
         }
+        const cycled = this.#cycledAt(input.world);
+        if (!cycled) this.#cycle = null;
         this.#selectInput({
           type: input.type,
           point: input.world,
           raw: input.world,
           shift: input.shift ?? false,
         });
-        this.#hover =
-          this.#select.phase === "idle" && !this.runtime.wantsPoint
-            ? this.index.pick(this.engine.doc, input.world, this.#tolerance())
-            : null;
+        const idle = this.#select.phase === "idle" && !this.runtime.wantsPoint;
+        this.#hover = !idle
+          ? null
+          : (this.#cycledAt(input.world) ??
+            this.index.pick(this.engine.doc, input.world, this.#tolerance()));
+        this.#hoverGrip = idle ? this.#gripAt(input.world) : null;
       }
       this.#changed();
     });
@@ -301,6 +350,8 @@ export class Editor {
       this.#error = null;
       if (key === "Escape") {
         if (this.runtime.running) this.runtime.cancel();
+        else if (this.hotGrips.length > 0)
+          this.#hot = []; // Esc cools hot grips first
         else this.#selectInput({ type: "key", key });
       } else if (key === "Enter") this.runtime.submit("");
       else if (key === "Backspace" && this.runtime.running) this.undo();
@@ -413,15 +464,45 @@ export class Editor {
     return gripPoints(this.engine.doc, this.#registry, ids);
   }
 
-  /** A press on a grip at `Command:` runs GRIP from it (the same command scripts and the agent use). */
-  #startGrip(p: Vec2): boolean {
-    if (this.runtime.running || this.vars.num("PICKFIRST") !== 1) return false;
+  #gripAt(p: Vec2): Vec2 | null {
+    if (this.runtime.running) return null;
     const reach = Math.max(this.vars.num("GRIPSIZE") * this.#pixelSize, this.#tolerance());
-    const hot = this.grips.find((g) => distance(g, p) <= reach);
-    if (!hot) return false;
+    return this.grips.find((g) => distance(g, p) <= reach) ?? null;
+  }
+
+  /** The cycled object while the cursor stays where Shift+Space was pressed. */
+  #cycledAt(p: Vec2): string | null {
+    const c = this.#cycle;
+    return c && distance(c.at, p) <= this.#tolerance() ? (c.ids[c.i] ?? null) : null;
+  }
+
+  /**
+   * A press on a grip at `Command:` runs GRIP from it (the same command scripts and the agent
+   * use). Shift+press makes a grip hot (or cold again); a press on one of several hot grips edits
+   * them all (GRIP's Multiple, the pressed one last: it is the base point).
+   */
+  #startGrip(p: Vec2, shift: boolean): boolean {
+    if (this.vars.num("PICKFIRST") !== 1) return false;
+    const hit = this.#gripAt(p);
+    if (!hit) return false;
+    const same = (g: Vec2) => g[0] === hit[0] && g[1] === hit[1];
+    if (shift) {
+      this.#hot = this.#hot.some(same) ? this.#hot.filter((g) => !same(g)) : [...this.#hot, hit];
+      return true;
+    }
+    const hot = this.hotGrips;
+    this.#hot = [];
     this.#select = selectTool.initial();
     this.runtime.submit("_GRIP");
-    this.runtime.point(hot);
+    if (hot.length > 1 && hot.some(same)) {
+      this.#editing = [...hot.filter((g) => !same(g)), hit];
+      this.runtime.submit("_M");
+      for (const g of this.#editing) this.runtime.point(g);
+      this.runtime.submit("");
+    } else {
+      this.#editing = [hit];
+      this.runtime.point(hit);
+    }
     return true;
   }
 
@@ -488,8 +569,11 @@ export class Editor {
       registry: this.#registry,
       tolerance,
       layerId: this.layerId,
-      pick: (p) => this.index.pick(doc, p, tolerance),
+      pick: (p) => this.#cycledAt(p) ?? this.index.pick(doc, p, tolerance),
       boxSelect: (box, mode) => this.index.boxSelect(doc, box, mode),
+      lasso: (this.vars.num("PICKAUTO") & 4) !== 0,
+      polygonSelect: (pts, mode) =>
+        this.index.query(doc, { kind: mode === "window" ? "wpolygon" : "cpolygon", pts }),
     };
   }
 

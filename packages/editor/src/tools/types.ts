@@ -31,6 +31,10 @@ export type ToolContext = {
   /** The topmost selectable entity under the point (Step 9's `index.pick`), or null. */
   pick(point: Vec2): string | null;
   boxSelect(box: BBox, mode: BoxMode): string[];
+  /** Press and drag draws a lasso (PICKAUTO bit 4) instead of a box. */
+  readonly lasso?: boolean;
+  /** A lasso: the polygon the drag drew, window or crossing. */
+  polygonSelect?(pts: readonly Vec2[], mode: BoxMode): string[];
 };
 
 /** What a tool asks the editor to do. The tool itself never changes anything. */
@@ -44,6 +48,8 @@ export type ToolResult<S> = {
 export type Preview = {
   readonly ghosts: readonly Entity[];
   readonly box?: BBox & { readonly mode: BoxMode };
+  /** A lasso being drawn: the drag's path, window (left to right) or crossing. */
+  readonly lasso?: { readonly pts: readonly Vec2[]; readonly mode: BoxMode };
 };
 export const NO_PREVIEW: Preview = { ghosts: [] };
 

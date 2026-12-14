@@ -423,7 +423,7 @@ export const TASKS: readonly Task[] = [
       ],
     },
     tolerance: 0.001,
-    solution: "QSELECT C LA A-COLS ERASE\n",
+    solution: "QSELECT C LA  A-COLS   ERASE\n",
   },
   {
     id: "civil/erase-similar-trees",

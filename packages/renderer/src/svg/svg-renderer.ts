@@ -101,11 +101,11 @@ export const overlaySvg = (scene: Scene): string => {
       `<path d="${hover}" stroke="${esc(palette.selected)}" stroke-width="3" stroke-opacity="0.5" fill="none"/>`,
     );
   const g = scene.gripSize;
-  for (const p of scene.grips) {
-    const [x, y] = worldToScreen(camera, p);
+  for (const { point, color } of scene.grips) {
+    const [x, y] = worldToScreen(camera, point);
     if (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY) continue;
     out.push(
-      `<rect x="${n(x - g)}" y="${n(y - g)}" width="${2 * g}" height="${2 * g}" fill="${esc(palette.selected)}" stroke="${esc(palette.ink)}" stroke-width="1"/>`,
+      `<rect x="${n(x - g)}" y="${n(y - g)}" width="${2 * g}" height="${2 * g}" fill="${esc(color)}" stroke="${esc(palette.ink)}" stroke-width="1"/>`,
     );
   }
   for (const g of scene.ghosts)
@@ -123,6 +123,17 @@ export const overlaySvg = (scene: Scene): string => {
     const color = window ? palette.selected : palette.crossing; // AutoCAD: window blue, crossing green dashed
     out.push(
       `<rect x="${n(x1)}" y="${n(y1)}" width="${n(x2 - x1)}" height="${n(y2 - y1)}" stroke="${color}" stroke-width="1"${window ? "" : ' stroke-dasharray="5 3"'} fill="${color}" fill-opacity="0.08"/>`,
+    );
+  }
+  if (scene.lasso) {
+    const window = scene.lasso.mode === "window";
+    const color = window ? palette.selected : palette.crossing;
+    const pts = scene.lasso.pts
+      .map((p) => worldToScreen(camera, p))
+      .map(([x, y]) => `${n(x)},${n(y)}`)
+      .join(" ");
+    out.push(
+      `<polygon points="${pts}" stroke="${esc(color)}" stroke-width="1"${window ? "" : ' stroke-dasharray="5 3"'} fill="${esc(color)}" fill-opacity="0.08"/>`,
     );
   }
   if (scene.snap) out.push(marker(camera, scene.snap.kind, scene.snap.point, palette.ghost));

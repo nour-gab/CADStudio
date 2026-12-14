@@ -1,4 +1,5 @@
 import {
+  aciToHex,
   colorToHex,
   type Drawing,
   type Entity,
@@ -96,8 +97,10 @@ export type Scene = {
   /** The active tool's temporary shapes (world units). Redrawn every frame, never diffed. */
   readonly ghosts: readonly (readonly Primitive[])[];
   readonly box: Preview["box"] | undefined;
-  /** Grips of the selected objects (world points), drawn as GRIPSIZE-pixel squares. */
-  readonly grips: readonly Vec2[];
+  /** Grips of the selected objects (world points, `#rrggbb` by state), drawn as GRIPSIZE squares. */
+  readonly grips: readonly { readonly point: Vec2; readonly color: string }[];
+  /** A lasso being drawn (world points). */
+  readonly lasso: Preview["lasso"] | undefined;
   readonly gripSize: number;
   /** The hovered object's shape (selection preview), drawn thick. */
   readonly hover: readonly Primitive[] | undefined;
@@ -119,6 +122,10 @@ export type SceneInput = {
   /** Defaults to COLORS (dark). */
   readonly palette?: Palette;
   readonly grips?: readonly Vec2[];
+  readonly hotGrips?: readonly Vec2[];
+  readonly hoverGrip?: Vec2 | null;
+  /** Colour numbers (ACI) of cold, hover and hot grips: GRIPCOLOR, GRIPHOVER, GRIPHOT. */
+  readonly gripColors?: { readonly cold: number; readonly hover: number; readonly hot: number };
   readonly gripSize?: number;
   readonly hover?: string | null;
 };
@@ -131,6 +138,13 @@ export const sceneInput = (editor: Editor, camera: Camera): SceneInput => ({
   selection: editor.selection.ids,
   preview: editor.preview,
   grips: editor.grips,
+  hotGrips: editor.hotGrips,
+  hoverGrip: editor.hoverGrip,
+  gripColors: {
+    cold: editor.vars.num("GRIPCOLOR"),
+    hover: editor.vars.num("GRIPHOVER"),
+    hot: editor.vars.num("GRIPHOT"),
+  },
   gripSize: editor.vars.num("GRIPSIZE"),
   hover: editor.hover,
   snap: editor.snap,
@@ -195,7 +209,8 @@ export class SceneBuilder {
       entities: this.#entities(input),
       ghosts: this.#ghostShapes(input),
       box: input.preview.box,
-      grips: input.grips ?? [],
+      grips: gripShapes(input),
+      lasso: input.preview.lasso,
       gripSize: input.gripSize ?? 5,
       hover: this.#hoverShape(input),
       snap: input.snap ? { point: input.snap.point, kind: input.snap.kind } : undefined,
@@ -279,4 +294,18 @@ export class SceneBuilder {
 }
 
 /** One scene from scratch. Frame loops keep a SceneBuilder instead, to reuse unchanged parts. */
+const same = (a: Vec2, b: Vec2) => a[0] === b[0] && a[1] === b[1];
+/** Grip squares with the reference's colours: hot beats hover beats cold. */
+const gripShapes = (input: SceneInput): Scene["grips"] => {
+  const c = input.gripColors ?? { cold: 150, hover: 11, hot: 12 };
+  const hot = input.hotGrips ?? [];
+  const hover = input.hoverGrip;
+  return (input.grips ?? []).map((point) => ({
+    point,
+    color: aciToHex(
+      hot.some((h) => same(h, point)) ? c.hot : hover && same(hover, point) ? c.hover : c.cold,
+    ),
+  }));
+};
+
 export const buildScene = (input: SceneInput): Scene => new SceneBuilder().build(input);

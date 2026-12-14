@@ -1,3 +1,4 @@
+import { matchesQuery, type Query, queryArea } from "@cadweb/commands";
 import {
   compareDrawOrder,
   type Drawing,
@@ -127,6 +128,13 @@ export class SpatialIndex {
           ? bboxContainsBox(box, this.boundsOf(e.id) as BBox)
           : this.#registry.intersectsBox(e, box),
       )
+      .map((e) => e.id);
+  }
+
+  /** Any `Select objects:` query (lasso polygons, fences) on the index: same rule as typed options. */
+  query(doc: Drawing, q: Query): string[] {
+    return this.#candidates(doc, queryArea(q))
+      .filter((e) => matchesQuery(this.#registry, e, q))
       .map((e) => e.id);
   }
 

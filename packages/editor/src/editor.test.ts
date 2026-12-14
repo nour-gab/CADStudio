@@ -688,3 +688,63 @@ describe("grips (Step 23)", () => {
     expect(editor.hover).toBeNull();
   });
 });
+
+describe("Step 23 completed: lasso, cycling, hot grips", () => {
+  it("PICKAUTO 5: press and drag draws a lasso; only what it encloses is selected", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [10, 0]);
+    drawLine(editor, [100, 0], [110, 0]);
+    editor.vars.set("PICKAUTO", 5);
+    at(editor, "move", [-5, -5]);
+    at(editor, "down", [-5, -5]);
+    for (const p of [
+      [20, -5],
+      [20, 5],
+    ] as Vec2[])
+      at(editor, "move", p);
+    expect(editor.preview.lasso?.mode).toBe("window");
+    at(editor, "up", [-5, 5]);
+    expect(editor.selection.ids).toEqual([ids(editor)[0]]);
+  });
+  it("Shift+Space cycles the overlapping objects; the click picks the one shown", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
+    drawLine(editor, [0, 0], [100, 0.5]);
+    const [first, second] = ids(editor) as [string, string];
+    at(editor, "move", [30, 0.1]);
+    const top = editor.hover;
+    expect(editor.cycle()).toBe(true);
+    const other = top === first ? second : first;
+    expect(editor.hover).toBe(other);
+    click(editor, [30, 0.1]);
+    expect(editor.selection.ids).toEqual([other]);
+  });
+  it("Shift+click grips makes them hot; a click on one hot grip moves them all; Esc cools them", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
+    click(editor, [30, 0]);
+    at(editor, "down", [0, 0], { shift: true });
+    at(editor, "down", [100, 0], { shift: true });
+    expect(editor.hotGrips).toEqual([
+      [0, 0],
+      [100, 0],
+    ]);
+    editor.key("Escape");
+    expect(editor.hotGrips).toEqual([]);
+    expect(editor.selection.ids).toHaveLength(1); // still selected: Esc cooled the grips only
+    at(editor, "down", [0, 0], { shift: true });
+    at(editor, "down", [100, 0], { shift: true });
+    at(editor, "down", [100, 0]); // the base
+    expect(editor.command).toBe("GRIP");
+    expect(editor.hotGrips).toHaveLength(2);
+    click(editor, [100, 20]);
+    expect(line(editor)).toMatchObject({ a: [0, 20], b: [100, 20] });
+  });
+  it("the grip under the cursor is the hover grip", () => {
+    const { editor } = make();
+    drawLine(editor, [0, 0], [100, 0]);
+    click(editor, [30, 0]);
+    at(editor, "move", [50, 0.2]);
+    expect(editor.hoverGrip).toEqual([50, 0]);
+  });
+});

@@ -11,7 +11,13 @@ describe("ribbon model", () => {
     const placed = defaultCommands.all.filter((d) => d.ribbon).map((d) => d.name);
     const shown = panels.flatMap((p) => p.buttons.map((b) => b.command));
     expect(shown.sort()).toEqual(placed.sort());
-    expect(panels.map((p) => p.name)).toEqual(["Draw", "Modify", "Layers", "Properties"]);
+    expect(panels.map((p) => p.name)).toEqual([
+      "Draw",
+      "Modify",
+      "Layers",
+      "Properties",
+      "Utilities",
+    ]);
   });
 
   it("every button and variant is input the runtime accepts, the same as typing it", () => {

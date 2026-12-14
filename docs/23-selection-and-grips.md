@@ -136,9 +136,13 @@ sequenceDiagram
 | grips only near the viewport | `GRIPOBJLIMIT` (100, the reference's default): past it no grips are shown | simpler, and what the reference does |
 | click on empty space clears | it starts a window; the next click is the opposite corner; Esc clears. `PICKADD` 2 (default): a click adds, Shift removes; 0 restores replace/toggle | the reference's behaviour; editor tests updated |
 | GRIP Undo | takes back the last Copy; with nothing to take back it ends GRIP | found by the editor fuzz test: the toolbar Undo sends a command's own Undo, and a do-nothing Undo looped forever |
-| QSELECT dialog | prompts: object type, then Layer (wildcards) or Color equal to a value; the match replaces the selection | `shortcut:` other properties, operators, Exclude and Append come with a palette UI |
-| SELECTSIMILAR with settings | same type on the same layer | `shortcut:` no `SEttings` option |
-| lasso, selection cycling, multiple hot grips with Shift, Reference option, grip colours | not built | `shortcut:` none is needed by M2's tasks; UI polish for later |
+| QSELECT dialog | the dialog as prompts: Apply to (when something is selected), object type, any general or geometry property (the registry's fields: Radius, Length, Area…; angles typed in degrees), operator Equals / Not equal / Greater than / Less than / Wildcard / Select all, Include or Exclude, Append; a Utilities ribbon panel | scripts and the agent use the same flow a dialog would fill in |
+| SELECTSIMILAR with settings | `SELECTSIMILARMODE` (default 130) bits 1 colour, 2 layer, 4 linetype, 8 linetype scale, 16 lineweight; `SEttings` at `Select objects:` sets it (`SelectionRequest.keywords`) | plot style, object style and name have no property here yet |
+| lasso | `PICKAUTO` bit 4: press and drag draws a lasso; heading right first is a window lasso, left a crossing one; answered by `SpatialIndex.query` with the same rule as typed WP/CP | default `PICKAUTO` 1 keeps the box drag (the reference's default is 5); students turn it on |
+| selection cycling | Shift+Space steps through the objects under the cursor (top first); the next click picks the highlighted one (`SELECTIONCYCLING`) | `shortcut:` value 2's pick list is drawn as the hover highlight, not a list |
+| multiple hot grips | Shift+click grips to make them hot (Esc cools them first); a click on one runs `GRIP` → `Multiple` with all of them, the clicked one last as the base; STRETCH moves them all by one displacement (`stretch {from}`) | as in the reference |
+| Reference option | ROTATE: reference angle then new angle; SCALE: reference length then new length | `shortcut:` the Points sub-option (two picks) |
+| grip colours | `GRIPCOLOR` 150, `GRIPHOVER` 11, `GRIPHOT` 12 (colour numbers, the reference's defaults) | |
 
 A one-pick request (`single`, as in MATCHPROP) prints no "n found", as in the reference. When the selection already exists (noun-verb), that set also becomes Previous. Previous survives an undo; it is filtered to the entities that still exist when it is used.
 
@@ -160,6 +164,8 @@ A one-pick request (`single`, as in MATCHPROP) prints no "n found", as in the re
 | crossing by drag direction inverted | runtime "a missed point starts a box" |
 | Previous cleared on undo | runtime "Previous … survives an undo" |
 | grips on locked layers editable (both guards removed) | runtime "grips on a locked layer are not editable" |
+| lasso direction inverted | tool lasso test, editor PICKAUTO 5 test |
+| hot grips ignore the displacement (`from`) | runtime "Multiple hot grips move by one displacement" |
 
 Removing only one of GRIP's two lock guards was not caught: the script filters editable ids when it starts and again before each commit, so either guard alone keeps locked objects safe.
 
@@ -169,7 +175,9 @@ Removing only one of GRIP's two lock guards was not caught: the script filters e
 - New effects: `{kind: "previous", ids}` and `{kind: "select", ids}` (host `select?`; the headless runtime keeps its own selection, so scripts can QSELECT then ERASE).
 - `runtime.wantsPoint`: the editor sends clicks to `runtime.point` whenever a point is wanted, including a pending W/C/F/WP/CP; `runtime.selectionPreview(cursor)` gives its ghost; `runtime.removing` says a click removes.
 - Engine: `rotate`, `mirror`, `scale` take `copy`; `stretch {grips: [{id, index}], to, copy}` drags grips; `copyEntities` is Move with Copy.
-- Variables: `PICKADD`, `GRIPS`, `GRIPSIZE`, `GRIPOBJLIMIT`.
+- Variables: `PICKADD`, `PICKAUTO`, `SELECTIONCYCLING`, `SELECTSIMILARMODE`, `GRIPS`, `GRIPSIZE`, `GRIPOBJLIMIT`, `GRIPCOLOR`, `GRIPHOVER`, `GRIPHOT`.
+- `SelectionRequest.keywords`: a command's own options at `Select objects:`. `SpatialIndex.query(doc, q)` answers any `Query` (lasso, fence) with `matchesQuery`, the rule typed options use.
+- Editor: `cycle()`, `hotGrips`, `hoverGrip`; `Preview.lasso`.
 - Step 24: GRIP asks ordinary point, angle and distance requests, so the snap and tracking pipeline applies to grip edits without changes.
 
 ## When the step is built
