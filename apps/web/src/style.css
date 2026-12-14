@@ -233,6 +233,7 @@ button.active {
   display: flex;
   flex-direction: column;
   min-width: 140px;
+  overflow-y: auto;
   padding: 4px;
   background: var(--mantle);
   border: 1px solid var(--surface1);
@@ -243,6 +244,7 @@ button.active {
 .app-menu .menu button,
 .context-menu.menu button {
   text-align: left;
+  white-space: nowrap;
   background: transparent;
 }
 .variants .menu button:hover,

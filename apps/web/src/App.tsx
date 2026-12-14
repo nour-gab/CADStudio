@@ -555,6 +555,13 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
             e.currentTarget.focus(); // keys now go to the drawing, not the command bar
             e.currentTarget.setPointerCapture(e.pointerId);
             const [x, y] = local(e);
+            // Shift or Ctrl + right click: the object snap menu. Opened here, not on contextmenu:
+            // Firefox keeps Shift + right click for its own menu and never sends that event.
+            const snaps = e.button === 2 && (e.shiftKey || e.ctrlKey) && session.contextMenu(true);
+            if (snaps) {
+              setMenu({ x: e.clientX, y: e.clientY, items: snaps });
+              return;
+            }
             session.pointerDown(x, y, e.button, e.shiftKey);
           }}
           onPointerMove={(e) => {
@@ -582,7 +589,7 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
             data-testid="dyn-tooltip"
             style={{
               left: canvas.current.offsetLeft + status.tooltip.x + 16,
-              top: canvas.current.offsetTop + status.tooltip.y + 16,
+              top: canvas.current.offsetTop + status.tooltip.y + 36, // below the snap tooltip
             }}
           >
             {status.tooltip.text}
@@ -625,7 +632,17 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
           className="context-menu menu"
           role="menu"
           data-testid="context-menu"
-          style={{ left: menu.x, top: menu.y }}
+          // In the lower half it opens upwards; it never runs off the window (18 snap items).
+          style={
+            menu.y > window.innerHeight / 2
+              ? {
+                  left: menu.x,
+                  top: "auto",
+                  bottom: window.innerHeight - menu.y,
+                  maxHeight: menu.y - 8,
+                }
+              : { left: menu.x, top: menu.y, maxHeight: window.innerHeight - menu.y - 8 }
+          }
           onPointerLeave={() => setMenu(null)}
         >
           {menu.items.map((item) => (
@@ -755,7 +772,7 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
         <span data-testid="save-state" className={doc.log.state.error ? "save error" : "save"}>
           {saveState(doc)}
         </span>
-        <span>{status.snap ?? ""}</span>
+        <span data-testid="status-snap">{status.snap ?? ""}</span>
         <span data-testid="count">{status.count}</span>
       </div>
     </div>

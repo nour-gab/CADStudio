@@ -256,6 +256,13 @@ export const VARS: readonly VarDef[] = [
     summary: "decimal places shown for lengths",
   },
   {
+    name: "AUPREC",
+    scope: "drawing",
+    schema: int(0, 8),
+    default: 0,
+    summary: "decimal places shown for angles",
+  },
+  {
     name: "CLAYER",
     scope: "drawing",
     schema: z.string().min(1),

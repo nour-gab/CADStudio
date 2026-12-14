@@ -29,6 +29,7 @@ import {
   SceneBuilder,
   type SceneInput,
   sceneInput,
+  snapTooltip,
 } from "./scene";
 import { renderSvg } from "./svg/svg-renderer";
 
@@ -366,5 +367,18 @@ describe("Step 22: layer state and linetypes in the scene", () => {
     expect(dashArray(doc, hidden, 100)).toBe("");
     expect(dashArray(doc, line, 1)).toBe("");
     expect(dashArray(doc, { ...hidden, ltscale: 0.5 }, 1)).toBe("6 3");
+  });
+});
+
+describe("Step 24: the drafting tooltip", () => {
+  it("polar shows the length with LUPREC and the angle with AUPREC (the reference's defaults: 4 and 0)", () => {
+    const editor = new Editor({ engine: createTestEngine(), gridSize: 0 });
+    editor.typed("_LINE");
+    editor.typed("0,0");
+    editor.pointer({ type: "move", world: [-50.2, 0.3], pixelSize: 1 });
+    expect(snapTooltip(editor)).toBe("Polar: 50.2000 < 180°");
+    editor.vars.set("AUPREC", 2);
+    editor.vars.set("LUPREC", 1);
+    expect(snapTooltip(editor)).toBe("Polar: 50.2 < 180.00°");
   });
 });

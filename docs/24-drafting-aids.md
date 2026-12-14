@@ -145,6 +145,8 @@ sequenceDiagram
 | prompts | `of` for points, `to` for TAN, PER, NEA, PAR; FROM `Base point:` then `<Offset>:`; M2P `First point of mid:`; TK `First tracking point:` | as in the reference |
 | `AUTOSNAP` default | 63 (marker, magnet, tooltip, polar, tracking, tracking tooltip): polar and tracking are on, as in the reference | tests written for Steps 10–23 pin `AUTOSNAP` 7 in their helpers |
 
+**Checked in a real browser (Firefox, screenshots):** markers, polar and tracking lines and tooltips draw where expected. Three fixes came from it: the prompt at the cursor now sits below the snap tooltip instead of over it; the tooltip angle uses `AUPREC` (new, default 0) and the length `LUPREC`, so "Tracking: 161.5549 < 338°" instead of six decimals; the snap menu opens on pointer down with Shift **or Ctrl** (Firefox keeps Shift + right click for its own menu and never sends `contextmenu` to the page), and a long menu opens upwards or scrolls instead of running off the window. An e2e test covers the endpoint tooltip, the polar tooltip, the prompt at the cursor and the Ctrl + right click menu.
+
 `AngleRequest` already has a base point, so rotation prompts get polar and ortho through the same `draft()` without extra code. A property test from Step 10 (two crossing lines) failed on a random run with a 3e-19-long segment; a line that short is a point, so the test now requires real segments.
 
 **Measurements** (median of 30, Node): the whole arbiter with every object snap, polar and three acquired points, per mouse move at 100k lines: **0.10 ms** (budget 4 ms).
@@ -179,7 +181,7 @@ sequenceDiagram
 - `RuntimeHost.snap?(p, kind, from)` and `direction?(base)`; `runtime.override`, `runtime.deferred`, `runtime.base`; `submit(text, {dynamic})`.
 - Editor: `snap` is a `Draft` (`lines`, `dir`), `acquired`, `dwell()`, `cycleSnap()`, `typed(text, {dynamic})`. Scene: `snap.lines`, `snap.tooltip`, `acquired`; `snapTooltip(editor)`.
 - Controller: `contextMenu(shift)`, `MenuItem.within` (typed into the running command), `submit(text, atCursor)`, `OSNAP_MENU`, `DWELL_MS`; toggles `ORTHO`, `POLAR`, `OTRACK`, `DYN`.
-- Variables: `OSMODE` (all 14 bits), `ORTHOMODE`, `AUTOSNAP`, `POLARANG`, `POLARADDANG`, `POLARMODE`, `SNAPTYPE`, `POLARDIST`, `APERTURE`, `DYNMODE`, `DYNPICOORDS`.
+- Variables: `OSMODE` (all 14 bits), `AUPREC`, `ORTHOMODE`, `AUTOSNAP`, `POLARANG`, `POLARADDANG`, `POLARMODE`, `SNAPTYPE`, `POLARDIST`, `APERTURE`, `DYNMODE`, `DYNPICOORDS`.
 
 ## When the step is built
 

@@ -320,4 +320,29 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     expect(errors).toEqual([]);
     await page.close();
   });
+  it("drafting aids: endpoint marker with its tooltip, polar line, the prompt at the cursor, the snap menu (Step 24)", async () => {
+    const { page, errors, centre } = await open();
+    const bar = 'input[aria-label="command line"]';
+    for (const cmd of ["L", "0,0", "150,0", "", "L", "0,100"]) {
+      await page.type(bar, cmd);
+      await page.keyboard.press("Enter");
+    }
+    await page.mouse.move(centre.x + 149, centre.y + 2); // near the endpoint (150, 0)
+    await shows(page, "status-snap", "snap: endpoint");
+    expect(await page.$$eval("svg text", (t) => t.map((x) => x.textContent))).toContain("Endpoint");
+    await page.waitForSelector('[data-testid="dyn-tooltip"]');
+    await page.mouse.move(centre.x + 3, centre.y - 170); // straight up from (0, 100)
+    await shows(page, "status-snap", "snap: polar");
+    expect(await page.$$eval("svg text", (t) => t.map((x) => x.textContent))).toContain(
+      "Polar: 70.0000 < 90°",
+    );
+    // Ctrl + right click while picking: the object snap menu, and the command keeps running
+    await page.keyboard.down("Control");
+    await page.mouse.click(centre.x + 60, centre.y - 60, { button: "right" });
+    await page.keyboard.up("Control");
+    await page.click('[data-testid="context-menu"] button:nth-child(4)'); // Endpoint
+    await shows(page, "hint", "of");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });

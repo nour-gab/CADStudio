@@ -178,7 +178,9 @@ export const snapTooltip = (editor: Editor): string | undefined => {
   const deg =
     ((Math.atan2(s.point[1] - base[1], s.point[0] - base[0]) * 180) / Math.PI + 360) % 360;
   const label = s.kind === "polar" ? "Polar" : s.kind === "ortho" ? "Ortho" : "Tracking";
-  return `${label}: ${d.toFixed(4)} < ${Math.round(deg * 1e6) / 1e6}°`;
+  const shown = deg.toFixed(editor.vars.num("AUPREC"));
+  const angle = Number(shown) === 360 ? (0).toFixed(editor.vars.num("AUPREC")) : shown;
+  return `${label}: ${d.toFixed(editor.vars.num("LUPREC"))} < ${angle}°`;
 };
 
 /** The scene input for an editor and a camera: what an app's frame loop passes every frame. */
