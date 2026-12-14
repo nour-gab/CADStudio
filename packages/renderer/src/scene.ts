@@ -80,6 +80,8 @@ export type SceneEntity = {
   readonly primitives: readonly Primitive[];
   /** Filled outlines (world units) drawn under the curves: wide polylines, donuts. Usually empty. */
   readonly fills: readonly (readonly Vec2[])[];
+  /** For POINT entities: the PDMODE/PDSIZE the glyph in `primitives` was drawn with; else "". */
+  readonly glyph: string;
 };
 
 /**
@@ -229,6 +231,54 @@ export const dashArray = (doc: Drawing, e: Entity, px: number): string => {
   return (dashes.length % 2 ? [...dashes, ...dashes] : dashes).map((d) => +d.toFixed(2)).join(" ");
 };
 
+/**
+ * A POINT's glyph (PDMODE) of size `s` at p, in world units: 0 a dot, 1 nothing, 2 a plus, 3 an x,
+ * 4 a tick upwards; +32 adds a circle, +64 a square. `px` is one pixel, the dot's radius.
+ */
+export const pointGlyph = (p: Vec2, mode: number, s: number, px: number): Primitive[] => {
+  const h = s / 2;
+  const at = (dx: number, dy: number): Vec2 => [p[0] + dx, p[1] + dy];
+  const seg = (a: Vec2, b: Vec2): Primitive => ({ kind: "segment", a, b });
+  const base: Primitive[][] = [
+    [{ kind: "circle", c: p, r: px / 2 }],
+    [],
+    [seg(at(-h, 0), at(h, 0)), seg(at(0, -h), at(0, h))],
+    [seg(at(-h, -h), at(h, h)), seg(at(-h, h), at(h, -h))],
+    [seg(p, at(0, h))],
+  ];
+  const out = [...(base[mode % 32] ?? [])];
+  if (mode & 32) out.push({ kind: "circle", c: p, r: h });
+  if (mode & 64) {
+    const sq = [at(-h, -h), at(h, -h), at(h, h), at(-h, h)];
+    out.push(...sq.map((a, i) => seg(a, sq[(i + 1) % 4] as Vec2)));
+  }
+  return out;
+};
+
+/** PDMODE and PDSIZE as a glyph key: PDSIZE ≤ 0 is relative to the view height, so zoom changes it. */
+const glyphOf = (
+  doc: Drawing,
+  camera: Camera,
+  px: number,
+): { key: string; mode: number; s: number } => {
+  const mode = typeof doc.vars.PDMODE === "number" ? doc.vars.PDMODE : 0;
+  const size = typeof doc.vars.PDSIZE === "number" ? doc.vars.PDSIZE : 0;
+  const s = size > 0 ? size : ((size === 0 ? 5 : -size) / 100) * camera.height * px;
+  return { key: `${mode}:${s}`, mode, s };
+};
+
+/** The PDMODE glyphs of an entity's nodes (POINT objects); empty for everything else. */
+const glyphs = (
+  registry: EntityRegistry,
+  e: Entity,
+  g: { mode: number; s: number },
+  px: number,
+): Primitive[] =>
+  registry
+    .snapPoints(e)
+    .filter((n) => n.kind === "node")
+    .flatMap((n) => pointGlyph(n.point, g.mode, g.s, px));
+
 /** Pad the culling window by a few pixels so entities touching the screen edge are never dropped. */
 export const CULL_MARGIN_PX = 4;
 
@@ -304,6 +354,7 @@ export class SceneBuilder {
     const window = bboxExpand(visibleBounds(camera), CULL_MARGIN_PX * pixelSize(camera));
     const selected = new Set(selection);
     const px = pixelSize(camera);
+    const glyph = glyphOf(doc, camera, px);
     const entities: SceneEntity[] = [];
     for (const id of index.search(window)) {
       const entity = doc.entities.get(id);
@@ -322,12 +373,13 @@ export class SceneBuilder {
         old.color === color &&
         old.selected === isSelected &&
         old.dash === dash &&
-        old.faded === faded
+        old.faded === faded &&
+        (old.glyph === "" || old.glyph === glyph.key)
       ) {
         entities.push(old);
         continue;
       }
-      const se: SceneEntity = {
+      const se: { -readonly [K in keyof SceneEntity]: SceneEntity[K] } = {
         key: id,
         entity,
         color,
@@ -336,7 +388,13 @@ export class SceneBuilder {
         faded,
         primitives: old?.primitives ?? registry.primitives(entity),
         fills: old?.fills ?? registry.fills(entity),
+        glyph: "",
       };
+      const marks = old?.glyph === "" ? [] : glyphs(registry, entity, glyph, px);
+      if (marks.length > 0) {
+        se.primitives = [...registry.primitives(entity), ...marks];
+        se.glyph = glyph.key;
+      }
       this.#made.set(entity, se);
       entities.push(se);
     }
@@ -344,10 +402,13 @@ export class SceneBuilder {
     return entities;
   }
 
-  #hoverShape({ doc, registry, hover, selection }: SceneInput): readonly Primitive[] | undefined {
+  #hoverShape(input: SceneInput): readonly Primitive[] | undefined {
+    const { doc, registry, hover, selection, camera } = input;
     const e = hover ? doc.entities.get(hover) : undefined;
     // A selected object is already highlighted; hovering it adds nothing.
-    return e && !selection.includes(e.id) ? registry.primitives(e) : undefined;
+    if (!e || selection.includes(e.id)) return undefined;
+    const px = pixelSize(camera);
+    return [...registry.primitives(e), ...glyphs(registry, e, glyphOf(doc, camera, px), px)];
   }
 
   #ghostShapes({ preview, registry }: SceneInput): Primitive[][] {

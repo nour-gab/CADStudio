@@ -681,4 +681,92 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "DONUT 1 3 0,0 10,0 \n",
   },
+  {
+    id: "civil/setting-out-points",
+    discipline: "civil",
+    difficulty: 1,
+    split: "train",
+    start: "",
+    instruction:
+      "Mark the survey stations at 0,0, 25,0 and 25,18 as point objects, shown as a cross in a circle (point style 35) 1 unit across.",
+    checker: "props",
+    params: {
+      vars: { PDMODE: 35, PDSIZE: 1 },
+      entities: [
+        { shape: { type: "point", p: [0, 0] } },
+        { shape: { type: "point", p: [25, 0] } },
+        { shape: { type: "point", p: [25, 18] } },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "PTYPE 35 A 1\nPOINT 0,0\nPOINT 25,0\nPOINT 25,18\n",
+  },
+  {
+    id: "mechanical/projection-lines",
+    discipline: "mechanical",
+    difficulty: 3,
+    split: "train",
+    start: "RECTANG 0,0 40,20\n",
+    instruction:
+      "The front view is the rectangle from 0,0 to 40,20. Project its top and bottom edges to the right with horizontal construction lines, and draw the 45° mitre line through 60,0 for the third view.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [0, 0],
+            [40, 0],
+            [40, 20],
+            [0, 20],
+          ],
+        },
+        { type: "xline", base: [0, 20], dir: [1, 0] },
+        { type: "xline", base: [0, 0], dir: [1, 0] },
+        { type: "xline", base: [60, 0], dir: [1, 1] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "XLINE H 0,20 0,0 \nXLINE A 45 60,0 \n",
+  },
+  {
+    id: "architecture/wall-guides",
+    discipline: "architecture",
+    difficulty: 2,
+    split: "heldout",
+    start: "LINE 0,0 100,30 \n",
+    instruction:
+      "The line from 0,0 to 100,30 is a wall's centreline. Draw construction lines parallel to it, 150 away on both sides, for the wall faces.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [100, 30] },
+        ...[1, -1].map((k) => {
+          const n = [(-30 / Math.hypot(100, 30)) * 150 * k, (100 / Math.hypot(100, 30)) * 150 * k];
+          return { type: "xline", base: n, dir: [100, 30] };
+        }),
+      ],
+    },
+    tolerance: 0.001,
+    solution: "XLINE O 150 50,15 0,100 50,15 0,-100 \n",
+  },
+  {
+    id: "civil/sight-lines",
+    discipline: "civil",
+    difficulty: 1,
+    split: "train",
+    start: "",
+    instruction:
+      "From the observer at 0,0, draw sight lines (rays) through the corners of a building at 30,10 and 30,-10.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "ray", base: [0, 0], dir: [3, 1] },
+        { type: "ray", base: [0, 0], dir: [3, -1] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "RAY 0,0 30,10 30,-10 \n",
+  },
 ].map((t) => TaskSchema.parse(t));

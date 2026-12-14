@@ -120,7 +120,7 @@ describe("intersect: differential against a dense sampler", () => {
     const k = fc.constantFrom(1e-6, 1e-3, 1, 1e3, 1e6);
     const move = (p: Primitive, s: number, d: Vec2): Primitive => {
       const f = (x: Vec2): Vec2 => [x[0] * s + d[0], x[1] * s + d[1]];
-      if (p.kind === "segment") return { ...p, a: f(p.a), b: f(p.b) };
+      if (p.kind === "segment" || p.kind === "infinite") return { ...p, a: f(p.a), b: f(p.b) };
       if (p.kind === "ellipse") return { ...p, c: f(p.c), major: [p.major[0] * s, p.major[1] * s] };
       return { ...p, c: f(p.c), r: p.r * s };
     };
@@ -452,5 +452,37 @@ describe("filletSolve and chamferSolve", () => {
       ok: false,
       reason: "parallel",
     });
+  });
+});
+
+describe("infinite lines (XLINE, RAY)", () => {
+  const xl: Primitive = { kind: "infinite", a: [0, 0], b: [1, 0], ray: false };
+  const ray: Primitive = { ...xl, ray: true };
+  const circle: Primitive = { kind: "circle", c: [-10, 0], r: 2 };
+
+  it("an xline meets a circle far behind its base; a ray does not", () => {
+    expect(intersect(xl, circle).map((h) => h.p)).toEqual([
+      [-12, 0],
+      [-8, 0],
+    ]);
+    expect(intersect(ray, circle)).toEqual([]);
+    expect(intersect(circle, ray)).toEqual([]);
+  });
+
+  it("crosses a segment beyond b, with the segment parameter unbounded", () => {
+    const seg: Primitive = { kind: "segment", a: [50, -1], b: [50, 1] };
+    const [h] = intersect(ray, seg);
+    expect(h?.kind === "cross" && h.ta).toBe(50);
+  });
+
+  it("projects without clamping (a ray clamps at its base) and is unbounded in its bbox", () => {
+    expect(paramOf(xl, [-7, 3])).toBe(-7);
+    expect(paramOf(ray, [-7, 3])).toBe(0);
+    expect(bboxOf(ray)).toEqual({ minX: 0, minY: 0, maxX: Infinity, maxY: 0 });
+    expect(bboxOf(xl).minX).toBe(-Infinity);
+  });
+
+  it("offsets to a parallel line of the same kind", () => {
+    expect(offset(ray, 2)).toEqual([{ kind: "infinite", a: [0, 2], b: [1, 2], ray: true }]);
   });
 });

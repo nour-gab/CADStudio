@@ -22,6 +22,9 @@ const ICONS = new Set([
   "POLYGON",
   "ELLIPSE",
   "DONUT",
+  "POINT",
+  "XLINE",
+  "RAY",
   "MOVE",
   "ERASE",
 ]);

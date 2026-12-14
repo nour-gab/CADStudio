@@ -128,6 +128,26 @@ const arbCamera: fc.Arbitrary<Camera> = fc.record({
   height: fc.integer({ min: 50, max: 2000 }),
 });
 
+describe("toScreen: XLINE and RAY (Step 25)", () => {
+  const m = CLIP_MARGIN_PX;
+  it("an xline crosses the whole screen box; a ray starts at its base", () => {
+    const xl: Primitive = { kind: "infinite", a: [0, 0], b: [1, 0], ray: false };
+    expect(paths(toScreen(cam, [xl]))[0]?.pts).toEqual([
+      [-m, 50],
+      [200 + m, 50],
+    ]);
+    expect(paths(toScreen(cam, [{ ...xl, ray: true }]))[0]?.pts).toEqual([
+      [100, 50],
+      [200 + m, 50],
+    ]);
+  });
+
+  it("draws nothing for a ray pointing away from the screen or a line beside it", () => {
+    expect(toScreen(cam, [{ kind: "infinite", a: [200, 0], b: [201, 0], ray: true }])).toEqual([]);
+    expect(toScreen(cam, [{ kind: "infinite", a: [0, 500], b: [1, 500], ray: false }])).toEqual([]);
+  });
+});
+
 describe("toScreen: arcs and ellipses (Step 18)", () => {
   it("a bulge polyline (segment, arc, segment) is one path, every point within the arc tolerance", () => {
     const arc = fromBulge([10, 0], [10, 10], 1); // a half circle bulging right, radius 5

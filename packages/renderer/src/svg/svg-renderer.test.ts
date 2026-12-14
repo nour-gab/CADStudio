@@ -38,6 +38,7 @@ const withEntity = (
       color: over.color ?? "#ffffff",
       selected: over.selected ?? false,
       fills: defaultRegistry.fills(entity),
+      glyph: "",
       dash: "",
       faded: false,
       primitives: defaultRegistry.primitives(entity),

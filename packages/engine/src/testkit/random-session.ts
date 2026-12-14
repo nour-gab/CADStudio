@@ -9,7 +9,10 @@ import {
   createCircle,
   createLayer,
   createLine,
+  createPoint,
+  createRay,
   createRectangle,
+  createXline,
   deleteEntities,
   deleteLayer,
   moveEntities,
@@ -30,6 +33,8 @@ export type Action =
   | { k: "line"; a: [number, number]; b: [number, number] }
   | { k: "circle"; c: [number, number]; r: number }
   | { k: "rect"; a: [number, number]; b: [number, number] }
+  | { k: "point"; p: [number, number] }
+  | { k: "xline" | "ray"; base: [number, number]; dir: [number, number] }
   | { k: "move"; pick: number; from: [number, number]; to: [number, number] }
   | { k: "rotate"; pick: number; angle: number }
   | { k: "delete"; pick: number }
@@ -59,6 +64,16 @@ export const arbAction: fc.Arbitrary<Action> = fc.oneof(
     k: fc.constant("rect" as const),
     a: arbVec2 as fc.Arbitrary<[number, number]>,
     b: arbVec2 as fc.Arbitrary<[number, number]>,
+  }),
+  fc.record({ k: fc.constant("point" as const), p: arbVec2 as fc.Arbitrary<[number, number]> }),
+  fc.record({
+    k: fc.constantFrom("xline" as const, "ray" as const),
+    base: arbVec2 as fc.Arbitrary<[number, number]>,
+    // axis-aligned too: then the bounds are finite on one axis
+    dir: fc.oneof(
+      fc.tuple(small, small),
+      fc.constantFrom<[number, number]>([1, 0], [0, 1], [-1, 0]),
+    ),
   }),
   fc.record({
     k: fc.constant("move" as const),
@@ -137,6 +152,15 @@ const commandFor = (engine: Engine, a: Action): Command | null => {
       break;
     case "rect":
       cmd = createRectangle({ a: a.a, b: a.b });
+      break;
+    case "point":
+      cmd = createPoint({ p: a.p });
+      break;
+    case "xline":
+      cmd = createXline({ base: a.base, dir: a.dir });
+      break;
+    case "ray":
+      cmd = createRay({ base: a.base, dir: a.dir });
       break;
     case "move":
       if (ids.length) cmd = moveEntities({ ids: [pick(a.pick)], from: a.from, to: a.to });

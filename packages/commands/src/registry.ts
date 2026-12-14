@@ -1,5 +1,6 @@
 import { APP_COMMANDS } from "./commands/app";
 import { ARC } from "./commands/arc";
+import { POINT, PTYPE, RAY, XLINE } from "./commands/construct";
 import { CIRCLE, LINE } from "./commands/draw";
 import { GRIP } from "./commands/grip";
 import { LAYER_COMMANDS } from "./commands/layer";
@@ -22,6 +23,9 @@ export const COMMANDS: readonly CommandDef[] = [
   POLYGON,
   ELLIPSE,
   DONUT,
+  POINT,
+  XLINE,
+  RAY,
   MOVE,
   ERASE,
   GRIP,
@@ -31,6 +35,7 @@ export const COMMANDS: readonly CommandDef[] = [
   UNDO,
   REDO,
   SETVAR,
+  PTYPE,
   ...LAYER_COMMANDS,
   ...PROPERTY_COMMANDS,
   ...APP_COMMANDS,

@@ -36,6 +36,20 @@ type Segment = Extract<Primitive, { kind: "segment" }>;
 
 /** Every place `a` and `b` meet, ordered along `a`. Symmetric: swapping a and b swaps ta and tb. */
 export const intersect = (a: Primitive, b: Primitive, opts: IntersectOptions = {}): Hit[] => {
+  // XLINE/RAY: the segment a→b extended (same parameter), then a ray drops what is behind its base
+  if (a.kind === "infinite" || b.kind === "infinite") {
+    const seg = (p: Primitive): Primitive =>
+      p.kind === "infinite" ? { kind: "segment", a: p.a, b: p.b } : p;
+    const ahead = (p: Primitive, t: number) => p.kind !== "infinite" || !p.ray || t >= -TOL.param;
+    return intersect(seg(a), seg(b), {
+      extendA: opts.extendA || a.kind === "infinite",
+      extendB: opts.extendB || b.kind === "infinite",
+    }).filter((h) =>
+      h.kind === "overlap"
+        ? ahead(a, Math.max(...h.ta)) && ahead(b, Math.max(...h.tb))
+        : ahead(a, h.ta) && ahead(b, h.tb),
+    );
+  }
   const ea = opts.extendA ?? false;
   const eb = opts.extendB ?? false;
   let hits: Hit[];
@@ -249,7 +263,8 @@ const N = 96;
 const CHUNK = 8;
 
 const closed = (p: Primitive): boolean =>
-  p.kind === "circle" || (p.kind !== "segment" && Math.abs(p.sweep) >= TAU - 1e-12);
+  p.kind === "circle" ||
+  ((p.kind === "arc" || p.kind === "ellipse") && Math.abs(p.sweep) >= TAU - 1e-12);
 
 /** The curve that `extend` means, and how to map its parameters back to the original's. */
 const extended = (
@@ -258,7 +273,7 @@ const extended = (
   extend: boolean,
 ): { curve: Primitive; back: (t: number) => number } => {
   if (!extend || p.kind === "circle") return { curve: p, back: (t) => t };
-  if (p.kind === "segment") {
+  if (p.kind === "segment" || p.kind === "infinite") {
     // the part of the infinite line near the other curve: project its bounding points
     const d = sub(p.b, p.a);
     const l2 = dot(d, d);
@@ -280,6 +295,7 @@ const extended = (
 const deviation = (p: Primitive): number => {
   switch (p.kind) {
     case "segment":
+    case "infinite":
       return 0;
     case "circle":
       return (p.r * (TAU / N) ** 2) / 8;

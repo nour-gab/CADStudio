@@ -11,6 +11,7 @@ import {
   createCircle,
   createLayer,
   createLine,
+  createPoint,
   loadLinetype,
   moveEntities,
   updateLayer,
@@ -276,7 +277,8 @@ describe("buildScene: properties", () => {
               o.color === e.color &&
               o.selected === e.selected &&
               o.dash === e.dash &&
-              o.faded === e.faded
+              o.faded === e.faded &&
+              o.glyph === e.glyph
             )
               expect(e).toBe(o);
           }
@@ -380,5 +382,25 @@ describe("Step 24: the drafting tooltip", () => {
     editor.vars.set("AUPREC", 2);
     editor.vars.set("LUPREC", 1);
     expect(snapTooltip(editor)).toBe("Polar: 50.2 < 180.00°");
+  });
+});
+
+describe("Step 25: POINT glyphs (PDMODE, PDSIZE)", () => {
+  it("draws the style at the absolute size; a relative size follows the zoom", () => {
+    const { editor, input } = make();
+    editor.engine.execute(createPoint({ p: [0, 0] }));
+    editor.vars.set("PDMODE", 3);
+    editor.vars.set("PDSIZE", 2);
+    expect(buildScene(input()).entities[0]?.primitives).toEqual([
+      { kind: "segment", a: [-1, -1], b: [1, 1] },
+      { kind: "segment", a: [-1, 1], b: [1, -1] },
+    ]);
+    editor.vars.set("PDMODE", 34); // a plus in a circle
+    editor.vars.set("PDSIZE", -10); // 10% of the view height
+    const builder = new SceneBuilder();
+    const at = (zoom: number) =>
+      builder.build(input({ ...camera, zoom })).entities[0]?.primitives.at(-1);
+    expect(at(1)).toEqual({ kind: "circle", c: [0, 0], r: 5 }); // 100 px high: 10 units
+    expect(at(2)).toEqual({ kind: "circle", c: [0, 0], r: 2.5 });
   });
 });

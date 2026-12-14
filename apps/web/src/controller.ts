@@ -382,14 +382,19 @@ export class Controller {
 
   // ---- view ----
 
-  /** Zoom to show every entity not frozen ("zoom extents"). Does nothing for an empty drawing. */
+  /** Zoom to show every entity not frozen, construction lines aside ("zoom extents"). Does nothing for an empty drawing. */
   fitAll(): void {
     let box: BBox | undefined;
     const doc = this.editor.engine.doc;
     for (const id of doc.entities.ids()) {
       if (!layerThawed(doc, doc.entities.get(id)?.layerId ?? "")) continue;
       const b = this.editor.index.boundsOf(id);
-      if (b) box = box ? bboxUnion(box, b) : b;
+      // XLINE and RAY are left out of the extents, as in the reference
+      if (
+        b &&
+        Math.max(Math.abs(b.minX), Math.abs(b.maxX), Math.abs(b.minY), Math.abs(b.maxY)) < 1e99
+      )
+        box = box ? bboxUnion(box, b) : b;
     }
     if (box) this.viewport.fit(box);
   }

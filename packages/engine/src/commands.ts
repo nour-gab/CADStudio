@@ -187,6 +187,57 @@ export const createEllipse = defineCommand({
   ],
 });
 
+export const createPoint = defineCommand({
+  name: "point.create",
+  summary: "Place a point object at p (drawn with PDMODE/PDSIZE; snaps as a node).",
+  args: z.strictObject({ p: Vec2Schema, layerId }),
+  build: (args, doc, { ids }) => [
+    {
+      t: "entity.create",
+      entity: {
+        id: ids.next(),
+        type: "point",
+        layerId: args.layerId ?? currentLayerId(doc),
+        p: args.p,
+      },
+    },
+  ],
+});
+
+const infinite = (type: "xline" | "ray", what: string) =>
+  defineCommand({
+    name: `${type}.create`,
+    summary: `Draw ${what} through base along dir (any non-zero vector; stored as a unit vector).`,
+    args: z
+      .strictObject({ base: Vec2Schema, dir: Vec2Schema, layerId })
+      .refine(
+        (a) =>
+          Number.isFinite(Math.hypot(a.dir[0], a.dir[1])) && Math.hypot(a.dir[0], a.dir[1]) > 0,
+        {
+          message: "the direction must not be zero",
+          path: ["dir"],
+        },
+      ),
+    build: (args, doc, { ids }) => {
+      const l = Math.hypot(args.dir[0], args.dir[1]);
+      return [
+        {
+          t: "entity.create",
+          entity: {
+            id: ids.next(),
+            type,
+            layerId: args.layerId ?? currentLayerId(doc),
+            base: args.base,
+            dir: [args.dir[0] / l, args.dir[1] / l],
+          },
+        },
+      ];
+    },
+  });
+
+export const createXline = infinite("xline", "an infinite construction line (XLINE)");
+export const createRay = infinite("ray", "a half-infinite line (RAY) from base");
+
 export const createPolyline = defineCommand({
   name: "polyline.create",
   summary:
@@ -594,8 +645,13 @@ export const setVar = defineCommand({
 const factories = [
   createLine,
   createCircle,
+  createArc,
+  createEllipse,
   createPolyline,
   createRectangle,
+  createPoint,
+  createXline,
+  createRay,
   moveEntities,
   rotateEntities,
   mirrorEntities,

@@ -45,6 +45,8 @@ export type DistanceRequest = {
   readonly base: Vec2;
   readonly default?: number;
   readonly allowNone?: boolean;
+  /** What Enter means when there is no number default (XLINE Offset: `<Through>`). */
+  readonly defaultText?: string;
   readonly preview?: (p: Vec2) => Command | null;
 };
 /** An angle: a typed number is degrees (counter-clockwise from +X), a point is the angle from base. */
@@ -363,7 +365,7 @@ export class Runtime {
       case "distance":
         return formatPrompt({
           ...r,
-          defaultText: r.default !== undefined ? formatNumber(r.default, prec) : undefined,
+          defaultText: r.default !== undefined ? formatNumber(r.default, prec) : r.defaultText,
         });
       case "keyword":
         return formatPrompt({ ...r, defaultText: r.default, keywordOnly: true });

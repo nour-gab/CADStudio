@@ -14,6 +14,11 @@ import type { Vec2 } from "./vec2";
  */
 export type Primitive =
   | { readonly kind: "segment"; readonly a: Vec2; readonly b: Vec2 }
+  /**
+   * XLINE and RAY: the line through a and b with t unbounded (a at 0, b at 1), or for a ray only
+   * t ≥ 0. Same parameter as a segment, so segment math applies; only the range differs.
+   */
+  | { readonly kind: "infinite"; readonly a: Vec2; readonly b: Vec2; readonly ray: boolean }
   | { readonly kind: "circle"; readonly c: Vec2; readonly r: number }
   | {
       readonly kind: "arc";

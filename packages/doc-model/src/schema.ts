@@ -91,6 +91,31 @@ export const PolylineSchema = z
     path: ["widths"],
   });
 
+/** POINT: drawn with the drawing's PDMODE glyph at PDSIZE; snaps as a node. */
+export const PointSchema = z.strictObject({
+  ...entityBase,
+  type: z.literal("point"),
+  p: Vec2Schema,
+});
+
+const DirSchema = Vec2Schema.refine((v) => v[0] !== 0 || v[1] !== 0, "direction must not be zero");
+
+/** XLINE: the infinite line through `base` along `dir` (a unit vector, as DXF stores it). */
+export const XlineSchema = z.strictObject({
+  ...entityBase,
+  type: z.literal("xline"),
+  base: Vec2Schema,
+  dir: DirSchema,
+});
+
+/** RAY: the half-line from `base` along `dir` (a unit vector). */
+export const RaySchema = z.strictObject({
+  ...entityBase,
+  type: z.literal("ray"),
+  base: Vec2Schema,
+  dir: DirSchema,
+});
+
 // A discriminated union picks the right schema by looking at the `type` field.
 export const EntitySchema = z.discriminatedUnion("type", [
   LineSchema,
@@ -98,6 +123,9 @@ export const EntitySchema = z.discriminatedUnion("type", [
   ArcSchema,
   EllipseSchema,
   PolylineSchema,
+  PointSchema,
+  XlineSchema,
+  RaySchema,
 ]);
 
 export const LayerSchema = z.strictObject({
@@ -143,6 +171,9 @@ export type Circle = z.infer<typeof CircleSchema>;
 export type Arc = z.infer<typeof ArcSchema>;
 export type Ellipse = z.infer<typeof EllipseSchema>;
 export type Polyline = z.infer<typeof PolylineSchema>;
+export type Point = z.infer<typeof PointSchema>;
+export type Xline = z.infer<typeof XlineSchema>;
+export type Ray = z.infer<typeof RaySchema>;
 export type Entity = z.infer<typeof EntitySchema>;
 export type Layer = z.infer<typeof LayerSchema>;
 export type Linetype = z.infer<typeof LinetypeSchema>;

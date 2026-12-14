@@ -21,6 +21,11 @@ export const ShapeSchema = z.discriminatedUnion("type", [
     bulges: z.array(NumSchema).optional(),
     widths: z.array(z.tuple([NumSchema, NumSchema])).optional(),
   }),
+  z.strictObject({ type: z.literal("point"), p: Vec2Schema }),
+  /** Any base on the line and any non-zero direction along it (either way) match. */
+  z.strictObject({ type: z.literal("xline"), base: Vec2Schema, dir: Vec2Schema }),
+  /** The start and the direction (this way) must match. */
+  z.strictObject({ type: z.literal("ray"), base: Vec2Schema, dir: Vec2Schema }),
   /** A whole ellipse; with `from`/`to` an elliptical arc between those points, counter-clockwise. */
   z.strictObject({
     type: z.literal("ellipse"),

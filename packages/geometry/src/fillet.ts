@@ -68,7 +68,14 @@ export const filletSolve = (
   pickA: Vec2,
   pickB: Vec2,
 ): FilletResult => {
-  if (a.kind === "ellipse" || b.kind === "ellipse") return { ok: false, reason: "no solution" };
+  // shortcut: no fillet on ellipses or XLINE/RAY, until a student exercise needs one
+  if (
+    a.kind === "ellipse" ||
+    b.kind === "ellipse" ||
+    a.kind === "infinite" ||
+    b.kind === "infinite"
+  )
+    return { ok: false, reason: "no solution" };
   const near = lerp(pickA, pickB, 0.5);
   const x = corner(a, b, near);
   if (a.kind === "segment" && b.kind === "segment" && !x)

@@ -12,6 +12,7 @@ import type { TransactionRecord } from "@cadweb/ops";
 import RBush from "rbush";
 
 type Item = BBox & { readonly id: string };
+const FAR = 1e100;
 
 export type BoxMode = "window" | "crossing";
 
@@ -149,6 +150,9 @@ export class SpatialIndex {
   }
 
   #item(e: Entity): Item {
-    return { id: e.id, ...this.#registry.bounds(e) };
+    const b = this.#registry.bounds(e);
+    // XLINE/RAY bounds are unbounded; the R-tree's area heuristics turn Infinity into NaN
+    const c = (v: number) => Math.max(-FAR, Math.min(FAR, v));
+    return { id: e.id, minX: c(b.minX), minY: c(b.minY), maxX: c(b.maxX), maxY: c(b.maxY) };
   }
 }

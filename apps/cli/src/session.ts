@@ -44,6 +44,11 @@ const describe = (e: Entity): string => {
       return `ellipse  centre ${pt(e.c)} ratio=${fmt(e.ratio)}`;
     case "polyline":
       return `polyline ${e.closed ? "closed" : "open"}, ${e.pts.length} points`;
+    case "point":
+      return `point    ${pt(e.p)}`;
+    case "xline":
+    case "ray":
+      return `${e.type.padEnd(8)} ${pt(e.base)} dir ${pt(e.dir)}`;
   }
 };
 

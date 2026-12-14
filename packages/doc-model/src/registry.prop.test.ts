@@ -15,7 +15,24 @@ import type { Entity } from "./schema";
 // A 0.001 grid: no subnormals, where lerp itself can't land on its own endpoints.
 const n = fc.integer({ min: -50_000, max: 50_000 }).map((i) => i / 1000);
 const pt = fc.tuple(n, n) as fc.Arbitrary<Vec2>;
+const unit = fc
+  .double({ min: -7, max: 7, noNaN: true })
+  .map((a): Vec2 => [Math.cos(a), Math.sin(a)]);
 const arbEntity: fc.Arbitrary<Entity> = fc.oneof(
+  fc.record({
+    id: fc.constant("o"),
+    type: fc.constant("point" as const),
+    layerId: fc.constant("0"),
+    p: pt,
+  }),
+  fc.record({
+    id: fc.constant("x"),
+    type: fc.constantFrom("xline" as const, "ray" as const),
+    layerId: fc.constant("0"),
+    base: pt,
+    // axis-aligned directions too: their bounds are finite on one axis
+    dir: fc.oneof(unit, fc.constantFrom<Vec2>([1, 0], [0, -1])),
+  }),
   fc.record({
     id: fc.constant("l"),
     type: fc.constant("line" as const),
@@ -86,6 +103,13 @@ const arbBox: fc.Arbitrary<BBox> = fc.tuple(pt, pt).map(([p, q]) => ({
 const samples = (e: Entity): Vec2[] => {
   const seg = (a: Vec2, b: Vec2) => Array.from({ length: 201 }, (_, i) => lerp(a, b, i / 200));
   switch (e.type) {
+    case "point":
+      return [e.p];
+    case "xline":
+    case "ray": {
+      const far = (k: number): Vec2 => [e.base[0] + k * e.dir[0], e.base[1] + k * e.dir[1]];
+      return seg(e.type === "ray" ? e.base : far(-100), far(100));
+    }
     case "line":
       return seg(e.a, e.b);
     case "circle":
@@ -172,6 +196,7 @@ describe("registry: every kind agrees with its own geometry", () => {
           else if (sp.kind === "center")
             continue; // an arc's or ellipse's centre is off the curve
           else expect(d).toBeLessThan(1e-9 * scale);
+          if (sp.kind === "node") continue; // a point has no curve primitives
           const viaPrims = Math.min(
             ...reg.primitives(e).map((q) => distanceToPrimitive(sp.point, q)),
           );

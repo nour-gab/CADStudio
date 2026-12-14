@@ -1,0 +1,54 @@
+Command: POINT
+Current point modes:  PDMODE=0  PDSIZE=0.0000
+Specify a point: 5,5
+Command: XLINE
+Specify a point or [Hor/Ver/Ang/Bisect/Offset]: 0,0
+Specify through point: 10,10
+Specify through point: 0,10
+Specify through point:
+Command: XLINE
+Specify a point or [Hor/Ver/Ang/Bisect/Offset]: H
+Specify through point: 0,20
+Specify through point: 0,30
+Specify through point:
+Command: XLINE
+Specify a point or [Hor/Ver/Ang/Bisect/Offset]: A
+Enter angle of xline (0) or [Reference]: 30
+Specify through point: 0,0
+Specify through point:
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 100,0
+Specify next point or [Undo]:
+Command: XLINE
+Specify a point or [Hor/Ver/Ang/Bisect/Offset]: A
+Enter angle of xline (0) or [Reference]: R
+Select a line object: 50,0
+Enter angle of xline: 60
+Specify through point: 0,0
+Specify through point:
+Command: XLINE
+Specify a point or [Hor/Ver/Ang/Bisect/Offset]: B
+Specify angle vertex point: 0,0
+Specify angle start point: 10,0
+Specify angle end point: 0,10
+Specify angle end point:
+Command: XLINE
+Specify a point or [Hor/Ver/Ang/Bisect/Offset]: O
+Specify offset distance or [Through] <Through>: 5
+Select a line object: 50,0
+Specify side to offset: 50,10
+Select a line object: 50,0
+Specify side to offset: 50,-10
+Select a line object:
+Command: XLINE
+Specify a point or [Hor/Ver/Ang/Bisect/Offset]: O
+Specify offset distance or [Through] <5.0000>: T
+Select a line object: 50,0
+Specify through point: 0,3
+Select a line object:
+Command: RAY
+Specify start point: 0,0
+Specify through point: 10,0
+Specify through point: 0,10
+Specify through point:

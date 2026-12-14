@@ -58,6 +58,8 @@ export const endpointSnap = pointProvider("endpoint", 0);
 export const midpointSnap = pointProvider("midpoint", 2);
 export const centerSnap = pointProvider("center", 3);
 export const quadrantSnap = pointProvider("quadrant", 4);
+/** NODe: POINT objects (and later DIVIDE/MEASURE marks). */
+export const nodeSnap = pointProvider("node", 3);
 
 /** Bounds the pair loop in pathological spots (a hundred lines through one point). Nearest kept. */
 export const MAX_INTERSECTION_PRIMITIVES = 64;
@@ -376,6 +378,7 @@ export const defaultProviders: readonly SnapProvider[] = [
   centerEdgeSnap,
   gcenterSnap,
   quadrantSnap,
+  nodeSnap,
   perpendicularSnap,
   tangentSnap,
   apparentSnap,

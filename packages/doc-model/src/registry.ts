@@ -12,7 +12,7 @@ import {
 import type { Entity, EntityType } from "./schema";
 
 /** Points of an entity a cursor can lock onto. Quadrants are a circle's 0°, 90°, 180°, 270° points. */
-export type SnapPointKind = "endpoint" | "midpoint" | "center" | "quadrant";
+export type SnapPointKind = "endpoint" | "midpoint" | "center" | "quadrant" | "node";
 export type SnapPoint = { readonly point: Vec2; readonly kind: SnapPointKind };
 
 /** One geometry field of an entity (Properties palette, the agent's inspect observation). */

@@ -1,5 +1,6 @@
 import { arcKind } from "./entities/arc";
 import { circleKind } from "./entities/circle";
+import { pointKind, rayKind, xlineKind } from "./entities/construction";
 import { ellipseKind } from "./entities/ellipse";
 import { lineKind } from "./entities/line";
 import { polylineKind } from "./entities/polyline";
@@ -12,4 +13,7 @@ export const defaultRegistry = createRegistry([
   arcKind,
   ellipseKind,
   polylineKind,
+  pointKind,
+  xlineKind,
+  rayKind,
 ]);

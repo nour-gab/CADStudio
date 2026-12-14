@@ -1029,3 +1029,73 @@ describe("Step 25: RECTANG options, POLYGON, ELLIPSE, DONUT", () => {
     expect(s.vars.num("DONUTOD")).toBe(6);
   });
 });
+
+describe("Step 25: POINT, PTYPE, XLINE, RAY", () => {
+  const lines = (s: ReturnType<typeof setup>) =>
+    s
+      .ents()
+      .map((e) => (e.type === "xline" || e.type === "ray" ? [e.type, e.base, e.dir] : [e.type]));
+  const close = (v: readonly number[] | undefined, w: readonly number[]) =>
+    expect(Math.hypot((v?.[0] ?? 0) - (w[0] ?? 0), (v?.[1] ?? 0) - (w[1] ?? 0))).toBeLessThan(
+      1e-12,
+    );
+
+  it("POINT places one node; PTYPE sets the style and a size relative to the screen or absolute", () => {
+    const s = setup();
+    s.type("POINT", "3,4");
+    expect(s.ents()).toMatchObject([{ type: "point", p: [3, 4] }]);
+    expect(s.rt.running).toBe(false);
+    s.type("PTYPE", "35", "A", "2");
+    expect([s.vars.num("PDMODE"), s.vars.num("PDSIZE")]).toEqual([35, 2]);
+    s.type("PTYPE", "5", "3", "R", "10"); // 5 is not a style: asked again
+    expect([s.vars.num("PDMODE"), s.vars.num("PDSIZE")]).toEqual([3, -10]);
+  });
+
+  it("XLINE through points, Hor, Ver, Ang: one line per through point until Enter", () => {
+    const s = setup();
+    s.type("XLINE", "0,0", "10,10", "0,5", "");
+    s.type("XLINE", "H", "0,7", "", "XLINE", "V", "3,0", "");
+    s.type("XLINE", "A", "30", "1,1", "");
+    expect(lines(s).slice(0, 4)).toEqual([
+      ["xline", [0, 0], [10 / Math.hypot(10, 10), 10 / Math.hypot(10, 10)]],
+      ["xline", [0, 0], [0, 1]],
+      ["xline", [0, 7], [1, 0]],
+      ["xline", [3, 0], [0, 1]],
+    ]);
+    const a = s.ents()[4] as unknown as { base: number[]; dir: number[] };
+    expect(a.base).toEqual([1, 1]);
+    close(a.dir, [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)]);
+  });
+
+  it("XLINE Ang Reference adds the angle to the picked line's; Bisect halves an angle", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "XLINE", "A", "R", "5,0", "90", "2,2", "");
+    close((s.ents()[1] as unknown as { dir: number[] }).dir, [0, 1]);
+    s.type("XLINE", "B", "0,0", "10,0", "0,10", "-10,0", "");
+    close((s.ents()[2] as unknown as { dir: number[] }).dir, [Math.SQRT1_2, Math.SQRT1_2]);
+    close((s.ents()[3] as unknown as { dir: number[] }).dir, [0, 1]); // opposite: square to the start
+  });
+
+  it("XLINE Offset: a distance to the picked side, or Through a point; a circle is not a line", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "CIRCLE", "50,50", "5");
+    s.type("XLINE", "O", "4", "5,0", "3,-1", "5,0", "3,9", "");
+    expect(lines(s).slice(2)).toEqual([
+      ["xline", [0, -4], [1, 0]],
+      ["xline", [0, 4], [1, 0]],
+    ]);
+    expect(s.vars.num("OFFSETDIST")).toBe(4);
+    s.type("XLINE", "O", "T", "45,50", "5,0", "0,2", "");
+    expect(s.rt.history.join("\n")).toMatch(/Object must be a line, xline or ray/);
+    expect(lines(s).at(-1)).toEqual(["xline", [0, 2], [1, 0]]);
+  });
+
+  it("RAY: from one start through each point; snaps to the start as an endpoint", () => {
+    const s = setup();
+    s.type("RAY", "1,1", "1,5", "4,1", "");
+    expect(lines(s)).toEqual([
+      ["ray", [1, 1], [0, 1]],
+      ["ray", [1, 1], [1, 0]],
+    ]);
+  });
+});

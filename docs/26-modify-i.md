@@ -2,7 +2,7 @@
 
 **Phase C · size L · depends on 18, 23, 25**
 
-> **In this repo: start state.** Steps 18, 23 and 25 ticked. **What exists:** kernel `intersect`, `paramOf`, `split`, `offset`, `filletSolve`, `chamferSolve` (Step 18); `getSelection` (Step 23); sysvars `OFFSETDIST`, `FILLETRAD` (Step 17).
+> **In this repo: start state.** Steps 18, 23 and 25 ticked. **What exists:** kernel `intersect`, `paramOf`, `split`, `offset`, `filletSolve`, `chamferSolve` (Step 18); `getSelection` (Step 23); `FILLETRAD` does not exist yet (add it here); `OFFSETDIST` (Step 25: session, −1 means Through). From Step 25: the kernel kind `infinite` (XLINE, RAY: t unbounded, t ≥ 0 for a ray). `piece`/`split` give finite pieces, `withStart`/`withEnd` keep it whole and `filletSolve` refuses it, so decide here what TRIM/EXTEND/OFFSET do to xlines and rays (the reference turns a trimmed xline into a ray and a trimmed ray into a line). Points have no curve primitives: TRIM and OFFSET skip them.
 >
 > **Touches:** `engine` (`entity.split`, `entity.replace` commands if not already present), `commands/src/modify/`, `evals`, `parity/`.
 >

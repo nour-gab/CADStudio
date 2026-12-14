@@ -19,7 +19,18 @@ import { Vars } from "./vars";
  * no input makes a script throw; every commit runs; a click commits exactly what its preview
  * showed; Esc always gets you out; the same input always gives the same result.
  */
-const NAMES = ["LINE", "CIRCLE", "RECTANG", "PLINE", "MOVE", "ERASE"];
+const NAMES = [
+  "LINE",
+  "CIRCLE",
+  "RECTANG",
+  "PLINE",
+  "MOVE",
+  "ERASE",
+  "POINT",
+  "XLINE",
+  "RAY",
+  "PTYPE",
+];
 
 const coord = fc.oneof(
   { weight: 8, arbitrary: fc.integer({ min: -200, max: 200 }).map((n) => n / 4) },
@@ -45,6 +56,12 @@ const arbIn: fc.Arbitrary<In> = fc.oneof(
         "d",
         "2p",
         "3p",
+        "h",
+        "a",
+        "b",
+        "o",
+        "t",
+        "r",
         "0,0",
         "@5,0",
         "@3<45",

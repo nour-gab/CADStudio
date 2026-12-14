@@ -277,6 +277,23 @@ export const VARS: readonly VarDef[] = [
     summary: "the current layer, by name: new objects are drawn on it",
   },
   {
+    name: "PDMODE",
+    scope: "drawing",
+    schema: int(0, 100).refine(
+      (v) => v % 32 <= 4 && v < 128,
+      "0-4, plus 32 (circle) and/or 64 (square)",
+    ),
+    default: 0,
+    summary: "how points are drawn: 0 dot, 1 nothing, 2 +, 3 x, 4 tick; +32 circle, +64 square",
+  },
+  {
+    name: "PDSIZE",
+    scope: "drawing",
+    schema: NumSchema,
+    default: 0,
+    summary: "point size: > 0 drawing units, 0 is 5% of the view height, < 0 percent of it",
+  },
+  {
     name: "LTSCALE",
     scope: "drawing",
     schema: NumSchema.pipe(z.number().positive()),
@@ -324,6 +341,13 @@ export const VARS: readonly VarDef[] = [
     schema: NumSchema.pipe(z.number().positive()),
     default: 1,
     summary: "default outside diameter for DONUT",
+  },
+  {
+    name: "OFFSETDIST",
+    scope: "session",
+    schema: NumSchema,
+    default: -1,
+    summary: "default offset distance (XLINE Offset; < 0 means Through)",
   },
   {
     name: "CIRCLERAD",

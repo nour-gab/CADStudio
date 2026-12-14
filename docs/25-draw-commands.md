@@ -69,13 +69,13 @@ flowchart LR
 
 ## Exit criteria
 
-- [ ] All P0/P1 draw commands with every option in the table; P2 if the time box allows.
-- [ ] Parity L3 green for their sessions.
+- [x] All P0/P1 draw commands with every option in the table; P2 if the time box allows (deferred: `REVCLOUD`, `SPLINE`).
+- [x] Parity L3 green for their sessions (provisional transcripts until recorded ones arrive).
 
 
 ## How this step was built in the repo
 
-Built in parts, as Steps 21–22. **Part 1 (done):** solvers, `ARC` with every construction, `CIRCLE Ttr` and `Ttt`, `LINE` and `ARC` continue. **Part 2 (done):** `PLINE` arcs and widths, `RECTANG` options, `POLYGON`, `ELLIPSE`, `DONUT`. **Part 3:** `POINT`/`PTYPE` (with the node snap), `XLINE`, `RAY`, then `REVCLOUD` and `SPLINE` (P2).
+Built in parts, as Steps 21–22. **Part 1 (done):** solvers, `ARC` with every construction, `CIRCLE Ttr` and `Ttt`, `LINE` and `ARC` continue. **Part 2 (done):** `PLINE` arcs and widths, `RECTANG` options, `POLYGON`, `ELLIPSE`, `DONUT`. **Part 3 (done):** `POINT`/`PTYPE` (with the node snap), `XLINE`, `RAY`; `REVCLOUD` and `SPLINE` (P2) deferred.
 
 ```mermaid
 flowchart LR
@@ -156,6 +156,77 @@ flowchart LR
 **Checked in the browser:** a tapered wide polyline with an arc, donuts, a filleted rectangle, a hexagon, an ellipse and an elliptical arc all draw as expected; the three new Draw buttons got icons so the panel keeps its full-size buttons.
 
 **API notes (Part 2):** `createEllipse`; `polyline.create` takes `bulges` and `widths`; `EntityKind.fills?` and `registry.fills`; `SceneEntity.fills`; the number answer's `at`; `bend(arc, start)` turns a solver arc into a bulge; `rectangle`, `polygonPoints`, `polygonFromEdge`, `ellipseFrom`, `eccentric`, `donut` are exported; variables `PLINEWID`, `POLYSIDES`, `DONUTID`, `DONUTOD`.
+
+**Part 3 (done):** `POINT`/`PTYPE` with the node snap, `XLINE` with every option, `RAY`. `REVCLOUD` and `SPLINE` (P2) are left for later: the time box went to making infinite lines a real kernel kind.
+
+```mermaid
+flowchart LR
+  subgraph g["geometry"]
+    K["primitive kind infinite {a, b, ray}<br/>t unbounded (t ≥ 0 for a ray)"]
+  end
+  subgraph dm["doc-model"]
+    P["point {p}: snaps as node, no curve"]
+    X["xline / ray {base, dir}: unbounded bounds"]
+  end
+  subgraph cm["commands"]
+    CS["construct.ts: POINT · PTYPE · XLINE · RAY"]
+    N["snap: node provider"]
+  end
+  I["editor index: bounds clamped to ±1e100"]
+  R["renderer: glyph per PDMODE/PDSIZE · infinite clipped to the screen"]
+  K --> X --> I
+  P --> N
+  CS --> P & X
+  P & X --> R
+```
+
+**Part 3: what changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| an infinite-line kernel kind | `infinite`: the segment a→b with t unbounded (a ray keeps t ≥ 0). Point, tangent, side, offset reuse segment math; `intersect` runs it as an extended segment and drops a ray's hits behind its base; `bboxOf` is infinite on the axes it runs along | one new case per switch, and the compiler listed every one. `shortcut:` `piece`/`split` give finite pieces, `withStart`/`withEnd` keep it whole and `filletSolve` refuses it: Step 26 decides what TRIM and EXTEND do to xlines (the reference turns a trimmed xline into a ray) |
+| xline and ray bounds | ±Infinity on the axes they run along; the R-tree stores them clamped to ±1e100 | RBush turns Infinity × 0 into NaN and then loops forever (the sabotage run hung). Window selection never takes them (bounds never inside a box), crossing does, as in the reference |
+| zoom extents | leaves xlines and rays out | as in the reference |
+| drawing an infinite line | the renderer clips it to the screen box in screen space (Liang–Barsky) | no huge coordinates reach the rasterizer (Step 13's float32 rule) |
+| POINT display | the point has no curve primitives; the scene adds the PDMODE glyph (dot, +, x, tick, circle, square) at PDSIZE: > 0 units, 0 is 5% of the view height, < 0 percent of it. The glyph's key joins the scene cache check, so a zoom redraws relative-size points and nothing else | a point cuts, trims and offsets nothing; how it looks is a drawing setting, not geometry |
+| PTYPE | prompts: style, then `Relative to screen` or `Absolute units`, then size | the reference opens a dialog; prompts serve the agent too. `shortcut:` no dialog yet |
+| POINT | one point per command | as in the reference; `shortcut:` no "Multiple Points" ribbon button |
+| XLINE `Offset` | `OFFSETDIST` (new, session, −1 = Through) with `<Through>` as Enter's meaning (`DistanceRequest.defaultText`); picks a line, xline or ray | `shortcut:` a polyline's straight piece is not accepted, since a single pick carries no pick point |
+| xline grips | the root only | `shortcut:` the reference adds two direction grips |
+| snaps | an xline's root snaps as a midpoint, a ray's start as an endpoint, a point as a node (`nodeSnap`, off by default, OSMODE turns it on) | as in the reference |
+
+**Found on the way:** `arc.create` and `ellipse.create` (Parts 1 and 2) were never in the engine's command list, so a logged arc did not parse back on the agent's tool-call path. The engine property test found it as soon as the random sessions drew xlines; all five create commands are listed now. Moving an xline by 1e308 cancelled its direction (`t(base + dir) − t(base)` = 0); directions now go through the linear part of the transform only. The command fuzz test found that one.
+
+**Part 3 tests:**
+- Kernel: an xline meets a circle behind its base and a ray does not; unclamped projection; infinite bbox; offset keeps the kind.
+- Registry property tests: points, xlines and rays, including axis-aligned ones with half-finite bounds.
+- Screen clipping, and glyphs: style, absolute size, size relative to the zoom.
+- The shared random sessions now draw points, xlines and rays, so the spatial index, scene cache, snapper and engine invariants all cover them.
+- Runtime sessions: every XLINE option, RAY, POINT, PTYPE.
+- The command fuzz test includes the four commands.
+- Four eval tasks, each with a nearly-correct drawing that fails:
+  - `civil/setting-out-points` (the props checker gained `vars`);
+  - `mechanical/projection-lines`;
+  - `architecture/wall-guides` (held out);
+  - `civil/sight-lines`.
+- Parity session `point-xline-ray` (provisional).
+
+| Sabotage | Caught by |
+|---|---|
+| a ray keeps the hits behind its base | kernel "a ray does not" |
+| the scene cache ignores PDSIZE | scene "a relative size follows the zoom", and the cache property |
+| XLINE Offset ignores the side | runtime "XLINE Offset" |
+| the checker takes any parallel xline | evals sabotage "the mitre line through the wrong point" |
+| the index stores unbounded boxes | the editor suite hangs (RBush loops on NaN): CI times out rather than passing |
+
+**API notes (Part 3):**
+- Primitive kind `infinite`; entity types `point`, `xline`, `ray` (`pointKind`, `xlineKind`, `rayKind`).
+- `SnapPointKind` adds `node`; `nodeSnap`.
+- Engine `point.create`, `xline.create`, `ray.create`, and the list now holds `arc.create` and `ellipse.create`.
+- `SceneEntity.glyph`; `pointGlyph`.
+- `DistanceRequest.defaultText`.
+- Variables `PDMODE`, `PDSIZE` (drawing) and `OFFSETDIST` (session).
+- Eval shapes `point`, `xline`, `ray`; props checker `vars`.
 
 ## When the step is built
 

@@ -49,7 +49,7 @@ export const ZOOM: CommandDef = {
   *script() {
     const a = yield* ask({
       kind: "point",
-      prompt: "Specify corner of window or",
+      prompt: "Specify corner of window",
       keywords: ZOOM_OPTIONS,
     });
     let action: ShellAction | null = null;

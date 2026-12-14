@@ -128,6 +128,30 @@ const arcChords = (camera: Camera, p: Extract<Primitive, { kind: "arc" | "ellips
   return Math.min(4096, Math.max(1, Math.ceil(Math.abs(p.sweep) / step)));
 };
 
+/** The part of the line a→b (t unbounded, or t ≥ 0 for a ray) inside the box (Liang–Barsky). */
+const clipInfinite = (a: Vec2, b: Vec2, ray: boolean, box: BBox): [Vec2, Vec2] | null => {
+  const d: Vec2 = [b[0] - a[0], b[1] - a[1]];
+  let lo = ray ? 0 : -Infinity;
+  let hi = Infinity;
+  for (const [o, v, min, max] of [
+    [a[0], d[0], box.minX, box.maxX],
+    [a[1], d[1], box.minY, box.maxY],
+  ] as const) {
+    if (v === 0) {
+      if (o < min || o > max) return null;
+      continue;
+    }
+    const [t0, t1] = [(min - o) / v, (max - o) / v];
+    lo = Math.max(lo, Math.min(t0, t1));
+    hi = Math.min(hi, Math.max(t0, t1));
+  }
+  if (!(lo <= hi) || !Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+  return [
+    [a[0] + lo * d[0], a[1] + lo * d[1]],
+    [a[0] + hi * d[0], a[1] + hi * d[1]],
+  ];
+};
+
 /**
  * An entity's primitives (world units) as shapes in screen pixels, clipped to `box`. Primitives that
  * follow each other end to start (a polyline's segments) become one path; a closed outline that is
@@ -153,6 +177,19 @@ export const toScreen = (
         runs.add(a, b, box);
         prevWorldEnd = p.b;
         prevScreenEnd = b;
+        break;
+      }
+      case "infinite": {
+        runs.break();
+        prevWorldEnd = null;
+        const piece = clipInfinite(
+          worldToScreen(camera, p.a),
+          worldToScreen(camera, p.b),
+          p.ray,
+          box,
+        );
+        if (piece) runs.add(piece[0], piece[1], box);
+        runs.break();
         break;
       }
       case "circle": {

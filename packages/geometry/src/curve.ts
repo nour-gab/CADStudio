@@ -29,6 +29,7 @@ const angleAt = (p: Arc | Ellipse, t: number): number => p.start + t * p.sweep;
 export const pointAt = (p: Primitive, t: number): Vec2 => {
   switch (p.kind) {
     case "segment":
+    case "infinite":
       return lerp(p.a, p.b, t);
     case "circle":
       return [p.c[0] + p.r * Math.cos(TAU * t), p.c[1] + p.r * Math.sin(TAU * t)];
@@ -49,6 +50,7 @@ export const pointAt = (p: Primitive, t: number): Vec2 => {
 export const tangentAt = (p: Primitive, t: number): Vec2 => {
   switch (p.kind) {
     case "segment":
+    case "infinite":
       return sub(p.b, p.a);
     case "circle":
       return [-TAU * p.r * Math.sin(TAU * t), TAU * p.r * Math.cos(TAU * t)];
@@ -69,6 +71,7 @@ export const tangentAt = (p: Primitive, t: number): Vec2 => {
 export const sizeOf = (p: Primitive): number => {
   switch (p.kind) {
     case "segment":
+    case "infinite":
       return Math.max(distance(p.a, p.b), Math.abs(p.a[0]), Math.abs(p.a[1]), Number.MIN_VALUE);
     case "circle":
     case "arc":
@@ -92,6 +95,11 @@ export const paramOf = (p: Primitive, x: Vec2): number => {
       const d = sub(p.b, p.a);
       const l2 = dot(d, d);
       return l2 === 0 ? 0 : Math.max(0, Math.min(1, dot(sub(x, p.a), d) / l2));
+    }
+    case "infinite": {
+      const d = sub(p.b, p.a);
+      const t = dot(sub(x, p.a), d) / dot(d, d);
+      return p.ray ? Math.max(0, t) : t;
     }
     case "circle":
       return normAngle(Math.atan2(x[1] - p.c[1], x[0] - p.c[0])) / TAU;
@@ -150,6 +158,8 @@ export const curveLength = (p: Primitive): number => {
   switch (p.kind) {
     case "segment":
       return distance(p.a, p.b);
+    case "infinite":
+      return Infinity;
     case "circle":
       return TAU * p.r;
     case "arc":
@@ -183,6 +193,18 @@ export const bboxOf = (p: Primitive): BBox => {
   switch (p.kind) {
     case "segment":
       return bboxOfPoints([p.a, p.b]);
+    case "infinite": {
+      // unbounded along each axis the line runs on; a horizontal line keeps its y
+      const [dx, dy] = sub(p.b, p.a);
+      const lo = (v: number, d: number) => (d === 0 ? v : p.ray && d > 0 ? v : -Infinity);
+      const hi = (v: number, d: number) => (d === 0 ? v : p.ray && d < 0 ? v : Infinity);
+      return {
+        minX: lo(p.a[0], dx),
+        minY: lo(p.a[1], dy),
+        maxX: hi(p.a[0], dx),
+        maxY: hi(p.a[1], dy),
+      };
+    }
     case "circle":
       return { minX: p.c[0] - p.r, minY: p.c[1] - p.r, maxX: p.c[0] + p.r, maxY: p.c[1] + p.r };
     case "arc":
@@ -202,6 +224,7 @@ export const bboxOf = (p: Primitive): BBox => {
 export const piece = (p: Primitive, t0: number, t1: number): Primitive => {
   switch (p.kind) {
     case "segment":
+    case "infinite": // shortcut: a piece is finite; an unbounded end (t = ±Infinity) is not cut here
       return { kind: "segment", a: pointAt(p, t0), b: pointAt(p, t1) };
     case "circle":
       return { kind: "arc", c: p.c, r: p.r, start: TAU * t0, sweep: TAU * (t1 - t0) };
@@ -236,6 +259,8 @@ export const reverse = (p: Primitive): Primitive => {
   switch (p.kind) {
     case "segment":
       return { kind: "segment", a: p.b, b: p.a };
+    case "infinite": // a ray cannot run back to its base; it stays as is, like a circle
+      return p.ray ? p : { ...p, a: p.b, b: p.a };
     case "circle":
       return p;
     case "arc":
@@ -271,7 +296,8 @@ export const bulgeOf = (p: Primitive): number => (p.kind === "arc" ? Math.tan(p.
  * 0 on it. For circles and arcs, left of a counter-clockwise run is the inside.
  */
 export const sideOf = (p: Primitive, x: Vec2): -1 | 0 | 1 => {
-  if (p.kind === "segment") return Math.sign(orient2d(p.a, p.b, x)) as -1 | 0 | 1;
+  if (p.kind === "segment" || p.kind === "infinite")
+    return Math.sign(orient2d(p.a, p.b, x)) as -1 | 0 | 1;
   if (p.kind !== "ellipse") {
     const inside = Math.sign(p.r - distance(x, p.c));
     return (p.kind === "arc" && p.sweep < 0 ? -inside : inside) as -1 | 0 | 1;
@@ -295,6 +321,8 @@ export const withEnd = (p: Primitive, x: Vec2): Primitive => {
   switch (p.kind) {
     case "segment":
       return { kind: "segment", a: p.a, b: x };
+    case "infinite":
+      return p;
     case "circle":
       return p;
     case "arc": {
@@ -316,6 +344,8 @@ export const withStart = (p: Primitive, x: Vec2): Primitive => {
   switch (p.kind) {
     case "segment":
       return { kind: "segment", a: x, b: p.b };
+    case "infinite":
+      return p;
     case "circle":
       return p;
     case "arc":

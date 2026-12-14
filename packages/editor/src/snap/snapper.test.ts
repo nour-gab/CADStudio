@@ -1,5 +1,6 @@
 import {
   type Acquired,
+  ALL_SNAP_KINDS,
   type DraftSettings,
   draft,
   polarAngles,
@@ -231,7 +232,10 @@ const bruteCandidates = (doc: Drawing, cursor: Vec2, tol: number) => {
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   const out: { point: Vec2; kind: SnapKind; refs: string[]; rank?: number }[] = [];
   for (const e of visible)
-    for (const sp of reg.snapPoints(e)) out.push({ point: sp.point, kind: sp.kind, refs: [e.id] });
+    for (const sp of reg.snapPoints(e))
+      if (ALL_SNAP_KINDS.includes(sp.kind))
+        // node is off by default (OSMODE turns it on)
+        out.push({ point: sp.point, kind: sp.kind, refs: [e.id] });
   // Step 24: a circle's (arc's, ellipse's) centre also snaps when the cursor is on the curve,
   // ranked just inside the aperture
   for (const e of visible)

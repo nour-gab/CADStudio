@@ -59,6 +59,15 @@ const matches = (e: Entity, s: Shape, tol: number): boolean => {
       near(at(e.end), s.to, tol)
     );
   }
+  if (e.type === "point" && s.type === "point") return near(e.p, s.p, tol);
+  if ((e.type === "xline" && s.type === "xline") || (e.type === "ray" && s.type === "ray")) {
+    const l = Math.hypot(s.dir[0], s.dir[1]);
+    const u: Vec2 = [s.dir[0] / l, s.dir[1] / l];
+    const across = (v: Vec2) => Math.abs(v[0] * e.dir[1] - v[1] * e.dir[0]); // |v × e.dir|
+    if (across(u) > tol) return false; // not parallel
+    if (e.type === "ray") return near(e.base, s.base, tol) && u[0] * e.dir[0] + u[1] * e.dir[1] > 0;
+    return across([s.base[0] - e.base[0], s.base[1] - e.base[1]]) <= tol; // s.base on the line
+  }
   if (e.type === "polyline" && s.type === "polyline")
     return e.closed === s.closed && samePath(e, s, s.closed, tol);
   if (e.type === "ellipse" && s.type === "ellipse") {
@@ -86,7 +95,11 @@ const describe = (s: Shape) =>
         ? `arc at ${s.c} r=${s.r} from ${s.from} to ${s.to}`
         : s.type === "ellipse"
           ? `ellipse at ${s.c} major ${s.major} ratio ${s.ratio}`
-          : `${s.closed ? "closed" : "open"} polyline ${s.pts.join(" ")}`;
+          : s.type === "point"
+            ? `point at ${s.p}`
+            : s.type === "xline" || s.type === "ray"
+              ? `${s.type} through ${s.base} along ${s.dir}`
+              : `${s.closed ? "closed" : "open"} polyline ${s.pts.join(" ")}`;
 
 /**
  * `shapes`: the drawing holds exactly these shapes, within the tolerance, nothing more. Score: the
@@ -139,6 +152,8 @@ const PropsParams = z.strictObject({
   layers: z.array(LayerParam).optional(),
   current: z.string().optional(),
   linetypes: z.array(z.string()).optional(),
+  /** System variables that travel with the drawing (PDMODE, PDSIZE, LTSCALE...). */
+  vars: z.record(z.string(), z.union([z.number(), z.string()])).optional(),
   entities: z
     .array(
       z.strictObject({
@@ -156,7 +171,7 @@ const PropsParams = z.strictObject({
 
 /**
  * `props`: layer settings, the current layer, loaded linetypes, and entities' general properties
- * (layer, colour, linetype, lineweight). Each expectation is one point; the score is the share met.
+ * (layer, colour, linetype, lineweight), and drawing variables. Each expectation is one point; the score is the share met.
  * Unlike `shapes` it does not mind extra entities: these tasks are about properties, not drawing.
  */
 const props: Checker = (doc, params, tol) => {
@@ -190,6 +205,15 @@ const props: Checker = (doc, params, tol) => {
     expect(
       cur.toLowerCase() === p.current.toLowerCase(),
       `current layer is ${cur}, expected ${p.current}`,
+    );
+  }
+  for (const [name, want] of Object.entries(p.vars ?? {})) {
+    const got = doc.vars[name.toUpperCase()];
+    expect(
+      typeof want === "number" && typeof got === "number"
+        ? Math.abs(got - want) <= tol
+        : got === want,
+      `${name.toUpperCase()} is ${got ?? "unset"}, expected ${want}`,
     );
   }
   for (const name of p.linetypes ?? [])

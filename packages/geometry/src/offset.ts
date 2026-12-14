@@ -9,6 +9,12 @@ import { add, distance, dot, length, lerp, sub, type Vec2 } from "./vec2";
  * d < 0): for a counter-clockwise circle or arc, left is inward. Empty when it collapses (an arc
  * offset inward by its radius or more), as the reference refuses that offset.
  */
+const normalOf = (p: { a: Vec2; b: Vec2 }, d: number): Vec2 => {
+  const v = sub(p.b, p.a);
+  const l = length(v);
+  return [(-v[1] / l) * d, (v[0] / l) * d];
+};
+
 export const offset = (p: Primitive, d: number): Primitive[] => {
   switch (p.kind) {
     case "segment": {
@@ -18,6 +24,8 @@ export const offset = (p: Primitive, d: number): Primitive[] => {
       const n: Vec2 = [(-v[1] / l) * d, (v[0] / l) * d];
       return [{ kind: "segment", a: add(p.a, n), b: add(p.b, n) }];
     }
+    case "infinite":
+      return [{ ...p, a: add(p.a, normalOf(p, d)), b: add(p.b, normalOf(p, d)) }];
     case "circle":
       return p.r - d > 0 ? [{ ...p, r: p.r - d }] : [];
     case "arc": {
@@ -112,7 +120,7 @@ export const offsetChain = (
   for (const p of chain)
     for (const q of offset(p, d)) {
       const dir: Vec2 =
-        q.kind === "segment"
+        q.kind === "segment" || q.kind === "infinite"
           ? sub(q.b, q.a)
           : q.kind === "circle"
             ? [1, TAU]

@@ -118,6 +118,26 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
   it("DONUT: radii typed as diameters", () => {
     fails("electrical/solder-pads", "DONUT 0.5 1.5 0,0 10,0 \n", /missing: closed polyline/);
   });
+  it("POINT: the right points in the default style (a dot nobody sees on paper)", () => {
+    const r = fails("civil/setting-out-points", "POINT 0,0\nPOINT 25,0\nPOINT 25,18\n", /PDMODE/);
+    expect(r.score).toBeGreaterThan(0.5);
+  });
+  it("XLINE: the mitre line at 45° through the wrong point, or drawn as a finite line", () => {
+    fails(
+      "mechanical/projection-lines",
+      "XLINE H 0,20 0,0 \nXLINE A 45 60,10 \n",
+      /missing: xline/,
+    );
+    fails(
+      "mechanical/projection-lines",
+      "XLINE H 0,20 0,0 \nLINE 60,0 100,40 \n",
+      /unexpected: line/,
+    );
+  });
+  it("XLINE Offset: both guides on the same side; RAY: a ray from the corner, not the observer", () => {
+    fails("architecture/wall-guides", "XLINE O 150 50,15 0,100 50,15 0,300 \n", /missing: xline/);
+    fails("civil/sight-lines", "RAY 30,10 0,0 \nRAY 0,0 30,-10 \n", /missing: ray/);
+  });
   it("Ttr: the circle in the opposite corner", () => {
     fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
   });

@@ -5,6 +5,7 @@ export * from "./draw-order";
 export * from "./drawing";
 export * from "./entities/arc";
 export * from "./entities/circle";
+export * from "./entities/construction";
 export * from "./entities/ellipse";
 export * from "./entities/line";
 export * from "./entities/polyline";
