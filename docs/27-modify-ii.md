@@ -81,7 +81,7 @@ flowchart LR
 
 ## How this step was built in the repo
 
-Built in parts, as Steps 25 and 26. **Part 1:** `COPY`, `ROTATE`, `SCALE`, `MIRROR` (task 1; `MOVE` already had its options). **Part 2:** `STRETCH`, `ARRAY` (tasks 2 and 3). **Part 3:** `BREAK`, `BREAKATPOINT`, `JOIN`, `EXPLODE`, `PEDIT` (task 4). **Next:** `LENGTHEN`, `ALIGN`, `DIVIDE`, `MEASURE`, `OVERKILL`, the clipboard.
+Built in parts, as Steps 25 and 26. **Part 1:** `COPY`, `ROTATE`, `SCALE`, `MIRROR` (task 1; `MOVE` already had its options). **Part 2:** `STRETCH`, `ARRAY` (tasks 2 and 3). **Part 3:** `BREAK`, `BREAKATPOINT`, `JOIN`, `EXPLODE`, `PEDIT` (task 4). **Part 4:** `LENGTHEN`, `ALIGN`, `DIVIDE`, `MEASURE`, `OVERKILL` (task 5). **Next:** the clipboard.
 
 ```mermaid
 flowchart LR
@@ -200,6 +200,35 @@ flowchart LR
 | BREAK the wrong span; JOIN only two lines; EXPLODE nothing; PEDIT Width instead of Close | the eval checkers (sabotage tests) |
 
 **API notes (Part 3):** `modify/join.ts` (`pieceOf`, `chains(pieces, tol, fuzz)` with `seed` and `count`, `chainShape`, `mergeLines`, `mergeArcs`, `join`); `modify/pline-edit.ts` (`reversed`, `fitted`, `splined`, `decurved`, `withWidth`: fields to patch, null removes); variables `SPLINESEGS`, `SPLINETYPE`, `PEDITACCEPT`.
+
+**Part 4: LENGTHEN, ALIGN, DIVIDE, MEASURE, OVERKILL**
+
+```mermaid
+flowchart LR
+  LEN["LENGTHEN<br/>DElta · Percent · Total · DYnamic"] -->|"the end nearer the pick:<br/>line · arc · polyline end piece"| UPD["engine entity.update"]
+  AL["ALIGN<br/>1 or 2 pairs, scale"] --> ALG["engine align<br/>(turn and scale about from, move onto to)"]
+  DIV["DIVIDE · MEASURE"] -->|"walker(curve): point at a length"| PTS["engine points.create<br/>(one commit)"]
+  OK["OVERKILL"] -->|"modify/overkill.ts"| REP["engine entity.replace<br/>(merged lines; duplicates deleted)"]
+```
+
+| Plan | Built | Why |
+|---|---|---|
+| LENGTHEN `DElta`, `Percent`, `Total`, `DYnamic` | a pick measures ("Current length", an arc's included angle); each mode changes the end nearer the pick of a line, an arc (also by an `Angle`) or an open polyline's end piece (straight or bent); `Undo` | as the reference; `shortcut:` elliptical arcs are not lengthened |
+| ALIGN 1 or 2 pairs, scale | one pair moves, two turn the source line onto the destination line and scale when asked, as one engine `align` command | `shortcut:` a third pair (3D) is ignored with a message |
+| DIVIDE, MEASURE | POINT objects (one `points.create` commit); DIVIDE: k − 1 points on an open curve, k from the start on a closed one; MEASURE: from the end nearer the pick, none on the far end | `shortcut:` no `Block` option until blocks exist (Part 4) |
+| OVERKILL (P2) | the `-OVERKILL` command line: `tolerance`, `parTial overlap`, `Endtoend`; exact duplicates with the same properties deleted (the first in draw order kept), overlapping or end-to-end collinear lines combined | `shortcut:` no Ignore, Plines or Associativity; only lines are combined; lines are compared pairwise (fine for student drawings) |
+
+**Tests (Part 4):**
+- **runtime:** LENGTHEN (measure, DElta at either end, Undo, Total, Percent, an arc by an Angle, a polyline's end piece, DYnamic); ALIGN (one pair, two pairs scaled); DIVIDE (a line, a circle); MEASURE (from the end nearer the pick); OVERKILL (a duplicate circle, overlapping and end-to-end lines into one, Endtoend off).
+- **fuzz:** the five commands in the command contract fuzz.
+- **evals:** `mechanical/shaft-lengthen`, `mechanical/plate-align`, `architecture/beam-divide`, `architecture/joist-marks` (held out), `mechanical/edge-cleanup`.
+- **parity:** `lengthen-align-divide-overkill` (provisional). Writing it showed LENGTHEN's change prompt should always offer `[Undo]` and never show `<exit>`, as the reference.
+
+| Sabotage | Caught by |
+|---|---|
+| LENGTHEN the end away from the pick; ALIGN scaled; DIVIDE in 4; MEASURE from the far end; OVERKILL without combining | the eval checkers (sabotage tests) |
+
+**API notes (Part 4):** engine `align` (`ids`, `from`, `to`, `angle`, `factor`) and `points.create` (`pts`, `layerId`); `commands/lengthen.ts` (`lengthened(ctx, e, atStart, d)`); `modify/overkill.ts` (`overkill(entities, {tol, partial, endToEnd})`).
 
 ## When the step is built
 

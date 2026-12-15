@@ -7,14 +7,16 @@ import { BREAK, BREAKATPOINT, EXPLODE, JOIN } from "./commands/edit";
 import { CHAMFER, FILLET } from "./commands/fillet";
 import { GRIP } from "./commands/grip";
 import { LAYER_COMMANDS } from "./commands/layer";
+import { DIVIDE, LENGTHEN, MEASURE } from "./commands/lengthen";
 import { ERASE, MOVE } from "./commands/modify";
 import { OFFSET } from "./commands/offset";
+import { OVERKILL } from "./commands/overkill";
 import { PEDIT } from "./commands/pedit";
 import { PLINE } from "./commands/pline";
 import { PROPERTY_COMMANDS } from "./commands/props";
 import { QSELECT, SELECTSIMILAR } from "./commands/select";
 import { DONUT, ELLIPSE, POLYGON, RECTANG } from "./commands/shapes";
-import { COPY, MIRROR, ROTATE, SCALE, STRETCH } from "./commands/transform";
+import { ALIGN, COPY, MIRROR, ROTATE, SCALE, STRETCH } from "./commands/transform";
 import { EXTEND, TRIM } from "./commands/trim";
 import { REDO, SETVAR, U, UNDO } from "./commands/utility";
 import type { CommandDef, CommandLookup } from "./runtime";
@@ -48,6 +50,11 @@ export const COMMANDS: readonly CommandDef[] = [
   JOIN,
   EXPLODE,
   PEDIT,
+  LENGTHEN,
+  ALIGN,
+  DIVIDE,
+  MEASURE,
+  OVERKILL,
   ERASE,
   OFFSET,
   TRIM,

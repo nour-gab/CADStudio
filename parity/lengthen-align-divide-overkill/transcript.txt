@@ -1,0 +1,66 @@
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 10,0
+Specify next point or [Undo]:
+Command: LENGTHEN
+Select an object to measure or [DElta/Percent/Total/DYnamic] <DElta>: 5,0
+Current length: 10.0000
+Select an object to measure or [DElta/Percent/Total/DYnamic] <DElta>: DE
+Enter delta length or [Angle] <0.0000>: 5
+Select an object to change or [Undo]: 9,0
+Select an object to change or [Undo]: 1,0
+Select an object to change or [Undo]:
+Command: LENGTHEN
+Select an object to measure or [DElta/Percent/Total/DYnamic] <DElta>: T
+Specify total length or [Angle] <1.0000>: 30
+Select an object to change or [Undo]: 14,0
+Select an object to change or [Undo]:
+Command: ARC
+Specify start point of arc or [Center]: C
+Specify center point of arc: 0,20
+Specify start point of arc: 10,20
+Specify end point of arc (hold Ctrl to switch direction) or [Angle/chord Length]: 0,30
+Command: LENGTHEN
+Select an object to measure or [DElta/Percent/Total/DYnamic] <DElta>: DE
+Enter delta length or [Angle] <0.0000>: A
+Enter delta angle: 90
+Select an object to change or [Undo]: 0,30
+Select an object to change or [Undo]: U
+Select an object to change or [Undo]:
+Command: ALIGN
+Select objects: 5,0
+1 found
+Select objects:
+Specify first source point: 0,0
+Specify first destination point: 100,100
+Specify second source point: 10,0
+Specify second destination point: 100,110
+Specify third source point or <continue>:
+Scale objects based on alignment points? [Yes/No] <No>: Y
+Command: DIVIDE
+Select object to divide: 100,105
+Enter the number of segments or [Block]: 4
+Command: MEASURE
+Select object to measure: 100,101
+Specify length of segment or [Block]: 7
+Command: LINE
+Specify first point: 0,-10
+Specify next point or [Undo]: 10,-10
+Specify next point or [Undo]:
+Command: LINE
+Specify first point: 5,-10
+Specify next point or [Undo]: 20,-10
+Specify next point or [Undo]:
+Command: OVERKILL
+Select objects: 2,-10
+1 found
+Select objects: 15,-10
+1 found, 2 total
+Select objects:
+Enter an option to change [Done/tolerance/parTial overlap/Endtoend] <Done>: tolerance
+Specify tolerance value <0.000001>: 0.001
+Enter an option to change [Done/tolerance/parTial overlap/Endtoend] <Done>: E
+Combine end-to-end [Yes/No] <Yes>: N
+Enter an option to change [Done/tolerance/parTial overlap/Endtoend] <Done>:
+0 duplicate(s) deleted
+1 overlapping object(s) or segment(s) deleted

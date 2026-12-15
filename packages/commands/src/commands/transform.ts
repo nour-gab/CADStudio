@@ -1,6 +1,7 @@
 import type { Entity } from "@cadweb/doc-model";
 import type { Command } from "@cadweb/engine";
 import {
+  alignEntities,
   copyEntities,
   mirrorEntities,
   rotateEntities,
@@ -412,5 +413,77 @@ export const STRETCH: CommandDef = {
     });
     if (c.kind === "point") yield* run(ctx, make(from, c.p));
     else if (c.kind === "none") yield* run(ctx, make([0, 0], from));
+  },
+};
+
+/**
+ * ALIGN: one or two pairs of source and destination points. One pair moves; two also turn the
+ * objects so the source line lies along the destination line, and scale them to it if asked.
+ * shortcut: no third pair (it only matters in 3D).
+ */
+export const ALIGN: CommandDef = {
+  name: "ALIGN",
+  aliases: ["AL"],
+  summary: "Move, turn and optionally scale objects so source points land on destination points.",
+  ribbon: { panel: "Modify", label: "Align" },
+  *script(ctx) {
+    const ids = yield* objects(ctx);
+    if (ids.length === 0) return;
+    const make = (s1: Vec2, d1: Vec2, angle = 0, factor = 1, preview = false) => {
+      const which = live(ctx, ids, preview);
+      if (which.length === 0) return null;
+      return commandOrNull(alignEntities, { ids: which, from: s1, to: d1, angle, factor });
+    };
+    const s1 = yield* ask({ kind: "point", prompt: "Specify first source point" });
+    if (s1.kind !== "point") return;
+    const d1 = yield* ask({
+      kind: "point",
+      prompt: "Specify first destination point",
+      base: s1.p,
+      preview: (p) => make(s1.p, p, 0, 1, true),
+    });
+    if (d1.kind !== "point") return;
+    const s2 = yield* ask({
+      kind: "point",
+      prompt: "Specify second source point",
+      allowNone: true,
+    });
+    if (s2.kind === "none") {
+      yield* run(ctx, make(s1.p, d1.p));
+      return;
+    }
+    if (s2.kind !== "point") return;
+    const turn = (d2: Vec2) =>
+      Math.atan2(d2[1] - d1.p[1], d2[0] - d1.p[0]) -
+      Math.atan2(s2.p[1] - s1.p[1], s2.p[0] - s1.p[0]);
+    const d2 = yield* ask({
+      kind: "point",
+      prompt: "Specify second destination point",
+      base: d1.p,
+      preview: (p) => make(s1.p, d1.p, turn(p), 1, true),
+    });
+    if (d2.kind !== "point") return;
+    const s3 = yield* ask({
+      kind: "point",
+      prompt: "Specify third source point or <continue>",
+      allowNone: true,
+    });
+    if (s3.kind === "point")
+      yield* say("A third pair only turns objects out of the plane: ignored.");
+    else if (s3.kind !== "none") return;
+    const k = yield* ask({
+      kind: "keyword",
+      prompt: "Scale objects based on alignment points?",
+      keywords: [kw("Yes"), kw("No")],
+      default: "No",
+    });
+    if (k.kind !== "keyword") return;
+    const src = distance(s1.p, s2.p);
+    const factor = k.name === "Yes" && src > 0 ? distance(d1.p, d2.p) / src : 1;
+    if (!(factor > 0)) {
+      yield* say("Points must be distinct.");
+      return;
+    }
+    yield* run(ctx, make(s1.p, d1.p, turn(d2.p), factor));
   },
 };

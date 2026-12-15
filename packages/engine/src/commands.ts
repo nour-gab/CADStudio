@@ -208,6 +208,23 @@ export const createPoint = defineCommand({
   ],
 });
 
+/** DIVIDE and MEASURE: many points in one step. */
+export const createPoints = defineCommand({
+  name: "points.create",
+  summary: "Place point objects at each of pts, in one step (DIVIDE, MEASURE).",
+  args: z.strictObject({ pts: z.array(Vec2Schema).min(1).max(100_000), layerId }),
+  build: (args, doc, { ids }) =>
+    args.pts.map((p) => ({
+      t: "entity.create" as const,
+      entity: {
+        id: ids.next(),
+        type: "point" as const,
+        layerId: args.layerId ?? currentLayerId(doc),
+        p,
+      },
+    })),
+});
+
 const infinite = (type: "xline" | "ray", what: string) =>
   defineCommand({
     name: `${type}.create`,
@@ -380,6 +397,33 @@ export const scaleEntities = defineCommand({
       scaling(args.factor, args.about),
       args.copy ? ids : undefined,
     ),
+});
+
+/**
+ * ALIGN (Step 27): turn by `angle` and scale by `factor` about `from`, then move `from` onto `to`,
+ * in one step. With angle 0 and factor 1 it is a MOVE (`from` lands exactly on `to`).
+ */
+export const alignEntities = defineCommand({
+  name: "align",
+  summary:
+    "Move entities so from lands on to, turned by angle (radians, counter-clockwise) and scaled by factor about from (ALIGN).",
+  args: z.strictObject({
+    ids,
+    ...fromTo,
+    angle: finite.default(0),
+    factor: z.number().positive().default(1),
+  }),
+  build: (args, doc, { registry }) => {
+    const move = translation(args.from, args.to);
+    const turn = rotation(args.angle, args.from);
+    const size = scaling(args.factor, args.from);
+    const [c, s] = [Math.cos(args.angle) * args.factor, Math.sin(args.angle) * args.factor];
+    const t: Transform =
+      args.angle === 0 && args.factor === 1
+        ? move
+        : { point: (p) => move.point(turn.point(size.point(p))), linear: [c, s, -s, c] };
+    return transform(doc, registry, args.ids, t);
+  },
 });
 
 /**
@@ -787,12 +831,14 @@ const factories = [
   createPolyline,
   createRectangle,
   createPoint,
+  createPoints,
   createXline,
   createRay,
   moveEntities,
   rotateEntities,
   mirrorEntities,
   scaleEntities,
+  alignEntities,
   stretchGrips,
   stretchEntities,
   copyEntities,

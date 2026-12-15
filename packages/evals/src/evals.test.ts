@@ -173,6 +173,17 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
     fails("mechanical/plate-explode", "EXPLODE 99,99 99,99 \n", /missing: line/);
     fails("mechanical/profile-close", "PEDIT 20,0 W 1 \n", /missing: closed polyline/);
   });
+  it("LENGTHEN the wrong end; ALIGN scaled; DIVIDE in 4; MEASURE from the right; OVERKILL with no merging", () => {
+    fails("mechanical/shaft-lengthen", "LENGTHEN T 50 1,0 \n", /missing: line/);
+    fails(
+      "mechanical/plate-align",
+      "ALIGN 5,0  0,0 20,20 10,0 20,40  Y\n",
+      /missing: closed polyline/,
+    );
+    fails("architecture/beam-divide", "DIVIDE 50,0 4\n", /missing: point/);
+    fails("architecture/joist-marks", "MEASURE 99,0 40\n", /missing: point/);
+    fails("mechanical/edge-cleanup", "OVERKILL ALL  P N E N \n", /missing: line/);
+  });
   it("Ttr: the circle in the opposite corner", () => {
     fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
   });

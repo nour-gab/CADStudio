@@ -872,3 +872,105 @@ describe("Step 27: JOIN keeps the source", () => {
     expect([...s.engine.doc.entities.ids()]).toEqual([source]);
   });
 });
+
+describe("Step 27: LENGTHEN, ALIGN, DIVIDE, MEASURE, OVERKILL", () => {
+  const round = (v: number) => Math.round(v * 1e9) / 1e9 + 0;
+  const pts = (s: ReturnType<typeof setup>) =>
+    (s.ents().filter((e) => e.type === "point") as Extract<Entity, { type: "point" }>[]).map((e) =>
+      e.p.map(round),
+    );
+
+  it("LENGTHEN: measure, DElta at the picked end, Total, Percent, Undo", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "LENGTHEN", "5,0");
+    expect(s.rt.history.at(-1)).toBe("Current length: 10.0000");
+    s.type("DE", "5", "9,0", "1,0");
+    expect(s.geo()).toEqual([["line", [-5, 0], [15, 0]]]);
+    s.type("U", "");
+    expect(s.geo()).toEqual([["line", [0, 0], [15, 0]]]);
+    s.type("LENGTHEN", "T", "20", "14,0", "");
+    expect(s.geo()).toEqual([["line", [0, 0], [20, 0]]]);
+    s.type("LENGTHEN", "P", "50", "1,0", "");
+    expect(s.geo()).toEqual([["line", [10, 0], [20, 0]]]);
+  });
+
+  it("LENGTHEN an arc by an angle, a polyline's end piece, and DYnamic", () => {
+    const s = setup();
+    s.type("ARC", "C", "0,0", "10,0", "0,10"); // a quarter
+    s.type("LENGTHEN", "DE", "A", "90", "0,10", "");
+    const arc = s.ents()[0] as Extract<Entity, { type: "arc" }>;
+    expect([round(arc.start), round(arc.end)]).toEqual([0, round(Math.PI)]);
+    const p = setup();
+    p.type("PLINE", "0,0", "10,0", "10,10", "", "LENGTHEN", "T", "30", "10,9", "");
+    expect((p.ents()[0] as Extract<Entity, { type: "polyline" }>).pts.at(-1)).toEqual([10, 20]);
+    p.type("LENGTHEN", "DY", "10,19", "10,25", "");
+    expect((p.ents()[0] as Extract<Entity, { type: "polyline" }>).pts.at(-1)).toEqual([10, 25]);
+  });
+
+  it("ALIGN: one pair moves; two pairs turn, and scale when asked", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "ALIGN", "5,0", "", "0,0", "100,100", "");
+    expect(s.geo()).toEqual([["line", [100, 100], [110, 100]]]);
+    s.type("ALIGN", "105,100", "", "100,100", "0,0", "110,100", "0,5", "", "Y");
+    const l = s.ents()[0] as Extract<Entity, { type: "line" }>;
+    expect([l.a, l.b].map((q) => q.map(round))).toEqual([
+      [0, 0],
+      [0, 5],
+    ]);
+  });
+
+  it("DIVIDE an open line and a circle; MEASURE from the end nearer the pick", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "12,0", "", "DIVIDE", "1,0", "3");
+    expect(pts(s)).toEqual([
+      [4, 0],
+      [8, 0],
+    ]);
+    const c = setup();
+    c.type("CIRCLE", "0,0", "10", "DIVIDE", "10,0", "4");
+    expect(pts(c)).toEqual([
+      [10, 0],
+      [0, 10],
+      [-10, 0],
+      [0, -10],
+    ]);
+    const m = setup();
+    m.type("LINE", "0,0", "10,0", "", "MEASURE", "9,0", "3");
+    expect(pts(m)).toEqual([
+      [7, 0],
+      [4, 0],
+      [1, 0],
+    ]);
+  });
+
+  it("OVERKILL deletes duplicates and combines overlapping and end-to-end lines", () => {
+    const s = setup();
+    s.type("CIRCLE", "50,50", "5", "CIRCLE", "50,50", "5");
+    s.type("LINE", "0,0", "10,0", "", "LINE", "8,0", "20,0", "", "LINE", "20,0", "30,0", "");
+    s.type("LINE", "30,0", "0,0", ""); // covers the others
+    s.type("OVERKILL", "ALL", "", "");
+    expect(s.geo()).toEqual([["circle"], ["line", [0, 0], [30, 0]]]);
+    expect(s.rt.history.slice(-2)).toEqual([
+      "1 duplicate(s) deleted",
+      "3 overlapping object(s) or segment(s) deleted",
+    ]);
+    const t = setup();
+    t.type(
+      "LINE",
+      "0,0",
+      "10,0",
+      "",
+      "LINE",
+      "10,0",
+      "20,0",
+      "",
+      "OVERKILL",
+      "ALL",
+      "",
+      "E",
+      "N",
+      "",
+    );
+    expect(t.geo()).toHaveLength(2);
+  });
+});

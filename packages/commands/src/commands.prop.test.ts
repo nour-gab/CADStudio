@@ -49,6 +49,11 @@ const NAMES = [
   "JOIN",
   "EXPLODE",
   "PEDIT",
+  "LENGTHEN",
+  "ALIGN",
+  "DIVIDE",
+  "MEASURE",
+  "OVERKILL",
 ];
 
 const coord = fc.oneof(
@@ -99,6 +104,8 @@ const arbIn: fc.Arbitrary<In> = fc.oneof(
         "j",
         "w",
         "@",
+        "de",
+        "dy",
         "0,0",
         "@5,0",
         "@3<45",
