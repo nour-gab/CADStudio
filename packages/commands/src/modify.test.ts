@@ -670,3 +670,205 @@ describe("Step 27: ARRAY", () => {
     expect(lines[3]?.b.map((v) => Math.round(v * 1e9) / 1e9 + 0)).toEqual([9, 5]);
   });
 });
+
+describe("Step 27: BREAK, JOIN, EXPLODE, PEDIT", () => {
+  const round = (v: number) => Math.round(v * 1e9) / 1e9 + 0;
+  const r = (g: unknown): unknown =>
+    Array.isArray(g) ? g.map(r) : typeof g === "number" ? round(g) : g;
+
+  it("BREAK between two points, with First point, at one point (@), and a circle counter-clockwise", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "BREAK", "3,0", "6,0");
+    expect(s.geo()).toEqual([
+      ["line", [0, 0], [3, 0]],
+      ["line", [6, 0], [10, 0]],
+    ]);
+    s.type("BREAK", "8,0", "F", "7,0", "@");
+    expect(s.geo()).toHaveLength(3);
+    s.type("BREAKATPOINT", "1,0", "2,0");
+    expect(r(s.geo())).toEqual([
+      ["line", [0, 0], [2, 0]],
+      ["line", [6, 0], [7, 0]],
+      ["line", [7, 0], [10, 0]],
+      ["line", [2, 0], [3, 0]],
+    ]);
+    const c = setup();
+    c.type("CIRCLE", "0,0", "5", "BREAK", "5,0", "0,5"); // the quarter from 0° to 90° goes
+    const arc = c.ents()[0] as Extract<Entity, { type: "arc" }>;
+    expect([arc.type, round(arc.start), round(Math.cos(arc.end))]).toEqual([
+      "arc",
+      round(Math.PI / 2),
+      1,
+    ]);
+    c.type("BREAKATPOINT", "-5,0", "-5,0"); // the arc splits in two there
+    expect(c.geo()).toEqual([["arc"], ["arc"]]);
+    c.type("CIRCLE", "20,0", "5", "BREAKATPOINT", "25,0", "25,0");
+    expect(c.rt.history.at(-1)).toBe("Arc cannot be full 360 degrees.");
+  });
+
+  it("JOIN: collinear lines with a gap make one line; touching pieces one polyline; cLose", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "4,0", "", "LINE", "6,0", "10,0", "", "JOIN", "2,0", "", "8,0", "");
+    expect(s.geo()).toEqual([["line", [0, 0], [10, 0]]]);
+    expect(s.rt.history).toContain("2 lines joined into 1 line");
+    s.type("LINE", "10,0", "10,5", "", "ARC", "10,5", "5,10", "0,5");
+    s.type("JOIN", "5,0", "10,3", "5,10", "");
+    const p = s.ents()[0] as Extract<Entity, { type: "polyline" }>;
+    expect([s.ents().length, p.type, p.closed, r(p.pts)]).toEqual([
+      1,
+      "polyline",
+      false,
+      [
+        [0, 0],
+        [10, 0],
+        [10, 5],
+        [0, 5],
+      ],
+    ]);
+    expect(s.rt.history).toContain("3 objects converted to 1 polyline");
+    const a = setup();
+    a.type("ARC", "5,0", "0,5", "-5,0", "JOIN", "0,5", "", "L");
+    expect(a.geo()).toEqual([["circle"]]);
+  });
+
+  it("JOIN does not bridge a gap between pieces that are not collinear", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "LINE", "10,0.01", "10,10", "", "JOIN", "5,0", "10,5", "");
+    expect(s.geo()).toHaveLength(2);
+    expect(s.rt.history).toContain("0 objects joined.");
+  });
+
+  it("EXPLODE a wide polyline into lines and an arc, and says the width is lost", () => {
+    const s = setup();
+    s.type("PLINE", "0,0", "W", "1", "1", "10,0", "A", "10,10", "");
+    s.type("EXPLODE", "5,0", "");
+    expect(s.ents().map((e) => e.type)).toEqual(["line", "arc"]);
+    expect(s.rt.history).toContain("Exploding this polyline has lost width information.");
+    s.type("EXPLODE", "5,0", "");
+    expect(s.rt.history.at(-1)).toBe("1 was not able to be exploded.");
+  });
+
+  it("JOIN then EXPLODE gives back the same pieces", () => {
+    const n = fc.integer({ min: -20, max: 20 });
+    fc.assert(
+      fc.property(fc.array(fc.tuple(n, n), { minLength: 3, maxLength: 7 }), (pts) => {
+        const ok = pts.every(
+          (p, i) => i === 0 || p[0] !== pts[i - 1]?.[0] || p[1] !== pts[i - 1]?.[1],
+        );
+        // no two pieces on one infinite line either: JOIN rightly merges those into one line
+        type P = readonly [number, number];
+        const segs = pts.slice(1).map((b, i): [P, P] => [pts[i] as P, b]);
+        const on = ([a, b]: [P, P], p: P) =>
+          (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) === 0;
+        const apart = segs.every((s1, i) =>
+          segs.every((s2, j) => i === j || !(on(s1, s2[0]) && on(s1, s2[1]))),
+        );
+        fc.pre(ok && apart);
+        const s = setup();
+        for (const [a, b] of segs) s.type("LINE", a.join(","), b.join(","), "");
+        const pieces = () =>
+          (s.ents() as Extract<Entity, { type: "line" }>[])
+            .map((l) =>
+              [l.a, l.b]
+                .map((p) => p.join(","))
+                .sort()
+                .join(" "),
+            )
+            .sort();
+        const before = pieces();
+        s.type("JOIN", "ALL", "");
+        s.type("EXPLODE", "ALL", "");
+        expect(pieces()).toEqual(before);
+      }),
+      { numRuns: 60 },
+    );
+  });
+
+  it("PEDIT: turn a line into a polyline, Join, Close, Width, Reverse, Undo", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "LINE", "10,0", "10,10", "");
+    s.type("PEDIT", "5,0", "Y", "J", "10,5", "", "C", "W", "2", "R", "U", "");
+    expect(s.rt.history).toContain("1 segment added to polyline");
+    const p = s.ents()[0] as Extract<Entity, { type: "polyline" }>;
+    expect([s.ents().length, p.closed, p.widths?.[0], r(p.pts)]).toEqual([
+      1,
+      true,
+      [2, 2],
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+      ],
+    ]);
+    s.type("PEDIT", "5,0", "R", "");
+    const q = s.ents()[0] as Extract<Entity, { type: "polyline" }>;
+    expect(r(q.pts)).toEqual([
+      [0, 0],
+      [10, 10],
+      [10, 0],
+    ]);
+  });
+
+  it("PEDIT Fit passes through every vertex; Spline starts and ends on the ends; Decurve straightens", () => {
+    const s = setup();
+    s.type("PLINE", "0,0", "10,10", "20,0", "30,10", "", "PEDIT", "0,0", "F", "");
+    const fit = s.ents()[0] as Extract<Entity, { type: "polyline" }>;
+    for (const v of [
+      [0, 0],
+      [10, 10],
+      [20, 0],
+      [30, 10],
+    ])
+      expect(fit.pts.some((p) => p[0] === v[0] && p[1] === v[1])).toBe(true);
+    expect(fit.bulges?.some((b) => b !== 0)).toBe(true);
+    s.type("PEDIT", "0,0", "D", "");
+    expect((s.ents()[0] as Extract<Entity, { type: "polyline" }>).bulges).toBeUndefined();
+    const t = setup();
+    t.type("PLINE", "0,0", "10,10", "20,0", "30,10", "", "PEDIT", "0,0", "S", "");
+    const sp = t.ents()[0] as Extract<Entity, { type: "polyline" }>;
+    expect([sp.pts[0], sp.pts.at(-1), sp.pts.length]).toEqual([[0, 0], [30, 10], 25]);
+  });
+
+  it("PEDIT Edit vertex: Next, Move, Insert; Multiple joins with a fuzz distance", () => {
+    const s = setup();
+    s.type(
+      "PLINE",
+      "0,0",
+      "10,0",
+      "20,0",
+      "",
+      "PEDIT",
+      "5,0",
+      "E",
+      "N",
+      "M",
+      "10,5",
+      "I",
+      "15,5",
+      "X",
+      "",
+    );
+    expect(r((s.ents()[0] as Extract<Entity, { type: "polyline" }>).pts)).toEqual([
+      [0, 0],
+      [10, 5],
+      [15, 5],
+      [20, 0],
+    ]);
+    const m = setup();
+    m.type("PLINE", "0,0", "10,0", "", "PLINE", "10.5,0", "20,0", "");
+    m.type("PEDIT", "M", "5,0", "15,0", "", "J", "1", "");
+    expect(m.ents()).toHaveLength(1);
+    expect((m.ents()[0] as Extract<Entity, { type: "polyline" }>).pts).toHaveLength(4);
+  });
+});
+
+describe("Step 27: JOIN keeps the source", () => {
+  it("pieces that attach before the source's start still join onto it, and it keeps its id", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "0,30", "", "LINE", "0,30", "30,30", "", "LINE", "40,0", "0,0", "");
+    const source = [...s.engine.doc.entities.ids()][0];
+    s.type("PEDIT", "0,10", "Y", "J", "15,30", "20,0", "", "");
+    expect(s.rt.history).toContain("2 segments added to polyline");
+    expect([...s.engine.doc.entities.ids()]).toEqual([source]);
+  });
+});

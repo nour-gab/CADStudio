@@ -44,6 +44,11 @@ const NAMES = [
   "ARRAYRECT",
   "ARRAYPOLAR",
   "ARRAYPATH",
+  "BREAK",
+  "BREAKATPOINT",
+  "JOIN",
+  "EXPLODE",
+  "PEDIT",
 ];
 
 const coord = fc.oneof(
@@ -91,6 +96,9 @@ const arbIn: fc.Arbitrary<In> = fc.oneof(
         "pa",
         "cou",
         "rot",
+        "j",
+        "w",
+        "@",
         "0,0",
         "@5,0",
         "@3<45",

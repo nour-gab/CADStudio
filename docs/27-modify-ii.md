@@ -81,7 +81,7 @@ flowchart LR
 
 ## How this step was built in the repo
 
-Built in parts, as Steps 25 and 26. **Part 1:** `COPY`, `ROTATE`, `SCALE`, `MIRROR` (task 1; `MOVE` already had its options). **Part 2:** `STRETCH`, `ARRAY` (tasks 2 and 3). **Next:** `BREAK`/`JOIN`/`EXPLODE`/`PEDIT`, the rest, the clipboard.
+Built in parts, as Steps 25 and 26. **Part 1:** `COPY`, `ROTATE`, `SCALE`, `MIRROR` (task 1; `MOVE` already had its options). **Part 2:** `STRETCH`, `ARRAY` (tasks 2 and 3). **Part 3:** `BREAK`, `BREAKATPOINT`, `JOIN`, `EXPLODE`, `PEDIT` (task 4). **Next:** `LENGTHEN`, `ALIGN`, `DIVIDE`, `MEASURE`, `OVERKILL`, the clipboard.
 
 ```mermaid
 flowchart LR
@@ -162,6 +162,44 @@ flowchart LR
 | a window round the whole plate; an array a step short, one hole short, posts every 20 | the eval checkers (sabotage tests) |
 
 **API notes (Part 2):** `EntityKind.stretch` / `registry.stretch`; engine `entity.stretch` (`stretch`, `move`, `areas`, `from`, `to`) and `array` (`ids`, `base`, `items: {to, angle}[]`); the selection answer's `areas`; `Runtime.noteCrossing(pts)`; `SelectAction.crossing`; `insidePolygon` and `boxPolygon` in `geometry`; `walker(curve)` in `modify/curves.ts` (length, point and direction at a distance: DIVIDE and MEASURE reuse it); `EntityStore.transient()` / `persistent()`.
+
+**Part 3: BREAK, JOIN, EXPLODE, PEDIT**
+
+```mermaid
+flowchart LR
+  BR["BREAK · BREAKATPOINT"] -->|"two parameters on the curve"| KS["curves.ts keptSpans + shapesOf<br/>(TRIM's model)"]
+  J["JOIN"] --> M["merge collinear lines<br/>and arcs on one circle (gaps allowed)"]
+  M --> CH["modify/join.ts chains:<br/>pieces end to end, the source keeps its id"]
+  PJ["PEDIT Join"] --> CH
+  X["EXPLODE"] -->|"primitives → lines and arcs"| R["engine entity.replace: one commit"]
+  KS --> R
+  CH --> R
+  PE["PEDIT Close · Width · Fit · Spline · Decurve · Reverse · Edit vertex"] -->|"modify/pline-edit.ts"| U["engine entity.update: one commit each"]
+```
+
+| Plan | Built | Why |
+|---|---|---|
+| BREAK first point, `F`, two points, at a point | the pick is the first point; `First point`; `@` or the same point breaks at that point; `BREAKATPOINT`; a closed curve loses the part from the first point forward (a circle: counter-clockwise), and refuses one point ("Arc cannot be full 360 degrees.") | as the reference; the kept pieces keep the source's id and properties |
+| JOIN lines, arcs, mixed | collinear lines become one line and arcs on one circle one arc (or a circle), gaps allowed; then pieces whose ends meet (within 1e-9 of their size) chain into a polyline, closed when its ends meet; `cLose` for a lone arc | the reference's rules; a gap between pieces that are not collinear is not bridged |
+| EXPLODE | polylines into lines and arcs; a wide one says its width is lost | `shortcut:` only polylines until blocks, dimensions and hatches exist (Part 4) |
+| PEDIT | `Open`/`Close`, `Join`, `Width`, `Edit vertex` (Next, Previous, Insert, Move, Width), `Fit` (two tangent arcs per segment), `Spline curve` (SPLINETYPE 5/6, SPLINESEGS pieces per frame segment), `Decurve`, `Reverse`, `Undo`, `Multiple` with a fuzz distance; a picked line or arc is turned into a polyline (PEDITACCEPT) | `shortcut:` no `Ltype gen`; Edit vertex names the current vertex in its prompt instead of drawing an X; Decurve keeps the vertices Fit or Spline added (no spline frame is stored); Multiple Join bridges a gap with a straight piece (`Add`) |
+
+**Found while building:** a piece that attaches before the source's start became the chain's first piece, so PEDIT Join reported "0 segments added" and JOIN gave the joined object another piece's id and properties. Chains now remember the piece they grew from (`seed`); a regression test pins it. The parity transcript showed it first.
+
+**Tests (Part 3):**
+- **runtime:** BREAK (two points, First point, `@`, a circle counter-clockwise, at a point, a full circle refused); JOIN (collinear with a gap, mixed into a polyline, `cLose`, no bridging of a gap); EXPLODE (a wide polyline, not explodable); PEDIT (convert, Join, Close, Width, Reverse, Undo; Fit through every vertex; Spline from end to end; Decurve; Edit vertex; Multiple with a fuzz distance); the source keeps its id.
+- **property:** JOIN then EXPLODE gives back the same pieces (lines no two on one infinite line).
+- **fuzz:** the five commands in the command contract fuzz.
+- **evals:** `architecture/door-opening`, `mechanical/shaft-split`, `mechanical/outline-join`, `mechanical/plate-explode` (held out), `mechanical/profile-close`.
+- **parity:** `break-join-explode-pedit` (provisional).
+
+| Sabotage | Caught by |
+|---|---|
+| JOIN accepts a gap between pieces that are not collinear | the "does not bridge a gap" runtime test |
+| the joined object keeps a piece's id instead of the source's | the "JOIN keeps the source" regression test |
+| BREAK the wrong span; JOIN only two lines; EXPLODE nothing; PEDIT Width instead of Close | the eval checkers (sabotage tests) |
+
+**API notes (Part 3):** `modify/join.ts` (`pieceOf`, `chains(pieces, tol, fuzz)` with `seed` and `count`, `chainShape`, `mergeLines`, `mergeArcs`, `join`); `modify/pline-edit.ts` (`reversed`, `fitted`, `splined`, `decurved`, `withWidth`: fields to patch, null removes); variables `SPLINESEGS`, `SPLINETYPE`, `PEDITACCEPT`.
 
 ## When the step is built
 

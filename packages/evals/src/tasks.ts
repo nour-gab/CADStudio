@@ -1139,4 +1139,107 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "ARRAYPATH 2,0  50,0 I 25  \n",
   },
+  {
+    id: "architecture/door-opening",
+    discipline: "architecture",
+    difficulty: 1,
+    split: "train",
+    start: "LINE 0,0 100,0 \n",
+    instruction: "Make a door opening in the wall line from x = 40 to x = 70.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [40, 0] },
+        { type: "line", a: [70, 0], b: [100, 0] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "BREAK 50,0 F 40,0 70,0\n",
+  },
+  {
+    id: "mechanical/shaft-split",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "LINE 0,0 80,0 \n",
+    instruction: "Split the shaft's centre line into two lines where the shoulder is, at x = 30.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [30, 0] },
+        { type: "line", a: [30, 0], b: [80, 0] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "BREAKATPOINT 10,0 30,0\n",
+  },
+  {
+    id: "mechanical/outline-join",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "LINE 0,0 40,0 40,20 0,20 C\n",
+    instruction: "Join the four lines of the plate outline into one closed polyline.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [0, 0],
+            [40, 0],
+            [40, 20],
+            [0, 20],
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "JOIN ALL \n",
+  },
+  {
+    id: "mechanical/plate-explode",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "heldout",
+    start: "RECTANG 0,0 30,10\n",
+    instruction: "Break the rectangle into its four separate edge lines.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [30, 0] },
+        { type: "line", a: [30, 0], b: [30, 10] },
+        { type: "line", a: [30, 10], b: [0, 10] },
+        { type: "line", a: [0, 10], b: [0, 0] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "EXPLODE 15,0 \n",
+  },
+  {
+    id: "mechanical/profile-close",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "PLINE 0,0 40,0 40,20 0,20 \n",
+    instruction: "The plate profile is open on its left side. Close it.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [0, 0],
+            [40, 0],
+            [40, 20],
+            [0, 20],
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "PEDIT 20,0 C \n",
+  },
 ].map((t) => TaskSchema.parse(t));

@@ -1,0 +1,4 @@
+{
+  "provisional": true,
+  "notes": "Written from the reference's BREAK, BREAKATPOINT, JOIN, EXPLODE and PEDIT prompts. Differences: PEDIT has no Ltype gen, Edit vertex names the current vertex in its prompt instead of drawing an X marker, Multiple Join bridges gaps (Join Type = Add); Decurve keeps the vertices Fit added. Replace with a recorded transcript."
+}

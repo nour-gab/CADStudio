@@ -357,6 +357,27 @@ export const VARS: readonly VarDef[] = [
     summary: "COPY makes several copies (0) or one (1)",
   },
   {
+    name: "SPLINESEGS",
+    scope: "drawing",
+    schema: int(-32768, 32767),
+    default: 8,
+    summary: "PEDIT Spline: line segments per span of the spline (negative: arcs in the reference)",
+  },
+  {
+    name: "SPLINETYPE",
+    scope: "drawing",
+    schema: int(5, 6),
+    default: 6,
+    summary: "PEDIT Spline: quadratic (5) or cubic (6) B-spline",
+  },
+  {
+    name: "PEDITACCEPT",
+    scope: "user",
+    schema: int(0, 1),
+    default: 0,
+    summary: "PEDIT turns a picked line or arc into a polyline without asking (1)",
+  },
+  {
     name: "FILLETRAD",
     scope: "drawing",
     schema: NumSchema.pipe(z.number().min(0)),

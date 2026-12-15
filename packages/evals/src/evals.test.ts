@@ -166,6 +166,13 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
     fails("mechanical/slot-row", "ARRAY 0,5  R COU 4 1 S 10 1 \n", /missing: closed polyline/);
     fails("architecture/fence-posts", "ARRAYPATH 2,0  50,0 I 20  \n", /missing: circle/);
   });
+  it("BREAK the wrong span; JOIN only two lines; EXPLODE nothing; PEDIT Width instead of Close", () => {
+    fails("architecture/door-opening", "BREAK 50,0 F 40,0 60,0\n", /missing: line/);
+    fails("mechanical/shaft-split", "BREAKATPOINT 10,0 40,0\n", /missing: line/);
+    fails("mechanical/outline-join", "JOIN 20,0 40,10  \n", /missing: closed polyline/);
+    fails("mechanical/plate-explode", "EXPLODE 99,99 99,99 \n", /missing: line/);
+    fails("mechanical/profile-close", "PEDIT 20,0 W 1 \n", /missing: closed polyline/);
+  });
   it("Ttr: the circle in the opposite corner", () => {
     fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
   });

@@ -3,11 +3,13 @@ import { ARC } from "./commands/arc";
 import { ARRAY, ARRAYPATH, ARRAYPOLAR, ARRAYRECT } from "./commands/array";
 import { POINT, PTYPE, RAY, XLINE } from "./commands/construct";
 import { CIRCLE, LINE } from "./commands/draw";
+import { BREAK, BREAKATPOINT, EXPLODE, JOIN } from "./commands/edit";
 import { CHAMFER, FILLET } from "./commands/fillet";
 import { GRIP } from "./commands/grip";
 import { LAYER_COMMANDS } from "./commands/layer";
 import { ERASE, MOVE } from "./commands/modify";
 import { OFFSET } from "./commands/offset";
+import { PEDIT } from "./commands/pedit";
 import { PLINE } from "./commands/pline";
 import { PROPERTY_COMMANDS } from "./commands/props";
 import { QSELECT, SELECTSIMILAR } from "./commands/select";
@@ -41,6 +43,11 @@ export const COMMANDS: readonly CommandDef[] = [
   ARRAYRECT,
   ARRAYPOLAR,
   ARRAYPATH,
+  BREAK,
+  BREAKATPOINT,
+  JOIN,
+  EXPLODE,
+  PEDIT,
   ERASE,
   OFFSET,
   TRIM,
