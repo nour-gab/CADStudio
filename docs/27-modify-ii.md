@@ -79,6 +79,49 @@ flowchart LR
 - [ ] Clipboard round trip between tabs and to plain text.
 
 
+## How this step was built in the repo
+
+Built in parts, as Steps 25 and 26. **Part 1:** `COPY`, `ROTATE`, `SCALE`, `MIRROR` (task 1; `MOVE` already had its options). **Next:** `STRETCH`, `ARRAY`, then `BREAK`/`JOIN`/`EXPLODE`/`PEDIT`, the rest, the clipboard.
+
+```mermaid
+flowchart LR
+  OBJ["objects(ctx)<br/>Select objects: or the noun-verb set"] --> S["commands/transform.ts<br/>COPY · ROTATE · SCALE · MIRROR"]
+  S -->|"preview: dry run of the same command"| G["ghost"]
+  S --> E["engine: copy {count} · rotate · scale · mirror {copy}"]
+  E --> END["command ends → runtime clears the selection<br/>(GRIP and QSELECT keep theirs)"]
+```
+
+**Part 1: what changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| COPY `Array` | the engine's `copy` takes `count`: n copies, each one step of from→to further, in one command | one Undo inside COPY, one U after; the first copy still lands exactly on `to` |
+| ROTATE `Reference` | the reference angle is typed or taken from the base point to a click; the new angle is typed, clicked or `Points` | `shortcut:` the reference picks two points for the reference angle too; ANGDIR is shown but a typed angle always turns counter-clockwise (the answer does not say typed or clicked) |
+| SCALE `Reference` | a reference length typed or measured between two clicks (the distance answer's `at`), the new length typed, clicked or `Points` | as the reference |
+| `COPYMODE` | user variable, `mOde` sets it | as the reference |
+
+**Found while building:**
+- **Objects stayed selected after a command.** After MOVE (and now COPY) through `Select objects:`, the objects stayed selected with grips, and the next command skipped `Select objects:`. The editor host never implemented `select`, so QSELECT's result never reached the editor's selection either. The runtime now clears the selection when a command that took it ends (on Esc too). A command that sets a selection (QSELECT, SELECTSIMILAR) or edits by grips (GRIP) keeps its selection.
+- **MIRROR across a very long line threw:** `reflection` squared the direction, which overflows to Infinity for a line 1e308 long (and underflows to 0 for one 1e-170 long). It now uses `Math.hypot`. The engine's `mirror` also refuses a line whose length itself overflows. Found by the command fuzz, pinned as a fixed example.
+
+**Tests (Part 1):**
+- **runtime:** COPY (several copies, Undo, Array, Fit, COPYMODE Single), ROTATE (angle, Copy, Reference), SCALE (factor, Copy, Reference typed and picked), MIRROR (keep, erase).
+- **property:** ROTATE by a then −a, and SCALE by f then 1/f, restore a random line.
+- **editor:** nothing stays selected after MOVE and COPY; SELECTSIMILAR keeps its result.
+- **kernel:** a reflection stays conformal and finite for very long and very short lines.
+- **fuzz:** the four commands in the command contract fuzz.
+- **evals:** `mechanical/hole-row-copy`, `mechanical/bracket-mirror` (held out), `mechanical/plate-scale`, `mechanical/arm-rotate`.
+- **parity:** `copy-rotate-scale-mirror` (provisional).
+- **browser:** COPY from the ribbon with clicks (ghost while hovering, 3 entities), no console errors.
+
+| Sabotage | Caught by |
+|---|---|
+| SCALE Reference divides the wrong way | the SCALE runtime session |
+| COPY Array makes one copy too many | the COPY runtime session, the command fuzz |
+| one hole too few; MIRROR erasing the source; SCALE about the centre; ROTATE the wrong way | the eval checkers (sabotage tests) |
+
+**API notes for later steps:** `copyEntities` takes `count` (default 1); `AngleRequest.defaultText`; the runtime frame's `consumed` flag clears the host selection when a command ends, and a `select` effect after it keeps the new selection; the editor host implements `select`. `COPY`, `ROTATE`, `SCALE`, `MIRROR` live in `commands/transform.ts` and reuse `objects` and `MAX_PREVIEW_ENTITIES` from `modify.ts`.
+
 ## When the step is built
 
 Add **"How this step was built in the repo"** above this section, as in Steps 13–15: what changed from this plan and why, the measurements, the sabotage table, and **API notes for later steps**. Then update the next step's start box if anything it relies on changed, and tick the step in [progress](progress.md).

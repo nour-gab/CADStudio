@@ -892,4 +892,77 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "CHAMFER D 5 5 P 40,0\n",
   },
+  {
+    id: "mechanical/hole-row-copy",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "CIRCLE 10,10 3\n",
+    instruction:
+      "Make a row of five holes like this one, 20 apart along x, starting with this one.",
+    checker: "shapes",
+    params: {
+      shapes: [10, 30, 50, 70, 90].map((x) => ({ type: "circle", c: [x, 10], r: 3 })),
+    },
+    tolerance: 0.001,
+    solution: "COPY 13,10  10,10 A 5 30,10 \n",
+  },
+  {
+    id: "mechanical/bracket-mirror",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "heldout",
+    start: "LINE 0,0 40,0 \nLINE 40,0 40,20 \n",
+    instruction: "The bracket is symmetric about the y axis: draw its other half.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [40, 0] },
+        { type: "line", a: [40, 0], b: [40, 20] },
+        { type: "line", a: [0, 0], b: [-40, 0] },
+        { type: "line", a: [-40, 0], b: [-40, 20] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "MIRROR 20,0 40,10  0,0 0,10 \n",
+  },
+  {
+    id: "mechanical/plate-scale",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "RECTANG 0,0 10,5\n",
+    instruction: "Scale the plate to twice its size, keeping its lower-left corner where it is.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [0, 0],
+            [20, 0],
+            [20, 10],
+            [0, 10],
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "SCALE 5,0  0,0 2\n",
+  },
+  {
+    id: "mechanical/arm-rotate",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "LINE 0,0 50,0 \n",
+    instruction: "The arm pivots at the origin. Rotate it up by 30 degrees.",
+    checker: "shapes",
+    params: {
+      shapes: [{ type: "line", a: [0, 0], b: [43.301270189, 25] }],
+    },
+    tolerance: 0.001,
+    solution: "ROTATE 25,0  0,0 30\n",
+  },
 ].map((t) => TaskSchema.parse(t));

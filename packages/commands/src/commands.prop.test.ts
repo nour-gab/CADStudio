@@ -34,6 +34,10 @@ const NAMES = [
   "TRIM",
   "EXTEND",
   "FILLET",
+  "COPY",
+  "ROTATE",
+  "SCALE",
+  "MIRROR",
   "CHAMFER",
 ];
 
@@ -177,8 +181,21 @@ describe("the command contract, for every ported command", () => {
       }),
       {
         numRuns: 50,
-        // found by this test: a sliver kept by TRIM, and FILLET picking a POINT
+        // found by this test: a sliver kept by TRIM, FILLET picking a POINT, MIRROR across a
+        // line too long to square
         examples: [
+          [
+            {
+              name: "MIRROR",
+              actions: [{ k: "circle", c: [0, 0], r: 0.01 }],
+              selected: [0],
+              pickfirst: 1,
+              inputs: [
+                { k: "click", p: [0, 1e308] },
+                { k: "text", t: "" },
+              ],
+            },
+          ],
           [
             {
               name: "TRIM",

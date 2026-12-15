@@ -130,6 +130,8 @@ export class Editor {
         vars: this.vars,
         layerId: () => this.layerId,
         selection: () => this.selection.ids,
+        // QSELECT's result, and the end of a command that took the selection (nothing left gripped)
+        select: (ids) => this.selection.set(ids),
         tolerance: () => this.#tolerance(),
         shell: (action) => this.shell?.(action) ?? false,
         snap: (p, kind, from) =>

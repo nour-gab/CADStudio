@@ -40,9 +40,10 @@ export const rotation = (angle: number, about: Vec2 = [0, 0]): Transform => {
 
 export const reflection = (a: Vec2, b: Vec2): Transform => {
   const d = sub(b, a);
-  const l2 = d[0] * d[0] + d[1] * d[1];
-  // reflection across a line with unit direction u: 2·u·uᵀ - I
-  const [xx, xy, yy] = [(d[0] * d[0]) / l2, (d[0] * d[1]) / l2, (d[1] * d[1]) / l2];
+  // reflection across a line with unit direction u: 2·u·uᵀ - I (hypot: no overflow or underflow)
+  const l = Math.hypot(d[0], d[1]);
+  const u = [d[0] / l, d[1] / l] as const;
+  const [xx, xy, yy] = [u[0] * u[0], u[0] * u[1], u[1] * u[1]];
   return { point: (p) => mirror(p, a, b), linear: [2 * xx - 1, 2 * xy, 2 * xy, 2 * yy - 1] };
 };
 

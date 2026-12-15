@@ -91,6 +91,7 @@ export const GRIP: CommandDef = {
   *script(ctx) {
     const ids = yield* objects(ctx);
     if (ids.length === 0) return;
+    yield { kind: "select", ids }; // a grip edit leaves its objects selected, as in the reference
     const g = yield* ask({ kind: "point", prompt: "Specify grip", keywords: [MULTIPLE] });
     const hots: Vec2[] = [];
     if (g.kind === "point") hots.push(g.p);

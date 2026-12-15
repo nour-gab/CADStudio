@@ -16,10 +16,13 @@ import {
   Vec2Schema,
 } from "@cadweb/doc-model";
 import {
+  add,
   distance,
   reflection,
   rotation,
+  scale,
   scaling,
+  sub,
   type Transform,
   translation,
   type Vec2,
@@ -350,8 +353,8 @@ export const mirrorEntities = defineCommand({
   summary: "Mirror entities across the line through lineA and lineB.",
   args: z
     .strictObject({ ids, lineA: Vec2Schema, lineB: Vec2Schema, copy: copyFlag })
-    .refine((a) => distance(a.lineA, a.lineB) > 0, {
-      message: "lineA and lineB must be different points",
+    .refine((a) => distance(a.lineA, a.lineB) > 0 && Number.isFinite(distance(a.lineA, a.lineB)), {
+      message: "lineA and lineB must be different points, a finite distance apart",
       path: ["lineB"],
     }),
   build: (args, doc, { registry, ids }) =>
@@ -434,17 +437,31 @@ export const copyEntities = defineCommand({
   name: "copy",
   summary:
     "Copy entities so that the copy's base point from lands exactly on to. The originals stay.",
-  args: z.strictObject({ ids, ...fromTo }),
+  args: z.strictObject({
+    ids,
+    ...fromTo,
+    count: z
+      .number()
+      .int()
+      .min(1)
+      .max(100_000)
+      .default(1)
+      .describe("copies in a row, each one from→to further on (COPY Array)"),
+  }),
   build: (args, doc, { registry, ids }) => {
-    const t = translation(args.from, args.to);
-    return args.ids.map((entityId) => {
-      const source = requireEntity(doc, entityId);
-      const moved = registry.transform(source, t);
-      return {
-        t: "entity.create" as const,
-        entity: { ...source, ...moved, id: ids.next() } as Entity,
-      };
-    });
+    const d = sub(args.to, args.from);
+    return Array.from({ length: args.count }, (_, i) => {
+      // the first copy lands exactly on `to`; the next ones are whole steps of from→to further
+      const t = translation(args.from, i === 0 ? args.to : add(args.to, scale(d, i)));
+      return args.ids.map((entityId) => {
+        const source = requireEntity(doc, entityId);
+        const moved = registry.transform(source, t);
+        return {
+          t: "entity.create" as const,
+          entity: { ...source, ...moved, id: ids.next() } as Entity,
+        };
+      });
+    }).flat();
   },
 });
 

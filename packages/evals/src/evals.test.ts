@@ -149,6 +149,12 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
     fails("mechanical/bracket-fillet", "LINE -10,0 0,0 \nFILLET R 10 -5,0 0,20\n", /missing: line/);
     fails("mechanical/plate-chamfer", "CHAMFER D 5 5 40,0 0,25\n", /missing: closed polyline/);
   });
+  it("COPY one hole too few; MIRROR erasing the source; SCALE about the centre", () => {
+    fails("mechanical/hole-row-copy", "COPY 13,10  10,10 A 4 30,10 \n", /missing: circle/);
+    fails("mechanical/bracket-mirror", "MIRROR 20,0 40,10  0,0 0,10 Y\n", /missing: line/);
+    fails("mechanical/plate-scale", "SCALE 5,0  5,2.5 2\n", /missing: closed polyline/);
+    fails("mechanical/arm-rotate", "ROTATE 25,0  0,0 -30\n", /missing: line/);
+  });
   it("Ttr: the circle in the opposite corner", () => {
     fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
   });

@@ -64,6 +64,8 @@ export type AngleRequest = {
   readonly keywords?: readonly Keyword[];
   readonly base: Vec2;
   readonly allowNone?: boolean;
+  /** Shown as `<...>`: what Enter means (ROTATE: `<0>`). Needs `allowNone`. */
+  readonly defaultText?: string;
   readonly preview?: (p: Vec2) => Command | null;
 };
 export type KeywordRequest = {
@@ -235,6 +237,8 @@ type Frame = {
   answers: number;
   /** This command run, once it has committed (logged in each record): U takes it back whole. */
   run?: Run;
+  /** It took the objects to work on: they are not left selected when it ends (as in the reference). */
+  consumed?: boolean;
 };
 
 /** A window, crossing, fence or polygon waiting for its points. */
@@ -556,6 +560,7 @@ export class Runtime {
     this.#failure = null;
     try {
       if (frame?.request?.kind !== "selection") return false;
+      frame.consumed = true;
       return this.#answer(frame, { kind: "selection", ids: [...ids] }, "");
     } finally {
       this.#notify();
@@ -565,7 +570,11 @@ export class Runtime {
   /** Esc: every running command stops; what they already committed stays (as in the reference). */
   cancel(): void {
     if (!this.running) return;
-    while (this.#stack.length) this.#stack.pop()?.gen.return();
+    while (this.#stack.length) {
+      const f = this.#stack.pop();
+      f?.gen.return();
+      if (f?.consumed) this.#host.select?.([]);
+    }
     this.#history.push("*Cancel*");
     this.#message = null;
     this.#failure = null;
@@ -798,6 +807,7 @@ export class Runtime {
       frame.picked = [];
       frame.sel = undefined;
       if (ids.length) this.#previous = ids;
+      frame.consumed = true;
       return this.#answer(frame, { kind: "selection", ids }, raw);
     }
     const typed = parseTypedPoint(raw, last);
@@ -1164,6 +1174,7 @@ export class Runtime {
   #pop(frame: Frame): void {
     const i = this.#stack.indexOf(frame);
     if (i >= 0) this.#stack.splice(i, 1);
+    if (frame.consumed) this.#host.select?.([]);
     const outer = this.#stack.at(-1);
     if (outer) this.#history.push(`Resuming ${outer.def.name} command.`);
   }
@@ -1199,11 +1210,13 @@ export class Runtime {
         return true;
       case "previous":
         if (e.ids.length) this.#previous = [...e.ids];
+        frame.consumed = true;
         return true;
       case "shell":
         return this.#host.shell?.(e.action) ?? false;
       case "select":
         this.#host.select?.(e.ids);
+        frame.consumed = false; // a command that selects (QSELECT, SELECTSIMILAR) leaves its result
         return true;
     }
   }

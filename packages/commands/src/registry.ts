@@ -11,6 +11,7 @@ import { PLINE } from "./commands/pline";
 import { PROPERTY_COMMANDS } from "./commands/props";
 import { QSELECT, SELECTSIMILAR } from "./commands/select";
 import { DONUT, ELLIPSE, POLYGON, RECTANG } from "./commands/shapes";
+import { COPY, MIRROR, ROTATE, SCALE } from "./commands/transform";
 import { EXTEND, TRIM } from "./commands/trim";
 import { REDO, SETVAR, U, UNDO } from "./commands/utility";
 import type { CommandDef, CommandLookup } from "./runtime";
@@ -30,6 +31,10 @@ export const COMMANDS: readonly CommandDef[] = [
   XLINE,
   RAY,
   MOVE,
+  COPY,
+  ROTATE,
+  SCALE,
+  MIRROR,
   ERASE,
   OFFSET,
   TRIM,

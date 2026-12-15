@@ -146,3 +146,23 @@ describe("anchoredTranslation: the anchor lands exactly", () => {
     );
   });
 });
+
+describe("reflection (Step 27)", () => {
+  it("stays a conformal mirror for very long and very short lines (no overflow)", async () => {
+    const { isConformal, reflection } = await import("./transform");
+    for (const [a, b] of [
+      [
+        [0, 0],
+        [0, 1e308],
+      ],
+      [
+        [0, 0],
+        [1e-170, 1e-170],
+      ],
+    ] as const) {
+      const t = reflection(a, b);
+      expect(isConformal(t)).toBe(true);
+      expect(t.linear.every(Number.isFinite)).toBe(true);
+    }
+  });
+});

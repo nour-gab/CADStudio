@@ -394,7 +394,7 @@ describe("moving", () => {
     expect(line(editor)).toMatchObject({ a: [0, 0], b: [100, 0] });
     click(editor, [20, 30]);
     expect(line(editor)).toMatchObject({ a: [20, 30], b: [120, 30] });
-    expect(editor.selection.ids).toHaveLength(1);
+    expect(editor.selection.ids).toEqual([]); // the reference deselects after MOVE
     editor.undo();
     expect(line(editor)).toMatchObject({ a: [0, 0], b: [100, 0] });
   });
@@ -852,5 +852,29 @@ describe("Step 26: object picks (TRIM, EXTEND, OFFSET)", () => {
       maxY: 30,
       mode: "crossing",
     });
+  });
+});
+
+describe("Step 27: what a command leaves selected", () => {
+  it("MOVE and COPY leave nothing selected; SELECTSIMILAR leaves its result", () => {
+    for (const name of ["_MOVE", "_COPY"]) {
+      const { editor } = make();
+      editor.engine.execute(createLine({ a: [0, 0], b: [100, 0] }));
+      editor.typed(name);
+      click(editor, [50, 0]);
+      expect(editor.selection.ids).toHaveLength(1); // highlighted while the command runs
+      editor.typed("");
+      click(editor, [0, 50]);
+      click(editor, [0, 80]);
+      if (name === "_COPY") editor.typed("");
+      expect([editor.runtime.prompt, editor.selection.ids]).toEqual(["Command: ", []]);
+    }
+    const { editor } = make();
+    editor.engine.execute(createLine({ a: [0, 0], b: [100, 0] }));
+    editor.engine.execute(createLine({ a: [0, 50], b: [100, 50] }));
+    editor.typed("_SELECTSIMILAR");
+    click(editor, [50, 0]);
+    editor.typed("");
+    expect(editor.selection.ids).toHaveLength(2);
   });
 });

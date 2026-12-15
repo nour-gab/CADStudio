@@ -350,6 +350,13 @@ export const VARS: readonly VarDef[] = [
     summary: "default offset distance (XLINE Offset; < 0 means Through)",
   },
   {
+    name: "COPYMODE",
+    scope: "user",
+    schema: int(0, 1),
+    default: 0,
+    summary: "COPY makes several copies (0) or one (1)",
+  },
+  {
     name: "FILLETRAD",
     scope: "drawing",
     schema: NumSchema.pipe(z.number().min(0)),

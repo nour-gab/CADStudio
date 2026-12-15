@@ -1,0 +1,63 @@
+Command: CIRCLE
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 10,10
+Specify radius of circle or [Diameter]: 3
+Command: COPY
+Select objects: 13,10
+1 found
+Select objects:
+Current settings:  Copy mode = Multiple
+Specify base point or [Displacement/mOde] <Displacement>: 10,10
+Specify second point or [Array] <use first point as displacement>: 30,10
+Specify second point or [Array/Exit/Undo] <Exit>: 50,10
+Specify second point or [Array/Exit/Undo] <Exit>: U
+Specify second point or [Array/Exit/Undo] <Exit>: 70,10
+Specify second point or [Array/Exit/Undo] <Exit>:
+Command: COPY
+Select objects: 13,10
+1 found
+Select objects:
+Current settings:  Copy mode = Multiple
+Specify base point or [Displacement/mOde] <Displacement>: 10,10
+Specify second point or [Array] <use first point as displacement>: A
+Enter number of items to array: 3
+Specify second point or [Fit]: F
+Specify second point: 10,50
+Specify second point or [Array/Exit/Undo] <Exit>:
+Command: LINE
+Specify first point: 0,-20
+Specify next point or [Undo]: 50,-20
+Specify next point or [Undo]:
+Command: ROTATE
+Current positive angle in UCS:  ANGDIR=counterclockwise  ANGBASE=0
+Select objects: 25,-20
+1 found
+Select objects:
+Specify base point: 0,-20
+Specify rotation angle or [Copy/Reference] <0>: C
+Rotating a copy of the selected objects.
+Specify rotation angle or [Copy/Reference] <0>: 30
+Command: ROTATE
+Current positive angle in UCS:  ANGDIR=counterclockwise  ANGBASE=0
+Select objects: 25,-20
+1 found
+Select objects:
+Specify base point: 0,-20
+Specify rotation angle or [Copy/Reference] <0>: R
+Specify the reference angle <0>: 0
+Specify the new angle or [Points] <0>: 90
+Command: SCALE
+Select objects: 0,0
+1 found
+Select objects:
+Specify base point: 0,-20
+Specify scale factor or [Copy/Reference]: R
+Specify reference length <1.0000>: 0,-20
+Specify second point: 0,30
+Specify new length or [Points] <1.0000>: 25
+Command: MIRROR
+Select objects: 13,10
+1 found
+Select objects:
+Specify first point of mirror line: -10,0
+Specify second point of mirror line: -10,10
+Erase source objects? [Yes/No] <No>:

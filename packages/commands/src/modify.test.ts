@@ -444,3 +444,99 @@ describe("Step 26: FILLET and CHAMFER", () => {
     );
   });
 });
+
+describe("Step 27: COPY, ROTATE, SCALE, MIRROR", () => {
+  const ys = (s: ReturnType<typeof setup>) => s.geo().map((g) => (g[1] as unknown as number[])[1]);
+
+  it("COPY makes several copies until Enter; Undo takes back the last; Array and Fit", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "COPY", "5,0", "", "0,0", "0,5", "0,10", "U", "0,20", "");
+    expect(ys(s)).toEqual([0, 5, 20]);
+    const t = setup();
+    t.type("LINE", "0,0", "10,0", "", "COPY", "5,0", "", "0,0", "A", "4", "0,5", "");
+    expect(ys(t)).toEqual([0, 5, 10, 15]);
+    t.type("U");
+    expect(ys(t)).toEqual([0]);
+    t.type("COPY", "5,0", "", "0,0", "A", "3", "F", "0,10", "");
+    expect(ys(t)).toEqual([0, 5, 10]);
+    t.type("COPY", "5,0", "", "O", "S", "0,0", "0,-3");
+    expect(t.vars.num("COPYMODE")).toBe(1);
+    expect(ys(t)).toEqual([0, 5, 10, -3]);
+    expect(t.rt.prompt).toBe("Command: ");
+  });
+
+  it("ROTATE by an angle, as a Copy, and to a Reference", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "ROTATE", "5,0", "", "0,0", "90");
+    const end = () => (s.ents() as Extract<Entity, { type: "line" }>[]).map((l) => l.b);
+    expect(end()[0]?.map((v) => Math.round(v * 1e9) / 1e9)).toEqual([0, 10]);
+    s.type("ROTATE", "0,5", "", "0,0", "C", "-90");
+    expect(s.ents()).toHaveLength(2);
+    s.type("ROTATE", "0,5", "", "0,0", "R", "90", "180"); // from 90 to 180 degrees
+    expect(end()[0]?.map((v) => Math.round(v * 1e9) / 1e9)).toEqual([-10, 0]);
+  });
+
+  it("SCALE by a factor, as a Copy, and to a Reference length typed or picked", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "SCALE", "5,0", "", "0,0", "2");
+    expect(s.geo()).toEqual([["line", [0, 0], [20, 0]]]);
+    s.type("SCALE", "5,0", "", "0,0", "R", "20", "5");
+    expect(s.geo()).toEqual([["line", [0, 0], [5, 0]]]);
+    s.type("SCALE", "3,0", "", "0,0", "C", "R", "0,0", "5,0", "10");
+    expect(s.geo()).toEqual([
+      ["line", [0, 0], [5, 0]],
+      ["line", [0, 0], [10, 0]],
+    ]);
+  });
+
+  it("MIRROR keeps the source unless told to erase it", () => {
+    const s = setup();
+    s.type("LINE", "1,0", "10,0", "", "MIRROR", "5,0", "", "0,0", "0,10", "");
+    expect(s.geo()).toEqual([
+      ["line", [1, 0], [10, 0]],
+      ["line", [-1, 0], [-10, 0]],
+    ]);
+    s.type("MIRROR", "5,0", "", "0,3", "10,3", "Y");
+    // without Copy the mirrored line keeps its id, so its place in the draw order
+    expect(s.geo()).toEqual([
+      ["line", [1, 6], [10, 6]],
+      ["line", [-1, 0], [-10, 0]],
+    ]);
+  });
+
+  it("ROTATE by a then -a, and SCALE by f then 1/f, restore the geometry", () => {
+    const n = fc.integer({ min: -50, max: 50 });
+    fc.assert(
+      fc.property(
+        n,
+        n,
+        n,
+        n,
+        fc.integer({ min: 1, max: 359 }),
+        fc.integer({ min: 2, max: 8 }),
+        (ax, ay, bx, by, deg, f) => {
+          fc.pre(ax !== bx || ay !== by);
+          const s = setup();
+          s.type("LINE", `${ax},${ay}`, `${bx},${by}`, "");
+          const before = s.ents()[0] as Extract<Entity, { type: "line" }>;
+          // select the line by its midpoint, wherever the last command left it
+          const mid = () => {
+            const l = s.ents()[0] as Extract<Entity, { type: "line" }>;
+            return `${(l.a[0] + l.b[0]) / 2},${(l.a[1] + l.b[1]) / 2}`;
+          };
+          s.type("ROTATE", mid(), "", "1,2", String(deg));
+          s.type("ROTATE", mid(), "", "1,2", String(-deg));
+          s.type("SCALE", mid(), "", "3,-1", String(f));
+          s.type("SCALE", mid(), "", "3,-1", String(1 / f));
+          const l = s.ents()[0] as Extract<Entity, { type: "line" }>;
+          for (const [p, q] of [
+            [l.a, before.a],
+            [l.b, before.b],
+          ] as const)
+            for (const i of [0, 1]) expect(p[i]).toBeCloseTo(q[i] as number, 9);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
