@@ -147,8 +147,8 @@ flowchart LR
 | kept side from the kernel's corner parameters | the kept piece is whichever of "move the start" or "move the end" to the cut still holds the pick (the shorter when both do) | an arc extended backwards past its start has a corner parameter near 2π/sweep, not below 0; the test needs no parameter at all |
 | one command per corner | `entity.replace` cuts both objects and adds the arc or line in one step; No trim uses `entity.derive`; a circle is never cut | one Undo; the new arc keeps the objects' layer, or goes on the current one when they differ |
 | Shift on the second pick | radius 0 (FILLET) or distances 0 (CHAMFER): a sharp corner, extending short lines | the reference |
-| Polyline mode | every straight vertex, one at a time on the updated polyline; "n lines were filleted", "n were too short"; the polyline keeps its id | `shortcut:` vertices next to an arc (an earlier fillet) are skipped, not re-filleted; TRIMMODE 0 is ignored for polylines |
-| two picks on one polyline | adjacent segments: that vertex, in place | `shortcut:` non-adjacent segments and a polyline with another object are refused with a message, until an exercise needs them |
+| Polyline mode | every straight vertex, one at a time on the updated polyline; "n lines were filleted", "n were too short"; the polyline keeps its id | an arc between two converging lines (an earlier fillet) is replaced by the new one (Step 27 closed this); `shortcut:` TRIMMODE 0 is ignored for polylines |
+| two picks on one polyline | adjacent segments: that vertex, in place; segments one apart: the one between is replaced; a polyline's end segment and a line or arc: they join into the polyline (Step 27 closed these) | `shortcut:` segments two or more apart, a middle segment with another object, and a closed polyline with another object are refused with a message |
 | CHAMFER angle method | d2 = d1·sin θ / sin(φ + θ) in the corner's triangle, φ the angle between the picked sides | CHAMFERC/CHAMFERD stored, CHAMMODE picks the method |
 | variables | `FILLETRAD`, `CHAMFERA`–`D` (drawing), `TRIMMODE` (user), `CHAMMODE` (session) | as the reference |
 

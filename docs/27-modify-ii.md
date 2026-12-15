@@ -96,7 +96,7 @@ flowchart LR
 | Plan | Built | Why |
 |---|---|---|
 | COPY `Array` | the engine's `copy` takes `count`: n copies, each one step of from→to further, in one command | one Undo inside COPY, one U after; the first copy still lands exactly on `to` |
-| ROTATE `Reference` | the reference angle is typed or taken from the base point to a click; the new angle is typed, clicked or `Points` | `shortcut:` the reference picks two points for the reference angle too; ANGDIR is shown but a typed angle always turns counter-clockwise (the answer does not say typed or clicked) |
+| ROTATE `Reference` | the reference angle is typed or taken from the base point to a click; the new angle is typed, clicked or `Points` | as the reference after the leftovers pass below: a point given for the reference angle starts a two-point pick, and a typed angle follows ANGDIR |
 | SCALE `Reference` | a reference length typed or measured between two clicks (the distance answer's `at`), the new length typed, clicked or `Points` | as the reference |
 | `COPYMODE` | user variable, `mOde` sets it | as the reference |
 
@@ -264,6 +264,17 @@ flowchart LR
 | PASTECLIP at the centre instead of the base; CUTCLIP pasted back in place; COPYCLIP instead of COPYBASE; PASTECLIP instead of PASTEORIG | the eval checkers (sabotage tests) |
 
 **API notes (Part 5):** `@cadweb/doc-model` `ClipSchema`, `clipOf(doc, ids, base)`, `writeClip(clip)`, `readClip(text)`; engine `paste` (`clip`, `to`); runtime effect `{kind: "clipboard", text}`, `ScriptContext.clipboard()`, `RuntimeHost.clipboard` (`write`, `read`); `headlessRuntime(engine, {clipboard})`; `EditorOptions.clipboard`; Step 30's DXF writer can start from `dxfEntity`.
+
+**Leftovers from Steps 26 and 27, closed**
+
+| Was | Now | Test |
+|---|---|---|
+| ROTATE: a typed angle ignored ANGDIR; a clicked reference angle was measured from the base point | an angle answer given by a point carries `at` (as a distance's does), so typed numbers follow ANGDIR and points do not; a point at the reference angle starts a two-point pick; ARC's included angle follows the same rule | "a typed angle follows ANGDIR…" runtime test |
+| FILLET, CHAMFER: two picks one segment apart refused; the Polyline option skipped vertices next to an arc | `cutVertex(…, gap)`: the segment between is replaced when the two lines close in on each other; the Polyline option re-fillets an earlier fillet arc at the new radius | "replaces the segment between two picks one apart…" |
+| FILLET of a polyline with another object refused | with TRIMMODE 1 a polyline's end segment and a line or arc join into the polyline (the polyline's id and direction kept); with TRIMMODE 0 the arc is added | "a polyline's end segment and a line…" |
+| the CLI's `rotate`, `mirror`, `copy` shorthand | removed: it shadowed the real ROTATE, MIRROR and COPY (the shorthand matched any case) | the CLI tests use `#1 RO`, `#1 CO`, `#2 MI` |
+
+Still open, on purpose: TRIMMODE 0 for a polyline's own vertices (the reference's behaviour needs a recorded transcript), a freehand fence drawn by dragging (waits on the WebGL cursor work), the ellipse offset as a spline (needs the SPLINE entity).
 
 ## When the step is built
 

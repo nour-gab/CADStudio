@@ -385,6 +385,83 @@ describe("Step 26: FILLET and CHAMFER", () => {
     expect(u.rt.history).toContain("2 were too short");
   });
 
+  it("FILLET replaces the segment between two picks one apart; the Polyline option re-fillets its arcs", () => {
+    type Poly = Extract<Entity, { type: "polyline" }>;
+    const r = (p: Poly) => p.pts.map((q) => q.map((v) => Math.round(v * 1e9) / 1e9));
+    const s = setup();
+    s.type("PLINE", "0,0", "20,0", "22,2", "22,20", "", "FILLET", "R", "3", "10,0", "22,10");
+    const p = s.ents()[0] as Poly;
+    expect(r(p)).toEqual([
+      [0, 0],
+      [19, 0],
+      [22, 3],
+      [22, 20],
+    ]);
+    expect(p.bulges?.[1]).toBeCloseTo(Math.tan(Math.PI / 8));
+    const t = setup();
+    t.type("RECTANG", "0,0", "10,10", "FILLET", "R", "1", "P", "5,0");
+    t.type("FILLET", "R", "3", "P", "5,0");
+    expect(t.rt.history.at(-1)).toBe("4 lines were filleted");
+    // the closed polyline may start at another vertex: compare the corners as a set
+    expect(
+      r(t.ents()[0] as Poly)
+        .map(String)
+        .sort(),
+    ).toEqual(["3,0", "7,0", "10,3", "10,7", "7,10", "3,10", "0,7", "0,3"].sort());
+  });
+
+  it("FILLET a polyline's end segment and a line: they join into the polyline, at either end", () => {
+    type Poly = Extract<Entity, { type: "polyline" }>;
+    const r = (p: Poly) => p.pts.map((q) => q.map((v) => Math.round(v * 1e9) / 1e9));
+    const s = setup();
+    s.type("PLINE", "0,0", "20,0", "20,10", "", "LINE", "0,20", "10,20", "");
+    const id = s.ents()[0]?.id;
+    s.type("FILLET", "R", "2", "20,5", "5,20");
+    expect(s.ents()).toHaveLength(1);
+    const p = s.ents()[0] as Poly;
+    expect([p.id, r(p)]).toEqual([
+      id,
+      [
+        [0, 0],
+        [20, 0],
+        [20, 18],
+        [18, 20],
+        [0, 20],
+      ],
+    ]);
+    expect(p.bulges?.[2]).toBeCloseTo(Math.tan(Math.PI / 8));
+    const t = setup();
+    t.type("PLINE", "0,0", "20,0", "20,10", "", "LINE", "-5,5", "-5,20", "");
+    t.type("FILLET", "R", "2", "10,0", "-5,10"); // the first segment: the polyline keeps its direction
+    expect(r(t.ents()[0] as Poly)).toEqual([
+      [-5, 20],
+      [-5, 2],
+      [-3, 0],
+      [20, 0],
+      [20, 10],
+    ]);
+    const u = setup();
+    u.type(
+      "PLINE",
+      "0,0",
+      "20,0",
+      "20,10",
+      "",
+      "LINE",
+      "0,20",
+      "10,20",
+      "",
+      "FILLET",
+      "T",
+      "N",
+      "R",
+      "2",
+      "20,5",
+      "5,20",
+    );
+    expect(u.geo().map((g) => g[0])).toEqual(["polyline", "line", "arc"]); // No trim: the arc is added
+  });
+
   it("CHAMFER by two distances, and by a length and an angle", () => {
     const s = setup();
     corner(s);
@@ -480,6 +557,18 @@ describe("Step 27: COPY, ROTATE, SCALE, MIRROR", () => {
     expect(s.ents()).toHaveLength(2);
     s.type("ROTATE", "0,5", "", "0,0", "R", "90", "180"); // from 90 to 180 degrees
     expect(end()[0]?.map((v) => Math.round(v * 1e9) / 1e9)).toEqual([-10, 0]);
+  });
+
+  it("ROTATE: a typed angle follows ANGDIR, a picked one does not; a picked reference takes two points", () => {
+    const s = setup();
+    const end = () =>
+      s.ents().map((l) => (l as Extract<Entity, { type: "line" }>).b.map(Math.round));
+    s.type("ANGDIR", "1", "LINE", "0,0", "10,0", "", "ROTATE", "5,0", "", "0,0", "90");
+    expect(end()).toEqual([[0, -10]]); // clockwise
+    s.type("ROTATE", "0,-5", "", "0,0", "0,10"); // 90 degrees to the point
+    expect(end()).toEqual([[10, 0]]); // counter-clockwise, whatever ANGDIR says
+    s.type("ANGDIR", "0", "ROTATE", "5,0", "", "0,0", "R", "3,3", "3,8", "180");
+    expect(end()).toEqual([[0, 10]]); // the reference 3,3 to 3,8 points up: turned from 90 to 180
   });
 
   it("SCALE by a factor, as a Copy, and to a Reference length typed or picked", () => {

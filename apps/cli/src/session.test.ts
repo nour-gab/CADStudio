@@ -60,11 +60,11 @@ describe("cli session: the command line, as in the editor", () => {
     );
   });
 
-  it("rotates in degrees about the origin or a given centre (shorthand until Step 27)", () => {
+  it("ROTATE (no shorthand shadows it): #N, a base point, degrees", () => {
     const s = newSession();
-    script(s, "L 1,0 2,0", "", "rotate 1 90");
+    script(s, "L 1,0 2,0", "", "#1 ROTATE 0,0 90");
     expect(s.run("list")).toBe("#1  line     (0, 1) -> (0, 2)");
-    script(s, "rotate 1 180 0 1");
+    script(s, "#1 RO 0,1 180");
     expect(s.run("list")).toBe("#1  line     (0, 1) -> (0, 0)");
   });
 });
@@ -122,7 +122,14 @@ describe("cli session: failures and the log", () => {
   it("a failed command changes nothing and does not pollute the log", () => {
     const s = newSession();
     const before = s.run("hash");
-    script(s, "c 0,0 -5 1", 'circle.create {"c": [0, 0]}', "mirror 1 3 3 3 3", "L 0,0 1,1", "");
+    script(
+      s,
+      "c 0,0 -5 1",
+      'circle.create {"c": [0, 0]}',
+      `mirror {"ids": ["#1"], "lineA": [3, 3], "lineB": [3, 3]}`,
+      "L 0,0 1,1",
+      "",
+    );
     expect(s.run("log").split("\n")).toHaveLength(2); // the circle and the line
     s.run("undo 2");
     expect(s.run("hash")).toBe(before); // back to the empty drawing: the failures left no trace
@@ -146,9 +153,11 @@ describe("cli session: failures and the log", () => {
     script(
       s,
       "rec 0,0 4,3",
-      "rotate 1 45",
-      "copy 1 10 0",
-      "mirror 2 0 0 1 0",
+      "#1 RO 0,0 45",
+      "#1 CO 0,0 10,0",
+      "",
+      "#2 MI 0,0 1,0",
+      "",
       'layer.create {"name": "holes"}',
       "#1 e",
       "u",

@@ -11,6 +11,8 @@ import {
   lerp,
   normalize,
   type Primitive,
+  pointAt,
+  reverse,
   sizeOf,
   sub,
   TOL,
@@ -20,7 +22,7 @@ import {
 } from "@cadweb/geometry";
 import { commandOrNull } from "../dry-run";
 import { editableIds } from "../editable";
-import { type Shape, shapeOf } from "../modify/curves";
+import { polylineOf, type Shape, shapeOf } from "../modify/curves";
 import { formatNumber, type Keyword, kw } from "../prompt";
 import type { CommandDef, Reply, ScriptContext, Step } from "../runtime";
 import { accepted, ask, commit, say } from "../script";
@@ -139,34 +141,60 @@ const pickedPiece = (ctx: ScriptContext, e: Entity, p: Vec2) => {
 type Poly = Extract<Entity, { type: "polyline" }>;
 type PolyFields = Pick<Poly, "pts" | "bulges" | "widths">;
 
+const rot = <T>(xs: readonly T[] | undefined): T[] | undefined =>
+  xs && [...xs.slice(1), ...xs.slice(0, 1)];
+
 /**
- * Round (or cut) vertex k of a polyline in place: pts[k] becomes the two ends of the new arc or
- * line, which takes the incoming segment's end width. A message when it cannot, null when there
- * is nothing to do (a sharp corner).
+ * Round (or cut) vertex k of a polyline in place. gap 0: the segments into and out of pts[k] meet
+ * there, and pts[k] becomes the two ends of the new arc or line. gap 1: the segment from pts[k] to
+ * pts[k+1] lies between them and is replaced (the reference's rule for segments one apart, which
+ * is also how the Polyline option re-fillets an earlier fillet arc). The new piece takes the
+ * incoming segment's end width. A message when it cannot, null when there is nothing to do.
  */
 const cutVertex = (
   f: PolyFields,
   k: number,
   solve: Solve,
-): PolyFields | "too short" | "arc" | null => {
+  gap: 0 | 1 = 0,
+): PolyFields | "too short" | "arc" | "diverge" | null => {
   const n = f.pts.length;
+  // a closed polyline's run past its last vertex: start it one vertex later (the same shape)
+  if (k + gap >= n)
+    return cutVertex(
+      { pts: rot(f.pts) as Vec2[], bulges: rot(f.bulges), widths: rot(f.widths) },
+      k - 1,
+      solve,
+      gap,
+    );
   const prev = (k - 1 + n) % n;
-  if ((f.bulges?.[prev] ?? 0) !== 0 || (f.bulges?.[k] ?? 0) !== 0) return "arc";
+  const next = (k + gap) % n;
+  if ((f.bulges?.[prev] ?? 0) !== 0 || (f.bulges?.[next] ?? 0) !== 0) return "arc";
   const p0 = f.pts[prev] as Vec2;
   const p1 = f.pts[k] as Vec2;
-  const p2 = f.pts[(k + 1) % n] as Vec2;
+  const p2 = f.pts[next] as Vec2;
+  const p3 = f.pts[(next + 1) % n] as Vec2;
+  if (gap === 1) {
+    // the lines must close in on each other across the middle segment
+    const [x] = intersect(
+      { kind: "segment", a: p0, b: p1 },
+      { kind: "segment", a: p2, b: p3 },
+      { extendA: true, extendB: true },
+    ).filter((h) => h.kind !== "overlap");
+    if (!x || dot(sub(x.p, p1), sub(p1, p0)) <= 0 || dot(sub(p2, x.p), sub(p3, p2)) <= 0)
+      return "diverge";
+  }
   const a: Primitive = { kind: "segment", a: p0, b: p1 };
-  const b: Primitive = { kind: "segment", a: p1, b: p2 };
-  const s = solve(a, b, lerp(p0, p1, 0.5), lerp(p1, p2, 0.5));
+  const b: Primitive = { kind: "segment", a: p2, b: p3 };
+  const s = solve(a, b, lerp(p0, p1, 0.5), lerp(p2, p3, 0.5));
   if (typeof s === "string") return "too short";
-  if (!s.join) return null;
+  if (!s.join) return gap === 0 ? null : "too short";
   const at = <T>(xs: readonly T[] | undefined, fill: (x: readonly T[]) => [T, T]) =>
-    xs && [...xs.slice(0, k), ...fill(xs), ...xs.slice(k + 1)];
+    xs && [...xs.slice(0, k), ...fill(xs), ...xs.slice(k + gap + 1)];
   const w = f.widths?.[prev]?.[1] ?? 0;
   return {
     pts: at(f.pts, () => [s.pa, s.pb]) as Vec2[],
     bulges: at(f.bulges ?? f.pts.map(() => 0), () => [bulgeOf(s.join as Primitive), 0]),
-    ...(f.widths && { widths: at(f.widths, (xs) => [[w, w], xs[k] as [number, number]]) }),
+    ...(f.widths && { widths: at(f.widths, (xs) => [[w, w], xs[next] as [number, number]]) }),
   };
 };
 
@@ -176,9 +204,12 @@ const cutAll = (e: Poly, solve: Solve) => {
   let done = 0;
   let short = 0;
   for (let k = e.closed ? 0 : 1; k < (e.closed ? f.pts.length : f.pts.length - 1); k++) {
-    const r = cutVertex(f, k, solve);
+    let r = cutVertex(f, k, solve);
+    // an arc between two lines (an earlier fillet) is replaced by the new one
+    if (r === "arc" && (f.bulges?.[k] ?? 0) !== 0 && (e.closed || k + 1 < f.pts.length - 1))
+      r = cutVertex(f, k, solve, 1);
     if (r === "too short") short++;
-    else if (r && r !== "arc") {
+    else if (r && r !== "arc" && r !== "diverge") {
       f = r;
       done++;
       k++; // the new arc or line: the next vertex is one further on
@@ -195,6 +226,60 @@ const settings = (ctx: ScriptContext, mode: Mode): string => {
   return ctx.vars.num("CHAMMODE") === 0
     ? `(${trim} mode) Current chamfer Dist1 = ${f("CHAMFERA")}, Dist2 = ${f("CHAMFERB")}`
     : `(${trim} mode) Current chamfer Length = ${f("CHAMFERC")}, Angle = ${f("CHAMFERD")}`;
+};
+
+type Picked = ReturnType<typeof pickedPiece>;
+
+/**
+ * A polyline's end segment and a line or arc, trimmed: the fillet and the other object's kept part
+ * join the polyline, as in the reference. Null when they cannot (a closed polyline, a middle or
+ * curved segment, the cut at the inner end, a circle or another polyline).
+ * shortcut: joined pieces take the polyline's end width, until an exercise mixes widths.
+ */
+const joinedCorner = (
+  P: Poly,
+  A: Picked,
+  pickA: Vec2,
+  idO: string,
+  B: Picked,
+  pickB: Vec2,
+  s: Corner,
+) => {
+  const last = A.prims.length - 1;
+  const other = B.prim.kind === "segment" || B.prim.kind === "arc";
+  if (P.closed || (A.i !== 0 && A.i !== last) || A.prim.kind !== "segment" || !other) return null;
+  if (B.prims.length !== 1) return null; // another polyline
+  const tol = TOL.point * Math.max(1, sizeOf(A.prim), sizeOf(B.prim));
+  const from = (p: Primitive, q: Vec2) => (distance(pointAt(p, 0), q) <= tol ? p : reverse(p));
+  // walk the polyline so the picked segment is last, its free end at the corner
+  const flip =
+    A.i === 0 &&
+    (last > 0 || distance(pointAt(A.prim, 0), s.pa) < distance(pointAt(A.prim, 1), s.pa));
+  const chain = flip ? A.prims.map(reverse).reverse() : [...A.prims];
+  const end = chain.at(-1) as Primitive;
+  const ka = kept(end, s.pa, pickA);
+  if (distance(pointAt(ka, 0), pointAt(end, 0)) > tol) return null; // cut at the inner end
+  const ws = P.widths?.slice(0, chain.length).map((w) => [w[0], w[1]] as [number, number]);
+  const turn = (xs: [number, number][] | undefined) => {
+    if (xs && flip) for (const x of xs.reverse()) x.reverse();
+  };
+  turn(ws);
+  const pieces = [
+    ...chain.slice(0, -1),
+    ka,
+    ...(s.join ? [from(s.join, s.pa)] : []),
+    from(kept(B.prim, s.pb, pickB), s.pb),
+  ];
+  const w = ws?.at(-1)?.[1] ?? 0;
+  const widths = ws && [...ws, ...pieces.slice(ws.length).map(() => [w, w] as [number, number])];
+  turn(widths);
+  const shape = polylineOf(flip ? pieces.map(reverse).reverse() : pieces, false, widths);
+  return commandOrNull(replaceEntities, {
+    changes: [
+      { id: P.id, with: [shape] },
+      { id: idO, with: [] },
+    ],
+  });
 };
 
 /** The command for a corner between two objects (or two segments of one polyline). */
@@ -215,25 +300,43 @@ const cornerCommand = (
   if (ida === idb) {
     if (ea.type !== "polyline") return "Cannot fillet an object with itself.";
     const n = ea.pts.length;
-    const [lo, hi] = A.i < B.i ? [A.i, B.i] : [B.i, A.i];
-    const k = hi - lo === 1 ? hi : ea.closed && lo === 0 && hi === n - 1 ? 0 : -1;
-    // shortcut: segments that are not neighbours are not joined, until an exercise needs it
+    // the vertex the run between the picked segments starts at, and the segments in between
+    let k = -1;
+    let gap: 0 | 1 = 0;
+    for (const g of [0, 1] as const)
+      for (const [x, y] of [
+        [A.i, B.i],
+        [B.i, A.i],
+      ] as const)
+        if (k < 0 && (ea.closed ? (x + g + 1) % n === y : x + g + 1 === y)) {
+          k = (x + 1) % n;
+          gap = g;
+        }
+    // shortcut: segments two or more apart are not joined, until an exercise needs it
     if (k < 0) return "Cannot fillet segments that are not adjacent.";
     const onPrev = A.i === (k - 1 + n) % n; // is the first pick on the segment into vertex k?
-    const f = cutVertex(ea, k, (a, b) =>
-      solve(a, b, onPrev ? pickA : pickB, onPrev ? pickB : pickA),
+    const f = cutVertex(
+      ea,
+      k,
+      (a, b) => solve(a, b, onPrev ? pickA : pickB, onPrev ? pickB : pickA),
+      gap,
     );
+    if (f === "diverge") return "Cannot fillet segments that are not adjacent.";
     if (f === "arc") return "Cannot fillet an arc segment of a polyline.";
     if (f === "too short") return "Segment is too short.";
     if (!f) return null;
     return commandOrNull(updateEntities, { changes: [{ id: ida, set: f }] });
   }
-  // shortcut: a polyline is not joined to the other object, until an exercise needs it
-  if (ea.type === "polyline" || eb.type === "polyline")
-    return "Cannot fillet a polyline with another object.";
   const s = solve(A.prim, B.prim, pickA, pickB);
   if (typeof s === "string") return s;
   const trim = ctx.vars.num("TRIMMODE") === 1;
+  if (trim && (ea.type === "polyline" || eb.type === "polyline")) {
+    const joined =
+      ea.type === "polyline"
+        ? joinedCorner(ea, A, pickA, idb, B, pickB, s)
+        : joinedCorner(eb as Poly, B, pickB, ida, A, pickA, { ...s, pa: s.pb, pb: s.pa });
+    return joined ?? "Cannot fillet a polyline with another object.";
+  }
   // the new arc or line: on the objects' layer, or the current one when they differ
   const join: Shape[] = s.join
     ? [{ ...shapeOf(s.join), ...(ea.layerId !== eb.layerId && { layerId: ctx.layerId() }) }]

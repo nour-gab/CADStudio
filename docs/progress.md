@@ -55,7 +55,7 @@ Plan: [design/part-3-plan.md](design/part-3-plan.md). Each step doc opens with i
 - [x] [Step 24: drafting aids · gate B](24-drafting-aids.md)
 - [x] [Step 25: draw commands](25-draw-commands.md)
 - [x] [Step 26: modify I](26-modify-i.md)
-- [ ] [Step 27: modify II, clipboard](27-modify-ii.md)
+- [x] [Step 27: modify II, clipboard](27-modify-ii.md)
 - [ ] [Step 28: inquiry, units, templates · gate C](28-inquiry-units-templates.md)
 - [ ] [Step 29: WebGL renderer](29-webgl-renderer.md)
 - [ ] [Step 30: DXF in and out](30-dxf.md)

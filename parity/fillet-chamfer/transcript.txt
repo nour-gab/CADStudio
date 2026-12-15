@@ -75,4 +75,3 @@ Enter Trim mode option [Trim/No trim] <Trim>: N
 (NOTRIM mode) Current chamfer Dist1 = 2.0000, Dist2 = 2.0000
 Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]: 340,0
 Select second line or shift-select to apply corner or [Distance/Angle/mEthod]: 300,25
-Cannot chamfer segments that are not adjacent.

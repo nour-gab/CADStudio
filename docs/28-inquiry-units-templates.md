@@ -2,7 +2,7 @@
 
 **Phase C · size M · depends on 17, 19**
 
-> **In this repo: start state.** Steps 17 and 19 ticked (can run any time after them). **What exists:** the prompt formatter from Step 17 prints decimals only; `units` in the drawing; `AUNITS`, `LUNITS`, `LUPREC`, `AUPREC`, `ANGBASE`, `ANGDIR` sysvars declared.
+> **In this repo: start state.** Steps 17 and 19 ticked (can run any time after them). **What exists:** the prompt formatter from Step 17 prints decimals only; `units` in the drawing; `AUNITS`, `LUNITS`, `LUPREC`, `AUPREC`, `ANGBASE`, `ANGDIR` sysvars declared. Since Step 27: a typed angle is parsed in the runtime's `angle` case as degrees, and ROTATE and ARC apply ANGDIR themselves to angle answers without `at` (a typed number); `parseAngle` belongs in that runtime case, and then those two command-side sign flips go.
 >
 > **Touches:** `commands/src/units/` (formatter and parser), `commands` (inquiry scripts, `UNITS`, `LIMITS`), templates in `apps/web/public/templates/`, `parity/`.
 >

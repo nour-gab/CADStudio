@@ -4,14 +4,11 @@ import {
   type Clock,
   type Command,
   commandSpecs,
-  copyEntities,
   Engine,
   type IdGenerator,
   memorySink,
-  mirrorEntities,
   parseCommand,
   replay,
-  rotateEntities,
 } from "@cadweb/engine";
 import { formatOpError, OpError } from "@cadweb/ops";
 
@@ -19,8 +16,6 @@ export const HELP = `the command line, as in the editor (each space or line end 
   LINE 0,0 10,0 @0,5        then a blank line ends LINE
   C 5,5 2   REC 0,0 4,3   PL 0,0 5,0 5,5 C   U   REDO   SETVAR OSMODE 0
   #1 #2 M 0,0 5,0           #N picks entity N: noun-verb, or at "Select objects:"
-shorthand until those commands exist (Step 27):
-  rotate N degrees [cx cy]  mirror N x1 y1 x2 y2    copy N dx dy
 any registered command, with JSON arguments (the agent's form):
   <command> {json}          e.g. layer.create {"name": "walls"}
                                  move {"ids": ["#1"], "from": [0, 0], "to": [5, 0]}
@@ -104,7 +99,7 @@ export class Session {
     try {
       if (name && rest.startsWith("{")) return this.#json(name, rest);
       if (!this.runtime.running) {
-        const out = this.#meta(name.toLowerCase(), rest ? rest.split(/\s+/) : []);
+        const out = this.#meta(name.toLowerCase());
         if (out !== null) return out;
       }
       return this.#type(line);
@@ -153,16 +148,7 @@ export class Session {
     return v;
   }
 
-  // ---------- shorthand for humans ----------
-
-  #nums(args: string[], count: number, usage: string): number[] {
-    if (args.length < count) throw new Error(`usage: ${usage}`);
-    return args.slice(0, count).map((a) => {
-      const n = Number(a);
-      if (!Number.isFinite(n)) throw new Error(`expected a number, got "${a}"`);
-      return n;
-    });
-  }
+  // ---------- entity numbers ----------
 
   #entity(token: string | undefined, usage: string): string {
     if (!token) throw new Error(`usage: ${usage}`);
@@ -176,42 +162,9 @@ export class Session {
     return `ok: ${label}`;
   }
 
-  /** The session's own commands, and the shorthand for commands not built yet. Null: not one. */
-  #meta(name: string, a: string[]): string | null {
+  /** The session's own commands (inspect the drawing and the log). Null: not one. */
+  #meta(name: string): string | null {
     switch (name) {
-      // shortcut: rotate, mirror and copy keep the Part 2 shorthand, until Step 27 adds ROTATE, MIRROR, COPY.
-      case "rotate": {
-        const usage = "rotate N degrees [cx cy]";
-        const id = this.#entity(a[0], usage);
-        const [deg] = this.#nums(a.slice(1), 1, usage) as [number];
-        const about = (a.length >= 4 ? this.#nums(a.slice(2), 2, usage) : [0, 0]) as [
-          number,
-          number,
-        ];
-        return this.#exec(
-          rotateEntities({ ids: [id], angle: (deg * Math.PI) / 180, about }),
-          "rotated",
-        );
-      }
-      case "mirror": {
-        const usage = "mirror N x1 y1 x2 y2";
-        const id = this.#entity(a[0], usage);
-        const [x1, y1, x2, y2] = this.#nums(a.slice(1), 4, usage) as [
-          number,
-          number,
-          number,
-          number,
-        ];
-        return this.#exec(
-          mirrorEntities({ ids: [id], lineA: [x1, y1], lineB: [x2, y2] }),
-          "mirrored",
-        );
-      }
-      case "copy": {
-        const id = this.#entity(a[0], "copy N dx dy");
-        const [dx, dy] = this.#nums(a.slice(1), 2, "copy N dx dy") as [number, number];
-        return this.#exec(copyEntities({ ids: [id], from: [0, 0], to: [dx, dy] }), "copied");
-      }
       case "list":
         return this.#list();
       case "layers": {

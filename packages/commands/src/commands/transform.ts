@@ -194,9 +194,10 @@ export const ROTATE: CommandDef = {
       return commandOrNull(rotateEntities, { ids: which, angle, about, copy });
     };
     const towards = (p: Vec2) => Math.atan2(p[1] - about[1], p[0] - about[0]);
+    // a typed number follows ANGDIR (1: clockwise); a point given is where it is
+    const turn = (a: { n: number; at?: Vec2 }) =>
+      !a.at && ctx.vars.num("ANGDIR") === 1 ? -a.n : a.n;
     for (;;) {
-      // shortcut: ANGDIR is shown but a typed angle always turns counter-clockwise, until a
-      // student exercise sets ANGDIR (the answer does not say whether it was typed or clicked)
       const a = yield* ask({
         kind: "angle",
         prompt: "Specify rotation angle",
@@ -208,7 +209,7 @@ export const ROTATE: CommandDef = {
       });
       if (a.kind === "none") return;
       if (a.kind === "number") {
-        yield* run(ctx, make(a.n));
+        yield* run(ctx, make(turn(a)));
         return;
       }
       if (a.kind !== "keyword") return;
@@ -217,8 +218,7 @@ export const ROTATE: CommandDef = {
         yield* say("Rotating a copy of the selected objects.");
         continue;
       }
-      // shortcut: a click gives the angle from the base point, not a two-point pick as in the
-      // reference, until a parity session shows students pick reference angles off-base
+      // a point starts a two-point reference angle, as in the reference
       const r = yield* ask({
         kind: "angle",
         prompt: "Specify the reference angle",
@@ -227,7 +227,12 @@ export const ROTATE: CommandDef = {
         allowNone: true,
       });
       if (r.kind !== "number" && r.kind !== "none") return;
-      const ref = r.kind === "number" ? r.n : 0;
+      let ref = r.kind === "number" ? turn(r) : 0;
+      if (r.kind === "number" && r.at) {
+        const q = yield* ask({ kind: "point", prompt: "Specify second point", base: r.at });
+        if (q.kind !== "point") return;
+        ref = Math.atan2(q.p[1] - r.at[1], q.p[0] - r.at[0]);
+      }
       for (;;) {
         const n = yield* ask({
           kind: "angle",
@@ -238,7 +243,7 @@ export const ROTATE: CommandDef = {
           allowNone: true,
           preview: (p) => make(towards(p) - ref, true),
         });
-        if (n.kind === "number") yield* run(ctx, make(n.n - ref));
+        if (n.kind === "number") yield* run(ctx, make(turn(n) - ref));
         else if (n.kind === "none") yield* run(ctx, make(-ref));
         else if (n.kind === "keyword") {
           const to = yield* twoPointAngle();

@@ -18,8 +18,9 @@ import { accepted, ask, commit, say } from "../script";
 const arcCmd = (ctx: ScriptContext, a: ArcDef | null) =>
   a && commandOrNull(createArc, { ...a, layerId: ctx.layerId() });
 
-/** ANGDIR 1: typed angles run clockwise, so an included angle changes sign. */
-const signed = (ctx: ScriptContext, a: number) => (ctx.vars.num("ANGDIR") === 1 ? -a : a);
+/** ANGDIR 1: typed angles run clockwise, so an included angle changes sign; a picked one does not. */
+const signed = (ctx: ScriptContext, a: { n: number; at?: Vec2 }) =>
+  !a.at && ctx.vars.num("ANGDIR") === 1 ? -a.n : a.n;
 
 /**
  * The end of the last line or arc drawn, and the direction leaving it: what LINE and ARC continue
@@ -153,8 +154,7 @@ export const ARC: CommandDef = {
       if (how.kind !== "keyword") continue;
       if (how.name === "Angle") {
         const a = yield* ask({ kind: "angle", prompt: "Specify included angle", base: s });
-        if (a.kind === "number" && (yield* make(arcStartEndAngle(s, e.p, signed(ctx, a.n)))))
-          return;
+        if (a.kind === "number" && (yield* make(arcStartEndAngle(s, e.p, signed(ctx, a))))) return;
       } else if (how.name === "Direction") {
         const a = yield* ask({
           kind: "angle",
@@ -163,7 +163,7 @@ export const ARC: CommandDef = {
           preview: (p) =>
             arcCmd(ctx, arcStartEndDirection(s, e.p, Math.atan2(p[1] - s[1], p[0] - s[0]))),
         });
-        if (a.kind === "number" && (yield* make(arcStartEndDirection(s, e.p, signed(ctx, a.n)))))
+        if (a.kind === "number" && (yield* make(arcStartEndDirection(s, e.p, signed(ctx, a)))))
           return;
       } else {
         const r = yield* ask({ kind: "distance", prompt: "Specify radius of arc", base: e.p });
@@ -206,7 +206,7 @@ function* fromStartCenter(
           );
         },
       });
-      if (a.kind === "number" && (yield* make(arcStartCenterAngle(s, c, signed(ctx, a.n))))) return;
+      if (a.kind === "number" && (yield* make(arcStartCenterAngle(s, c, signed(ctx, a))))) return;
     } else {
       const l = yield* ask({ kind: "distance", prompt: "Specify length of chord", base: s });
       if (l.kind === "number" && (yield* make(arcStartCenterLength(s, c, l.n)))) return;

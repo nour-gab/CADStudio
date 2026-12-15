@@ -557,7 +557,7 @@ export class Runtime {
       if (r.kind === "distance")
         return this.#answer(frame, { kind: "number", n: distance(r.base, p), at: p }, "");
       if (r.kind === "angle")
-        return this.#answer(frame, { kind: "number", n: angleFrom(r.base, p) }, "", {
+        return this.#answer(frame, { kind: "number", n: angleFrom(r.base, p), at: p }, "", {
           point: p,
           via,
           refs,
@@ -769,7 +769,11 @@ export class Runtime {
           return this.#answer(frame, { kind: "number", n: (Number(raw) * Math.PI) / 180 }, raw);
         const typed = parseTypedPoint(raw, last);
         if (typed?.ok)
-          return this.#answer(frame, { kind: "number", n: angleFrom(r.base, typed.point) }, raw);
+          return this.#answer(
+            frame,
+            { kind: "number", n: angleFrom(r.base, typed.point), at: typed.point },
+            raw,
+          );
         const k = keyword();
         return k
           ? this.#answer(frame, k, raw)
