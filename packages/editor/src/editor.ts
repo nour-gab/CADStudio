@@ -19,7 +19,7 @@ import {
 } from "@cadweb/commands";
 import { currentLayerId, type Entity, type EntityRegistry } from "@cadweb/doc-model";
 import { type Command, deleteEntities, type Engine, setCurrentLayer } from "@cadweb/engine";
-import { type BBox, distance, type Vec2 } from "@cadweb/geometry";
+import { type BBox, bboxOfPoints, distance, type Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError } from "@cadweb/ops";
 import { gripPoints } from "./grips";
 import { Selection, type SelectionMode } from "./selection";
@@ -669,6 +669,9 @@ export class Editor {
       return cursor ? selectTool.preview(this.#select, cursor, this.#context()) : NO_PREVIEW;
     }
     if (!cursor) return NO_PREVIEW;
+    const r = this.runtime.request;
+    if (r?.kind === "point" && r.window)
+      return { ghosts: [], box: { ...bboxOfPoints([r.window, cursor]), mode: "crossing" } };
     const command = this.runtime.previewAt(cursor);
     const ghosts = command
       ? dryRun(command, { doc: this.engine.doc, registry: this.#registry })

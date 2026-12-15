@@ -1,6 +1,7 @@
 import type { Entity } from "@cadweb/doc-model";
 import { createLayer, memorySink, setCurrentLayer } from "@cadweb/engine";
 import { createTestEngine } from "@cadweb/engine/testkit";
+import type { Vec2 } from "@cadweb/geometry";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { headlessRuntime } from "./scr";
@@ -274,6 +275,172 @@ describe("Step 26: TRIM then U is the identity", () => {
         },
       ),
       { numRuns: 200 },
+    );
+  });
+});
+
+describe("Step 26: TRIM and OFFSET details", () => {
+  it("a trimmed wide polyline keeps its widths; a miss starts a crossing window", () => {
+    const s = setup();
+    s.type("PLINE", "0,0", "W", "1", "1", "10,0", "10,10", "", "LINE", "5,-2", "5,2", "");
+    s.type("TRIM", "2,0", "");
+    const p = s.ents().find((e) => e.type === "polyline") as Extract<Entity, { type: "polyline" }>;
+    expect(p.pts[0]).toEqual([5, 0]);
+    expect(p.widths?.slice(0, 2)).toEqual([
+      [1, 1],
+      [1, 1],
+    ]);
+    const t = setup();
+    t.type("LINE", "0,0", "10,0", "", "LINE", "5,-1", "5,1", "");
+    t.type("TRIM", "8,3", "9,-3", "");
+    expect(t.geo()).toContainEqual(["line", [0, 0], [5, 0]]);
+  });
+
+  it("OFFSETGAPTYPE 1 rounds a polyline's outside corners", () => {
+    const s = setup();
+    s.vars.set("OFFSETGAPTYPE", 1);
+    s.type("RECTANG", "0,0", "10,10", "OFFSET", "1", "5,0", "5,-3", "");
+    const p = s.ents()[1] as Extract<Entity, { type: "polyline" }>;
+    expect(p.pts.length).toBe(8);
+    expect(p.bulges?.filter((b) => Math.abs(b) > 0.4).length).toBe(4);
+  });
+});
+
+describe("Step 26: FILLET and CHAMFER", () => {
+  const corner = (s: ReturnType<typeof setup>, a = "-2,0", b = "0,-2") =>
+    s.type("LINE", a, "10,0", "", "LINE", b, "0,10", "");
+
+  it("FILLET cuts both lines back to an arc tangent to them; U takes it all back", () => {
+    const s = setup();
+    corner(s);
+    s.type("FILLET", "R", "2", "");
+    const before = s.engine.hash;
+    s.type("FILLET", "5,0", "0,5");
+    expect(s.vars.num("FILLETRAD")).toBe(2);
+    expect(s.geo()).toEqual([["line", [2, 0], [10, 0]], ["line", [0, 2], [0, 10]], ["arc"]]);
+    const arc = s.ents()[2] as Extract<Entity, { type: "arc" }>;
+    expect([arc.c[0], arc.c[1], arc.r]).toEqual([2, 2, 2].map((v) => expect.closeTo(v)));
+    s.type("U");
+    expect(s.engine.hash).toBe(before);
+  });
+
+  it("radius 0 or Shift on the second pick makes a sharp corner, extending short lines", () => {
+    const s = setup();
+    corner(s, "2,0", "0,2");
+    s.vars.set("FILLETRAD", 3);
+    s.type("FILLET", "5,0");
+    s.rt.point([0, 5], "free", [], false, true);
+    expect(s.geo()).toEqual([
+      ["line", [0, 0], [10, 0]],
+      ["line", [0, 0], [0, 10]],
+    ]);
+  });
+
+  it("the picked sides stay; No trim only adds the arc; too large a radius says so", () => {
+    const s = setup();
+    s.type("LINE", "-10,0", "10,0", "", "LINE", "0,-10", "0,10", "");
+    s.type("FILLET", "R", "1", "-5,0", "0,-5");
+    expect(s.geo().slice(0, 2)).toEqual([
+      ["line", [-10, 0], [-1, 0]],
+      ["line", [0, -10], [0, -1]],
+    ]);
+    const t = setup();
+    corner(t);
+    t.type("FILLET", "T", "N", "R", "1", "5,0", "0,5");
+    expect(t.vars.num("TRIMMODE")).toBe(0);
+    expect(t.geo().map((g) => g[0])).toEqual(["line", "line", "arc"]);
+    t.type("FILLET", "R", "50", "5,0", "0,5");
+    expect(t.rt.history).toContain("Radius is too large.");
+  });
+
+  it("two segments of one polyline, and the Polyline option, round its vertices in place", () => {
+    const s = setup();
+    s.type("PLINE", "0,0", "10,0", "10,10", "");
+    const id = s.ents()[0]?.id;
+    s.type("FILLET", "R", "2", "5,0", "10,5");
+    const p = s.ents()[0] as Extract<Entity, { type: "polyline" }>;
+    expect([p.id, p.pts]).toEqual([
+      id,
+      [
+        [0, 0],
+        [8, 0],
+        [10, 2],
+        [10, 10],
+      ],
+    ]);
+    expect(p.bulges?.[1]).toBeCloseTo(Math.tan(Math.PI / 8));
+    const t = setup();
+    t.type("RECTANG", "0,0", "10,10", "FILLET", "R", "1", "P", "5,0");
+    expect(t.rt.history).toContain("4 lines were filleted");
+    expect((t.ents()[0] as Extract<Entity, { type: "polyline" }>).pts.length).toBe(8);
+    // one at a time: a rounded corner leaves the next too little of their shared side
+    const u = setup();
+    u.type("RECTANG", "0,0", "10,10", "FILLET", "R", "6", "P", "5,0");
+    expect(u.rt.history).toContain("2 were too short");
+  });
+
+  it("CHAMFER by two distances, and by a length and an angle", () => {
+    const s = setup();
+    corner(s);
+    s.type("CHAMFER", "D", "2", "3", "5,0", "0,5");
+    expect(s.geo()).toEqual([
+      ["line", [2, 0], [10, 0]],
+      ["line", [0, 3], [0, 10]],
+      ["line", [2, 0], [0, 3]],
+    ]);
+    const t = setup();
+    corner(t);
+    t.type("CHAMFER", "A", "2", "30", "5,0", "0,5");
+    expect(t.vars.num("CHAMMODE")).toBe(1);
+    const l = t.ents()[2] as Extract<Entity, { type: "line" }>;
+    // 30 degrees off the first line in a square corner: 2 tan 30 up the second
+    expect([...l.a, ...l.b].map((v) => Math.round(v * 1e9) / 1e9)).toEqual([
+      2,
+      0,
+      0,
+      Math.round(2 * Math.tan(Math.PI / 6) * 1e9) / 1e9,
+    ]);
+  });
+
+  it("the fillet arc meets both kept lines at their ends, tangent (random corners)", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 20, max: 160 }),
+        fc.integer({ min: 0, max: 359 }),
+        fc.double({ min: 0.2, max: 2, noNaN: true }),
+        (deg, rot, r) => {
+          const s = setup();
+          const dir = (a: number): Vec2 => [
+            Math.cos((a * Math.PI) / 180),
+            Math.sin((a * Math.PI) / 180),
+          ];
+          const [u, v] = [dir(rot), dir(rot + deg)];
+          const at = (d: Vec2, k: number) => `${d[0] * k},${d[1] * k}`;
+          s.type("LINE", "0,0", at(u, 20), "", "LINE", "0,0", at(v, 20), "");
+          s.vars.set("FILLETRAD", r);
+          s.type("FILLET", at(u, 15), at(v, 15));
+          const [a, b, arc] = s.ents() as [
+            Extract<Entity, { type: "line" }>,
+            Extract<Entity, { type: "line" }>,
+            Extract<Entity, { type: "arc" }>,
+          ];
+          expect(arc.type).toBe("arc");
+          expect(arc.r).toBeCloseTo(r);
+          const ends: Vec2[] = [
+            [arc.c[0] + r * Math.cos(arc.start), arc.c[1] + r * Math.sin(arc.start)],
+            [arc.c[0] + r * Math.cos(arc.end), arc.c[1] + r * Math.sin(arc.end)],
+          ];
+          for (const l of [a, b]) {
+            // the kept line starts where the arc ends, and the radius there is square to it
+            const m = ends.find((p) => Math.hypot(p[0] - l.a[0], p[1] - l.a[1]) < 1e-6);
+            expect(m).toBeDefined();
+            const d: Vec2 = [l.b[0] - l.a[0], l.b[1] - l.a[1]];
+            const n: Vec2 = [l.a[0] - arc.c[0], l.a[1] - arc.c[1]];
+            expect((d[0] * n[0] + d[1] * n[1]) / Math.hypot(d[0], d[1])).toBeCloseTo(0);
+          }
+        },
+      ),
+      { numRuns: 100 },
     );
   });
 });

@@ -838,4 +838,19 @@ describe("Step 26: object picks (TRIM, EXTEND, OFFSET)", () => {
       [120, 0],
     ]);
   });
+
+  it("a TRIM click on nothing draws a crossing window to the cursor", () => {
+    const { editor } = make();
+    editor.engine.execute(createLine({ a: [0, 0], b: [100, 0] }));
+    editor.typed("_TRIM");
+    click(editor, [60, 30]);
+    at(editor, "move", [80, -30]);
+    expect(editor.preview.box).toMatchObject({
+      minX: 60,
+      maxX: 80,
+      minY: -30,
+      maxY: 30,
+      mode: "crossing",
+    });
+  });
 });

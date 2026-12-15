@@ -2,7 +2,7 @@
 
 **Phase C · size L · depends on 23, 26**
 
-> **In this repo: start state.** Steps 23 and 26 ticked. **What exists:** engine `move`, `rotate`, `mirror`, `copy` commands (Part 1); registry v2 `transform`, `stretch`, `explode` (Step 19); the `MOVE` script.
+> **In this repo: start state.** Steps 23 and 26 ticked. **What exists:** engine `move`, `rotate`, `mirror`, `copy` commands (Part 1); registry v2 `transform`, `stretch`, `explode` (Step 19); the `MOVE` script; from Step 26, `entity.replace`/`entity.derive` (cut or replace an entity keeping its id and properties), object picks (`PointRequest.pick`, `ctx.pickAt`, `ctx.near`), `modify/curves.ts` (one parameter along an entity: cuts, spans, `extendEnd`), and TRIM/EXTEND/OFFSET/FILLET/CHAMFER to reuse for JOIN and BREAK.
 >
 > **Touches:** `engine` (scale, stretch, array, join, explode commands), `doc-model` registry (per-type `stretch`/`explode`), `commands/src/modify/`, `apps/web` (Clipboard API), `evals`, `parity/`.
 >

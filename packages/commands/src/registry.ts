@@ -2,6 +2,7 @@ import { APP_COMMANDS } from "./commands/app";
 import { ARC } from "./commands/arc";
 import { POINT, PTYPE, RAY, XLINE } from "./commands/construct";
 import { CIRCLE, LINE } from "./commands/draw";
+import { CHAMFER, FILLET } from "./commands/fillet";
 import { GRIP } from "./commands/grip";
 import { LAYER_COMMANDS } from "./commands/layer";
 import { ERASE, MOVE } from "./commands/modify";
@@ -33,6 +34,8 @@ export const COMMANDS: readonly CommandDef[] = [
   OFFSET,
   TRIM,
   EXTEND,
+  FILLET,
+  CHAMFER,
   GRIP,
   QSELECT,
   SELECTSIMILAR,

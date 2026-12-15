@@ -30,6 +30,8 @@ export type Curve = {
   readonly closed: boolean;
   /** A polyline's pieces stay polylines (one primitive or many). */
   readonly polyline: boolean;
+  /** A polyline's widths, one [start, end] per primitive. */
+  readonly widths?: readonly (readonly [number, number])[];
   readonly lo: number;
   readonly hi: number;
 };
@@ -49,6 +51,7 @@ export const curveOf = (registry: EntityRegistry, e: Entity): Curve | null => {
     prims,
     closed,
     polyline: e.type === "polyline",
+    ...(e.type === "polyline" && e.widths && { widths: e.widths }),
     lo: infinite && !first.ray ? Number.NEGATIVE_INFINITY : 0,
     hi: infinite ? Number.POSITIVE_INFINITY : prims.length,
   };
@@ -91,12 +94,17 @@ export const span = (c: Curve, u0: number, u1: number): Primitive[] => {
     return [{ kind: "segment", a: at(u0), b: at(u1) }];
   }
   if (!c.polyline) return [piece(first, u0, u1)]; // a circle's piece may wrap through angle 0
+  return parts(c, u0, u1).map(({ i, t0, t1 }) => piece(c.prims[i] as Primitive, t0, t1));
+};
+
+/** A polyline's interval as (primitive, sub-range) parts: what pieces and widths come from. */
+const parts = (c: Curve, u0: number, u1: number) => {
   const n = c.prims.length;
-  const out: Primitive[] = [];
+  const out: { i: number; t0: number; t1: number }[] = [];
   for (let k = Math.floor(u0); k < u1; k++) {
     const t0 = Math.max(u0 - k, 0);
     const t1 = Math.min(u1 - k, 1);
-    if (t1 - t0 > EPS) out.push(piece(c.prims[((k % n) + n) % n] as Primitive, t0, t1));
+    if (t1 - t0 > EPS) out.push({ i: ((k % n) + n) % n, t0, t1 });
   }
   return out;
 };
@@ -171,21 +179,43 @@ export const shapeOf = (p: Primitive): Shape => {
 };
 
 /** A chain of primitives (end to start) as polyline fields. */
-export const polylineOf = (chain: readonly Primitive[], closed: boolean): Shape => {
+export const polylineOf = (
+  chain: readonly Primitive[],
+  closed: boolean,
+  /** One [start, end] per piece; a wide polyline keeps them. */
+  pieceWidths?: readonly (readonly [number, number])[],
+): Shape => {
   const pts = chain.map((p) => pointAt(p, 0));
   const bulges = chain.map(bulgeOf);
+  const widths = pieceWidths && [...pieceWidths];
   if (!closed) {
     pts.push(pointAt(chain.at(-1) as Primitive, 1));
     bulges.push(0);
+    widths?.push([0, 0]);
   }
-  return { type: "polyline", pts, closed, ...(bulges.some((b) => b !== 0) && { bulges }) };
+  return {
+    type: "polyline",
+    pts,
+    closed,
+    ...(bulges.some((b) => b !== 0) && { bulges }),
+    ...(widths?.some(([a, b]) => a > 0 || b > 0) && { widths }),
+  };
 };
 
 /** The shapes the kept intervals become. */
 export const shapesOf = (c: Curve, kept: readonly (readonly [number, number])[]): Shape[] =>
-  kept.map(([u0, u1]) => {
+  kept.flatMap(([u0, u1]) => {
     const prims = span(c, u0, u1);
-    return c.polyline ? polylineOf(prims, false) : shapeOf(prims[0] as Primitive);
+    if (prims.length === 0) return []; // a sliver shorter than EPS: nothing left to keep
+    if (!c.polyline) return [shapeOf(prims[0] as Primitive)];
+    // a cut piece's width is the source segment's, interpolated where it is cut
+    const w = c.widths;
+    const lerpW = (i: number, t: number) => {
+      const [a, b] = w?.[i] ?? [0, 0];
+      return a + (b - a) * t;
+    };
+    const ws = w && parts(c, u0, u1).map(({ i, t0, t1 }) => [lerpW(i, t0), lerpW(i, t1)] as const);
+    return [polylineOf(prims, false, ws)];
   });
 
 /** Does a piece touch the fence (an open polyline of points)? */

@@ -208,10 +208,17 @@ function* trimExtend(ctx: ScriptContext, mode: Mode): Generator<Step, void, Repl
       let ids: string[] = [];
       if (a.kind === "point") {
         const id = ctx.pickAt(a.p);
-        if (!id) continue; // a miss: the reference starts a fence or window; shortcut: ignored
-        if (a.shift) as = other;
-        pick = { kind: "point", p: a.p };
-        ids = [id];
+        if (id) {
+          if (a.shift) as = other;
+          pick = { kind: "point", p: a.p };
+          ids = [id];
+        } else {
+          // a miss starts a crossing window, as in the reference
+          const q = yield* ask({ kind: "point", prompt: "Specify opposite corner", window: a.p });
+          if (q.kind !== "point") continue;
+          pick = { kind: "box", box: bboxOfPoints([a.p, q.p]) };
+          ids = reached(ctx, pick);
+        }
       } else if (a.kind === "keyword") {
         switch (a.name) {
           case UNDO.name: {
@@ -298,7 +305,7 @@ function* trimExtend(ctx: ScriptContext, mode: Mode): Generator<Step, void, Repl
           case CROSSING.name: {
             const p = yield* ask({ kind: "point", prompt: "Specify first corner" });
             if (p.kind !== "point") continue;
-            const q = yield* ask({ kind: "point", prompt: "Specify opposite corner", base: p.p });
+            const q = yield* ask({ kind: "point", prompt: "Specify opposite corner", window: p.p });
             if (q.kind !== "point") continue;
             pick = { kind: "box", box: bboxOfPoints([p.p, q.p]) };
             break;

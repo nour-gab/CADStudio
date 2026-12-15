@@ -42,6 +42,8 @@ export type PointRequest = {
    * object with `ctx.pickAt`, and the point says which piece of it was meant.
    */
   readonly pick?: boolean;
+  /** A crossing window from this corner follows the cursor (TRIM's second corner). */
+  readonly window?: Vec2;
 };
 export type DistanceRequest = {
   readonly kind: "distance";

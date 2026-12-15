@@ -2,7 +2,7 @@ import { curveLength, pointAt, sizeOf, TAU, tangentAt, withEnd, withStart } from
 import { intersect } from "./intersect";
 import type { Primitive } from "./primitive";
 import { TOL } from "./tolerance";
-import { add, distance, dot, length, lerp, sub, type Vec2 } from "./vec2";
+import { add, cross, distance, dot, length, lerp, scale, sub, type Vec2 } from "./vec2";
 
 /**
  * The curve at distance `d` from `p`, to the LEFT of its direction of travel for d > 0 (right for
@@ -60,12 +60,16 @@ const reversed = (p: Piece): boolean => {
   return false;
 };
 
+/** OFFSETGAPTYPE: an outside corner's gap is closed by extending (0), an arc (1) or a chamfer (2). */
+export type GapType = 0 | 1 | 2;
+
 /**
- * Join two neighbouring offset curves, as the reference's OFFSET does by default (OFFSETGAPTYPE
- * 0): extend or trim both to where they meet; if their extensions never meet, bridge the gap with a
- * segment.
+ * Join two neighbouring offset curves: extend or trim both to where they meet; if their
+ * extensions never meet, bridge the gap with a segment. Where two straight pieces need extending
+ * (an outside corner), gap type 1 fills it with an arc of radius |d| round the original vertex,
+ * 2 with a line |d| from it (the reference's OFFSETGAPTYPE).
  */
-const join = (A: Piece, B: Piece, out: Piece[], tol: number): Piece => {
+const join = (A: Piece, B: Piece, out: Piece[], tol: number, d: number, gap: GapType): Piece => {
   const e = pointAt(A.cur, 1);
   const s = pointAt(B.cur, 0);
   if (distance(e, s) <= tol) {
@@ -78,6 +82,34 @@ const join = (A: Piece, B: Piece, out: Piece[], tol: number): Piece => {
   );
   let best: Vec2 | null = null;
   for (const h of hits) if (!best || distance(h.p, mid) < distance(best, mid)) best = h.p;
+  const ta = tangentAt(A.cur, 1);
+  const outside = best !== null && dot(sub(best, e), ta) > tol;
+  if (best && outside && gap !== 0 && A.cur.kind === "segment" && B.cur.kind === "segment") {
+    const tb = tangentAt(B.cur, 0);
+    const ua = scale(ta, 1 / length(ta));
+    const ub = scale(tb, 1 / length(tb));
+    if (gap === 1) {
+      const v = sub(e, scale([-ua[1], ua[0]], d)); // the original vertex
+      const u = sub(e, v);
+      const w = sub(s, v);
+      const sweep = Math.atan2(cross(u, w), dot(u, w));
+      out.push(A, {
+        cur: { kind: "arc", c: v, r: Math.abs(d), start: Math.atan2(u[1], u[0]), sweep },
+        dir: [Math.sign(sweep), Math.abs(sweep)],
+        filler: true,
+      });
+      return B;
+    }
+    // the chamfer touches the arc at its middle: |d|·tan(α/4) past each end, α the turn
+    const k = Math.abs(d) * Math.tan(Math.acos(Math.max(-1, Math.min(1, dot(ua, ub)))) / 4);
+    const q = add(e, scale(ua, k));
+    const r = sub(s, scale(ub, k));
+    out.push(
+      { ...A, cur: withEnd(A.cur, q) },
+      { cur: { kind: "segment", a: q, b: r }, dir: sub(r, q), filler: true },
+    );
+    return { ...B, cur: withStart(B.cur, r) };
+  }
   if (best) {
     out.push({ ...A, cur: withEnd(A.cur, best) });
     return { ...B, cur: withStart(B.cur, best) };
@@ -86,17 +118,17 @@ const join = (A: Piece, B: Piece, out: Piece[], tol: number): Piece => {
   return B;
 };
 
-const joinAll = (list: Piece[], closed: boolean, tol: number): Piece[] => {
+const joinAll = (list: Piece[], closed: boolean, tol: number, d: number, gap: GapType): Piece[] => {
   if (list.length === 0) return [];
   const out: Piece[] = [];
   let cur = list[0] as Piece;
-  for (let i = 1; i < list.length; i++) cur = join(cur, list[i] as Piece, out, tol);
+  for (let i = 1; i < list.length; i++) cur = join(cur, list[i] as Piece, out, tol, d, gap);
   out.push(cur);
   if (closed && out.length > 1) {
     const first = out[0] as Piece;
     const tail: Piece[] = [];
     const last = out.pop() as Piece;
-    out[0] = join(last, first, tail, tol);
+    out[0] = join(last, first, tail, tol, d, gap);
     out.push(...tail);
   }
   return out;
@@ -114,6 +146,7 @@ export const offsetChain = (
   chain: readonly Primitive[],
   d: number,
   closed = false,
+  gap: GapType = 0,
 ): Primitive[] => {
   const tol = TOL.point * Math.max(...chain.map(sizeOf), Math.abs(d));
   let list: Piece[] = [];
@@ -128,11 +161,11 @@ export const offsetChain = (
       list.push({ cur: q, dir, filler: false });
     }
   for (let guard = 0; guard <= chain.length; guard++) {
-    const joined = joinAll(list, closed, tol);
+    const joined = joinAll(list, closed, tol, d, gap);
     const bad = joined.findIndex(reversed);
     if (bad < 0) return joined.map((p) => p.cur).filter((p) => curveLength(p) > tol);
     const dropped = joined[bad] as Piece;
     list = list.filter((p) => p.dir !== dropped.dir);
   }
-  return joinAll(list, closed, tol).map((p) => p.cur);
+  return joinAll(list, closed, tol, d, gap).map((p) => p.cur);
 };

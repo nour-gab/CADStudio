@@ -1,0 +1,78 @@
+Command: LINE
+Specify first point: -2,0
+Specify next point or [Undo]: 60,0
+Specify next point or [Undo]:
+Command: LINE
+Specify first point: 0,-2
+Specify next point or [Undo]: 0,40
+Specify next point or [Undo]:
+Command: FILLET
+Current settings: Mode = TRIM, Radius = 0.0000
+Select first object or [Undo/Polyline/Radius/Trim/Multiple]: R
+Specify fillet radius <0.0000>: 10
+Current settings: Mode = TRIM, Radius = 10.0000
+Select first object or [Undo/Polyline/Radius/Trim/Multiple]: 30,0
+Select second object or shift-select to apply corner or [Radius]: 0,20
+Command: FILLET
+Current settings: Mode = TRIM, Radius = 10.0000
+Select first object or [Undo/Polyline/Radius/Trim/Multiple]: R
+Specify fillet radius <10.0000>: 100
+Current settings: Mode = TRIM, Radius = 100.0000
+Select first object or [Undo/Polyline/Radius/Trim/Multiple]: 40,0
+Select second object or shift-select to apply corner or [Radius]: 0,30
+Radius is too large.
+Command: LINE
+Specify first point: 100,0
+Specify next point or [Undo]: 160,0
+Specify next point or [Undo]:
+Command: LINE
+Specify first point: 100,0
+Specify next point or [Undo]: 100,40
+Specify next point or [Undo]:
+Command: CHAMFER
+(TRIM mode) Current chamfer Dist1 = 0.0000, Dist2 = 0.0000
+Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]: D
+Specify first chamfer distance <0.0000>: 5
+Specify second chamfer distance <5.0000>: 8
+(TRIM mode) Current chamfer Dist1 = 5.0000, Dist2 = 8.0000
+Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]: 130,0
+Select second line or shift-select to apply corner or [Distance/Angle/mEthod]: 100,20
+Command: CHAMFER
+(TRIM mode) Current chamfer Dist1 = 5.0000, Dist2 = 8.0000
+Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]: A
+Specify chamfer length on the first line <0.0000>: 4
+Specify chamfer angle from the first line <0.0000>: 30
+(TRIM mode) Current chamfer Length = 4.0000, Angle = 30.0000
+Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]: 140,0
+Select second line or shift-select to apply corner or [Distance/Angle/mEthod]: 100,30
+Command: RECTANG
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: 200,0
+Specify other corner point or [Area/Dimensions/Rotation]: 280,50
+Command: FILLET
+Current settings: Mode = TRIM, Radius = 100.0000
+Select first object or [Undo/Polyline/Radius/Trim/Multiple]: R
+Specify fillet radius <100.0000>: 5
+Current settings: Mode = TRIM, Radius = 5.0000
+Select first object or [Undo/Polyline/Radius/Trim/Multiple]: P
+Select 2D polyline or [Radius]: 240,0
+4 lines were filleted
+Command: RECTANG
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: 300,0
+Specify other corner point or [Area/Dimensions/Rotation]: 380,50
+Command: CHAMFER
+(TRIM mode) Current chamfer Length = 4.0000, Angle = 30.0000
+Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]: D
+Specify first chamfer distance <5.0000>: 2
+Specify second chamfer distance <2.0000>: 2
+(TRIM mode) Current chamfer Dist1 = 2.0000, Dist2 = 2.0000
+Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]: P
+Select 2D polyline or [Distance/Angle/mEthod]: 340,50
+4 lines were chamfered
+Command: CHAMFER
+(TRIM mode) Current chamfer Dist1 = 2.0000, Dist2 = 2.0000
+Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]: T
+Enter Trim mode option [Trim/No trim] <Trim>: N
+(NOTRIM mode) Current chamfer Dist1 = 2.0000, Dist2 = 2.0000
+Select first line or [Undo/Polyline/Distance/Angle/Trim/mEthod/Multiple]: 340,0
+Select second line or shift-select to apply corner or [Distance/Angle/mEthod]: 300,25
+Cannot chamfer segments that are not adjacent.

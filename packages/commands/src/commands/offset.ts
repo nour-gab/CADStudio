@@ -2,6 +2,7 @@ import type { Entity, EntityRegistry } from "@cadweb/doc-model";
 import { deriveEntities, replaceEntities } from "@cadweb/engine";
 import {
   distanceTo,
+  type GapType,
   offset,
   offsetChain,
   type Primitive,
@@ -27,6 +28,8 @@ export const offsetShapes = (
   e: Entity,
   side: Vec2,
   d: number | null,
+  /** OFFSETGAPTYPE: a polyline's outside corners extended (0), rounded (1) or chamfered (2). */
+  gap: GapType = 0,
 ): Shape[] | null => {
   const c = curveOf(registry, e);
   if (!c) return null;
@@ -36,7 +39,7 @@ export const offsetShapes = (
   const dist = d ?? distanceTo(near, side);
   if (s === 0 || !(dist > 0)) return null;
   if (c.polyline) {
-    const out = offsetChain(c.prims, s * dist, c.closed);
+    const out = offsetChain(c.prims, s * dist, c.closed, gap);
     return out.length ? [polylineOf(out, c.closed)] : null;
   }
   const out = offset(near, s * dist);
@@ -112,7 +115,8 @@ function* offsetLoop(ctx: ScriptContext, dist: number | null): Generator<Step, v
   /** The command for an offset of `id` towards `p`, or null. */
   const make = (id: string, p: Vec2) => {
     const e = ctx.doc().entities.get(id);
-    const shapes = e && offsetShapes(ctx.registry, e, p, dist);
+    const shapes =
+      e && offsetShapes(ctx.registry, e, p, dist, ctx.vars.num("OFFSETGAPTYPE") as GapType);
     if (!shapes) return null;
     const layered =
       ctx.vars.num("OFFSETLAYER") === 1

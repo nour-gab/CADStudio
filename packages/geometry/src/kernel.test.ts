@@ -486,3 +486,47 @@ describe("infinite lines (XLINE, RAY)", () => {
     expect(offset(ray, 2)).toEqual([{ kind: "infinite", a: [0, 2], b: [1, 2], ray: true }]);
   });
 });
+
+describe("offsetChain: OFFSETGAPTYPE (Step 26)", () => {
+  const square: Primitive[] = [
+    { kind: "segment", a: [0, 0], b: [10, 0] },
+    { kind: "segment", a: [10, 0], b: [10, 10] },
+    { kind: "segment", a: [10, 10], b: [0, 10] },
+    { kind: "segment", a: [0, 10], b: [0, 0] },
+  ];
+  it("0 extends to sharp corners; 1 rounds them about the old vertex; 2 chamfers them d from it", () => {
+    expect(offsetChain(square, -2, true, 0)).toHaveLength(4);
+    const round = offsetChain(square, -2, true, 1);
+    const arcs = round.filter((p) => p.kind === "arc");
+    expect(round).toHaveLength(8);
+    expect(arcs.map((a) => (a.kind === "arc" ? [a.c, a.r] : null))).toEqual(
+      expect.arrayContaining([
+        [[10, 0], 2],
+        [[10, 10], 2],
+        [[0, 10], 2],
+        [[0, 0], 2],
+      ]),
+    );
+    const cut = offsetChain(square, -2, true, 2);
+    expect(cut).toHaveLength(8);
+    // every chamfer line is exactly 2 from its corner, and the chain stays connected
+    for (const p of cut) {
+      if (
+        p.kind !== "segment" ||
+        Math.abs(p.a[0] - p.b[0]) < 1e-9 ||
+        Math.abs(p.a[1] - p.b[1]) < 1e-9
+      )
+        continue;
+      const corner = square
+        .map((q) => pointAt(q, 1))
+        .reduce((m, v) => (distanceTo(p, v) < distanceTo(p, m) ? v : m));
+      expect(distanceTo(p, corner)).toBeCloseTo(2, 9);
+    }
+    cut.forEach((p, i) => {
+      const next = cut[(i + 1) % cut.length] as Primitive;
+      expect(distanceTo(next, pointAt(p, 1))).toBeLessThan(1e-9);
+    });
+    // an inside offset has no gaps to fill: the same as type 0
+    expect(offsetChain(square, 2, true, 1)).toEqual(offsetChain(square, 2, true, 0));
+  });
+});

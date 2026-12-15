@@ -35,7 +35,8 @@ export const headlessRuntime = (
     select: (ids) => {
       selected = ids;
     },
-    tolerance: () => 0,
+    // a typed point on a slanted line is off it by float rounding: still a pick
+    tolerance: () => 1e-9,
     ...(opts.shell && { shell: opts.shell }),
     snap: (p, kind, from) => {
       const doc = engine.doc;

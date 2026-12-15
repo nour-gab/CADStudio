@@ -844,4 +844,52 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "EXTEND 60,10 60,25 60,40 \n",
   },
+  {
+    id: "mechanical/bracket-fillet",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "train",
+    start: "LINE 0,0 60,0 \nLINE 0,0 0,40 \n",
+    instruction:
+      "Round the bracket's inside corner, where the two edges meet, with a radius 10 fillet.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [10, 0], b: [60, 0] },
+        { type: "line", a: [0, 10], b: [0, 40] },
+        { type: "arc", c: [10, 10], r: 10, from: [0, 10], to: [10, 0] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "FILLET R 10 30,0 0,20\n",
+  },
+  {
+    id: "mechanical/plate-chamfer",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "heldout",
+    start: "RECTANG 0,0 80,50\n",
+    instruction: "Break all four corners of the plate with 5 x 5 chamfers.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [0, 5],
+            [5, 0],
+            [75, 0],
+            [80, 5],
+            [80, 45],
+            [75, 50],
+            [5, 50],
+            [0, 45],
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "CHAMFER D 5 5 P 40,0\n",
+  },
 ].map((t) => TaskSchema.parse(t));

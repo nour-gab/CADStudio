@@ -33,6 +33,8 @@ const NAMES = [
   "OFFSET",
   "TRIM",
   "EXTEND",
+  "FILLET",
+  "CHAMFER",
 ];
 
 const coord = fc.oneof(
@@ -71,6 +73,8 @@ const arbIn: fc.Arbitrary<In> = fc.oneof(
         "e",
         "y",
         "l",
+        "p",
+        "n",
         "0,0",
         "@5,0",
         "@3<45",
@@ -171,7 +175,43 @@ describe("the command contract, for every ported command", () => {
       fc.property(arbScenario, (s) => {
         expect(play(s)).toEqual(play(s));
       }),
-      { numRuns: 50 },
+      {
+        numRuns: 50,
+        // found by this test: a sliver kept by TRIM, and FILLET picking a POINT
+        examples: [
+          [
+            {
+              name: "TRIM",
+              actions: [
+                { k: "rect", a: [0, 0], b: [-5e-324, 1.5717277847026288e-162] },
+                { k: "rect", a: [0, 0], b: [5e-324, 2.3894495134038505e-147] },
+                { k: "line", a: [0, 0], b: [0, 1.8059914839566255e-162] },
+              ],
+              selected: [],
+              pickfirst: 0,
+              inputs: [
+                { k: "text", t: "@3<45" },
+                { k: "vertex", n: 0 },
+              ],
+            },
+          ],
+          [
+            {
+              name: "FILLET",
+              actions: [
+                { k: "point", p: [0, 0] },
+                { k: "circle", c: [0, 0], r: 0.01 },
+              ],
+              selected: [],
+              pickfirst: 0,
+              inputs: [
+                { k: "vertex", n: 360817154 },
+                { k: "text", t: "0,0" },
+              ],
+            },
+          ],
+        ],
+      },
     );
   });
 });

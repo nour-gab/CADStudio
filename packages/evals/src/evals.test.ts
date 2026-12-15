@@ -145,6 +145,10 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
     fails("architecture/wall-offset", "OFFSET 20 200,0 200,50 \n", /missing: closed polyline/);
     fails("mechanical/ribs-extend", "EXTEND 60,10 60,25 \n", /missing: line/);
   });
+  it("FILLET keeps the wrong sides; CHAMFER only one corner", () => {
+    fails("mechanical/bracket-fillet", "LINE -10,0 0,0 \nFILLET R 10 -5,0 0,20\n", /missing: line/);
+    fails("mechanical/plate-chamfer", "CHAMFER D 5 5 40,0 0,25\n", /missing: closed polyline/);
+  });
   it("Ttr: the circle in the opposite corner", () => {
     fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
   });

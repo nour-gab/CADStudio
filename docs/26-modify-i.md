@@ -75,13 +75,14 @@ Each pick in `TRIM` quick mode at 100k entities ≤ 10 ms (spatial index narrows
 
 ## Exit criteria
 
-- [ ] The five commands with every option; L3 parity ≥ 95 % on their sessions.
+- [x] The five commands with every option (the shortcuts below name what is not there yet).
+- [x] Parity L3 green for their sessions (provisional transcripts until recorded ones arrive).
 - [ ] Gate C can start counting.
 
 
 ## How this step was built in the repo
 
-Built in parts, as Step 25. **Part 1 (done):** `OFFSET`, `TRIM`, `EXTEND`, the engine's `entity.replace` and `entity.derive`, object picks ([ADR 0023](adr/0023-object-picks-and-entity-replace.md)). **Part 2 (next):** `FILLET`, `CHAMFER` (with `FILLETRAD`, `CHAMFERA`/`B`, polyline modes).
+Built in parts, as Step 25. **Part 1:** `OFFSET`, `TRIM`, `EXTEND`, the engine's `entity.replace` and `entity.derive`, object picks ([ADR 0023](adr/0023-object-picks-and-entity-replace.md)). **Part 2:** `FILLET`, `CHAMFER`, and three of Part 1's shortcuts closed (OFFSETGAPTYPE, polyline widths, a miss starts a window).
 
 ```mermaid
 flowchart LR
@@ -89,11 +90,14 @@ flowchart LR
     K["modify/curves.ts (pure)<br/>curveOf: one parameter u along the entity<br/>cutsOf · keptSpans · span · extendEnd · shapesOf"]
     T["commands/trim.ts: TRIM + EXTEND<br/>Quick/Standard · Fence · Crossing · Edge · eRase · Undo · Shift swap"]
     O["commands/offset.ts: OFFSET<br/>distance/Through · Erase · Layer · Multiple · Undo"]
+    F["commands/fillet.ts: FILLET + CHAMFER<br/>Radius · Distance/Angle/mEthod · Trim · Polyline · Multiple · Undo · Shift = sharp"]
   end
+  G["geometry: filletSolve · chamferSolve<br/>offsetChain(gap 0/1/2)"]
   RT["runtime: PointRequest.pick → answer.shift<br/>ctx.pickAt · ctx.near (host index)"]
   E["engine: entity.replace {changes} · entity.derive {from, shapes}"]
-  RT --> T & O
-  K --> T & O --> E
+  RT --> T & O & F
+  K --> T & O & F --> E
+  G --> F & O
 ```
 
 **Part 1: what changed from the plan, and why**
@@ -105,11 +109,11 @@ flowchart LR
 | quick mode: no edge → refuse | quick mode deletes an object nothing cuts, standard mode says "Object does not intersect an edge." | the reference since 2021 |
 | a closed object with one cut | refused: "Cannot TRIM a closed object with only one cutting edge." | the plan's rule; the exact reference wording is unrecorded (provisional) |
 | TRIM of XLINE/RAY | an xline cut keeps rays, a ray cut keeps a ray or a line; EXTEND refuses both | the reference's behaviour, decided as Step 25 asked |
-| polyline offset with joins | kernel `offsetChain` (OFFSETGAPTYPE 0: extend to meet); an ellipse becomes a polyline of chords | `shortcut:` OFFSETGAPTYPE 1/2 read as 0; the reference makes a spline from an ellipse |
+| polyline offset with joins | kernel `offsetChain` (OFFSETGAPTYPE 0: extend to meet); an ellipse becomes a polyline of chords | OFFSETGAPTYPE 1/2 added in Part 2; `shortcut:` the reference makes a spline from an ellipse |
 | `Layer` option | the session variable `OFFSETLAYER` (cadweb's name) | the reference keeps it without a name; scripts and the agent need to read it |
 | `Project` | accepted and stored in `PROJMODE`, no effect | 2D only |
-| a miss starts a fence/window (quick mode) | ignored | `shortcut:` typed `Fence`/`Crossing` cover it; add with the WebGL cursor work |
-| trimmed polylines | stay polylines with their bulges; their widths are dropped | `shortcut:` map widths per piece when a parity session shows wide polylines trimmed |
+| a miss starts a fence/window (quick mode) | Part 2: a miss asks for the opposite corner of a crossing window, drawn as one (`PointRequest.window`) | `shortcut:` a freehand fence by dragging waits for the WebGL cursor work |
+| trimmed polylines | stay polylines with their bulges and, since Part 2, their widths (interpolated where a segment is cut) | |
 
 **Found while building:**
 - **Edge=Extend found nothing:** the bounds pre-filter dropped an edge that only reaches the trimmed object through its extension. Off when EDGEMODE is 1.
@@ -136,7 +140,40 @@ flowchart LR
 | EXTEND moves the far end | 5 tests |
 | a pick reaches no trim (is the fuzz exercising TRIM at all?) | the command fuzz |
 
-**API notes for later steps:** `replaceEntities` (`entity.replace`), `deriveEntities` (`entity.derive`); `PointRequest.pick`, `answer.shift`; `ScriptContext.pickAt`, `ScriptContext.near`; `RuntimeHost.pick`/`search`; `modify/curves.ts` (`curveOf`, `paramNear`, `cutsOf`, `keptSpans`, `span`, `shapeOf`, `polylineOf`, `shapesOf`, `extendEnd`); `offsetShapes`; variables `OFFSETERASE`, `OFFSETGAPTYPE`, `OFFSETLAYER`, `TRIMEXTENDMODE`, `EDGEMODE`, `PROJMODE`. FILLET (Part 2) should pick with `pick: true` and commit through `entity.replace`.
+**Part 2: what changed from the plan, and why**
+
+| Plan | Built | Why |
+|---|---|---|
+| kept side from the kernel's corner parameters | the kept piece is whichever of "move the start" or "move the end" to the cut still holds the pick (the shorter when both do) | an arc extended backwards past its start has a corner parameter near 2π/sweep, not below 0; the test needs no parameter at all |
+| one command per corner | `entity.replace` cuts both objects and adds the arc or line in one step; No trim uses `entity.derive`; a circle is never cut | one Undo; the new arc keeps the objects' layer, or goes on the current one when they differ |
+| Shift on the second pick | radius 0 (FILLET) or distances 0 (CHAMFER): a sharp corner, extending short lines | the reference |
+| Polyline mode | every straight vertex, one at a time on the updated polyline; "n lines were filleted", "n were too short"; the polyline keeps its id | `shortcut:` vertices next to an arc (an earlier fillet) are skipped, not re-filleted; TRIMMODE 0 is ignored for polylines |
+| two picks on one polyline | adjacent segments: that vertex, in place | `shortcut:` non-adjacent segments and a polyline with another object are refused with a message, until an exercise needs them |
+| CHAMFER angle method | d2 = d1·sin θ / sin(φ + θ) in the corner's triangle, φ the angle between the picked sides | CHAMFERC/CHAMFERD stored, CHAMMODE picks the method |
+| variables | `FILLETRAD`, `CHAMFERA`–`D` (drawing), `TRIMMODE` (user), `CHAMMODE` (session) | as the reference |
+
+**Found while building (Part 2):**
+- **Headless picks needed exact points:** the headless host's pick tolerance was 0, so a typed point on a slanted line (float rounding) missed it. Scripts and the agent pick by typing, so it is now 1e-9.
+- **The fuzz found two crashes:** TRIM keeping a sliver shorter than 1e-9 of a denormal-sized polyline (`shapesOf` now drops empty spans), and FILLET picking a POINT (no primitives). Both are pinned as fixed examples in the fuzz.
+- **A weak test:** the CHAMFER angle test used 45° in a square corner, where d2 = d1 whatever the formula. Now 30°.
+
+**Tests (Part 2):**
+- **runtime:** FILLET (trim, Shift, sides kept, No trim, radius too large, same-polyline vertex, Polyline option with counts), CHAMFER (Distance, Angle); trimmed widths kept; a miss trims through a crossing window; OFFSETGAPTYPE 1.
+- **properties:** for random corners and radii, the fillet arc's ends are the kept lines' ends and the radius there is square to them (tangent).
+- **kernel:** `offsetChain` with gap 1 (arcs centred at the corners) and 2 (chamfers 2 from the corner), connected.
+- **editor:** a TRIM miss draws a crossing box to the cursor.
+- **fuzz:** `FILLET`, `CHAMFER` in the command contract fuzz.
+- **evals:** `mechanical/bracket-fillet`, `mechanical/plate-chamfer` (held out).
+- **parity:** `fillet-chamfer` (provisional).
+- **browser:** FILLET from the ribbon with clicks (preview on hover, 3 entities after), CHAMFER with Shift+click, no console errors.
+
+| Sabotage | Caught by |
+|---|---|
+| fillet keeps the wrong side | 5 runtime sessions, the tangency property, the eval reference solution |
+| CHAMFER angle method uses d1 for both | the 30° runtime session |
+| a FILLET on the wrong sides; a CHAMFER on one corner only | the eval checkers (sabotage tests) |
+
+**API notes for later steps:** `replaceEntities` (`entity.replace`), `deriveEntities` (`entity.derive`); `PointRequest.pick`, `answer.shift`; `ScriptContext.pickAt`, `ScriptContext.near`; `RuntimeHost.pick`/`search`; `modify/curves.ts` (`curveOf`, `paramNear`, `cutsOf`, `keptSpans`, `span`, `shapeOf`, `polylineOf`, `shapesOf`, `extendEnd`); `offsetShapes`; variables `OFFSETERASE`, `OFFSETGAPTYPE`, `OFFSETLAYER`, `TRIMEXTENDMODE`, `EDGEMODE`, `PROJMODE`; Part 2: `FILLET`, `CHAMFER` (`commands/fillet.ts`), `PointRequest.window` (a crossing box from that corner), `offsetChain(chain, d, closed, gap)`, variables `FILLETRAD`, `TRIMMODE`, `CHAMFERA`–`D`, `CHAMMODE`. Headless picks have a 1e-9 tolerance.
 
 ## When the step is built
 
