@@ -54,6 +54,11 @@ const NAMES = [
   "DIVIDE",
   "MEASURE",
   "OVERKILL",
+  "COPYCLIP",
+  "CUTCLIP",
+  "COPYBASE",
+  "PASTECLIP",
+  "PASTEORIG",
 ];
 
 const coord = fc.oneof(

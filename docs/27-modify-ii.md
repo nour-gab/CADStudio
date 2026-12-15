@@ -75,13 +75,13 @@ flowchart LR
 
 ## Exit criteria
 
-- [ ] Every command in the table; P2 if time allows.
-- [ ] Clipboard round trip between tabs and to plain text.
+- [x] Every command in the table; P2 if time allows.
+- [x] Clipboard round trip between tabs and to plain text.
 
 
 ## How this step was built in the repo
 
-Built in parts, as Steps 25 and 26. **Part 1:** `COPY`, `ROTATE`, `SCALE`, `MIRROR` (task 1; `MOVE` already had its options). **Part 2:** `STRETCH`, `ARRAY` (tasks 2 and 3). **Part 3:** `BREAK`, `BREAKATPOINT`, `JOIN`, `EXPLODE`, `PEDIT` (task 4). **Part 4:** `LENGTHEN`, `ALIGN`, `DIVIDE`, `MEASURE`, `OVERKILL` (task 5). **Next:** the clipboard.
+Built in parts, as Steps 25 and 26. **Part 1:** `COPY`, `ROTATE`, `SCALE`, `MIRROR` (task 1; `MOVE` already had its options). **Part 2:** `STRETCH`, `ARRAY` (tasks 2 and 3). **Part 3:** `BREAK`, `BREAKATPOINT`, `JOIN`, `EXPLODE`, `PEDIT` (task 4). **Part 4:** `LENGTHEN`, `ALIGN`, `DIVIDE`, `MEASURE`, `OVERKILL` (task 5). **Part 5:** the clipboard (task 6).
 
 ```mermaid
 flowchart LR
@@ -229,6 +229,41 @@ flowchart LR
 | LENGTHEN the end away from the pick; ALIGN scaled; DIVIDE in 4; MEASURE from the far end; OVERKILL without combining | the eval checkers (sabotage tests) |
 
 **API notes (Part 4):** engine `align` (`ids`, `from`, `to`, `angle`, `factor`) and `points.create` (`pts`, `layerId`); `commands/lengthen.ts` (`lengthened(ctx, e, atStart, d)`); `modify/overkill.ts` (`overkill(entities, {tol, partial, endToEnd})`).
+
+**Part 5: the clipboard**
+
+```mermaid
+flowchart LR
+  CC["COPYCLIP · CUTCLIP · COPYBASE"] -->|"clipOf + writeClip"| TXT["text/plain<br/>999 comment: canonical JSON<br/>ENTITIES section: DXF"]
+  TXT -->|"copy event (Ctrl+C) or<br/>navigator.clipboard"| SYS["system clipboard"]
+  SYS -->|"paste event (Ctrl+V)"| RC["readClip<br/>(Zod; null for other text)"]
+  RC --> PC["PASTECLIP: insertion point<br/>PASTEORIG: the base, another drawing only"]
+  PC --> ENG["engine paste<br/>(new ids, layers by name, linetypes)"]
+```
+
+| Plan | Built | Why |
+|---|---|---|
+| text/plain DXF fragment plus a custom web format with canonical JSON | one text: a DXF group 999 comment holds `cadweb-clipboard` and the canonical JSON, then an `ENTITIES` section | a custom MIME format is not readable across tabs in every browser; DXF readers skip 999 comments, so the same text pastes into a text editor or another CAD program |
+| system clipboard through the Clipboard API | the browser's `copy`, `cut` and `paste` events: written and read synchronously through their `DataTransfer`; `navigator.clipboard.writeText` only when the command was typed | the events need no permission prompt; a typed COPYCLIP still pastes in the same tab |
+| PASTECLIP picks the insertion point | the COPYCLIP base is the lower-left of the objects' extents, COPYBASE asks for it; a preview follows the cursor | as the reference |
+| PASTEORIG | the original coordinates; refused in the drawing the objects came from | as the reference (it would land on the originals) |
+| layers | matched by name, ignoring case; a missing one is created with the source's colour and linetype, a missing linetype is loaded | as the reference; `shortcut:` a same-named layer's properties win, no "duplicate definitions" report |
+
+**Tests (Part 5):**
+- **unit:** `writeClip`/`readClip` round trip; foreign text, other JSON and a bad version are refused.
+- **runtime:** COPYCLIP then PASTECLIP into another drawing (new ids, the layer created, at the insertion point); CUTCLIP, COPYBASE, PASTEORIG refused at home and pasted in another drawing.
+- **property:** copy-paste between two engines gives the same geometry up to the translation, and every id is new.
+- **fuzz:** the five commands in the command contract fuzz.
+- **evals:** `mechanical/hole-paste`, `mechanical/hole-cut`, `architecture/sill-copybase`, `mechanical/hole-transfer` (held out). Tasks gain an optional `source` script that runs first in another drawing sharing the clipboard.
+- **parity:** `clipboard` (provisional).
+- **e2e:** a line selected in one browser context, the copy event, the paste event in another context, a click: the line is pasted. `shortcut:` the clipboard events are dispatched by the test; whether Ctrl+C raises them is the browser's job and is checked by hand.
+
+| Sabotage | Caught by |
+|---|---|
+| pasted entities keep the source ids | the copy-paste property ("every id is new") |
+| PASTECLIP at the centre instead of the base; CUTCLIP pasted back in place; COPYCLIP instead of COPYBASE; PASTECLIP instead of PASTEORIG | the eval checkers (sabotage tests) |
+
+**API notes (Part 5):** `@cadweb/doc-model` `ClipSchema`, `clipOf(doc, ids, base)`, `writeClip(clip)`, `readClip(text)`; engine `paste` (`clip`, `to`); runtime effect `{kind: "clipboard", text}`, `ScriptContext.clipboard()`, `RuntimeHost.clipboard` (`write`, `read`); `headlessRuntime(engine, {clipboard})`; `EditorOptions.clipboard`; Step 30's DXF writer can start from `dxfEntity`.
 
 ## When the step is built
 

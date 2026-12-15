@@ -1,6 +1,7 @@
 import { APP_COMMANDS } from "./commands/app";
 import { ARC } from "./commands/arc";
 import { ARRAY, ARRAYPATH, ARRAYPOLAR, ARRAYRECT } from "./commands/array";
+import { COPYBASE, COPYCLIP, CUTCLIP, PASTECLIP, PASTEORIG } from "./commands/clipboard";
 import { POINT, PTYPE, RAY, XLINE } from "./commands/construct";
 import { CIRCLE, LINE } from "./commands/draw";
 import { BREAK, BREAKATPOINT, EXPLODE, JOIN } from "./commands/edit";
@@ -55,6 +56,11 @@ export const COMMANDS: readonly CommandDef[] = [
   DIVIDE,
   MEASURE,
   OVERKILL,
+  COPYCLIP,
+  CUTCLIP,
+  COPYBASE,
+  PASTECLIP,
+  PASTEORIG,
   ERASE,
   OFFSET,
   TRIM,

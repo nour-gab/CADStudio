@@ -1,6 +1,8 @@
 import { type RibbonButton, ribbonPanels } from "@cadweb/commands";
+import { readClip } from "@cadweb/doc-model";
 import type { DrawingMeta } from "@cadweb/engine";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { appClipboard } from "./clipboard";
 import { type Controller, type MenuItem, opensCommandBar, THEMES, TOGGLES } from "./controller";
 import { type Doc, Documents } from "./documents";
 import { typedFor } from "./keymap";
@@ -230,6 +232,33 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
       session.keyUp(keyOf(e));
     };
     const onBlur = () => session.pointerCancel(); // alt-tab mid-pan, Space released elsewhere
+    // Ctrl+C, Ctrl+X, Ctrl+V (and the browser's menu) arrive as clipboard events: the only way to
+    // read and write the system clipboard synchronously, so a copy in one tab pastes in another.
+    // Text being copied or pasted in the command line stays the browser's.
+    const typing = (e: Event) =>
+      e.target instanceof HTMLInputElement && e.target.selectionStart !== e.target.selectionEnd;
+    const onCopy = (name: "_COPYCLIP" | "_CUTCLIP") => (e: ClipboardEvent) => {
+      if (typing(e) || !e.clipboardData) return;
+      e.preventDefault();
+      appClipboard.event = e.clipboardData;
+      try {
+        session.run([name]);
+      } finally {
+        appClipboard.event = null;
+      }
+    };
+    const copy = onCopy("_COPYCLIP");
+    const cut = onCopy("_CUTCLIP");
+    const paste = (e: ClipboardEvent) => {
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (e.target instanceof HTMLInputElement && !readClip(text)) return; // typed text: the input's
+      e.preventDefault();
+      if (readClip(text)) appClipboard.text = text;
+      session.run(["_PASTECLIP"]);
+    };
+    document.addEventListener("copy", copy);
+    document.addEventListener("cut", cut);
+    document.addEventListener("paste", paste);
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
@@ -237,6 +266,9 @@ function Workspace({ docs, ws }: { docs: Documents; ws: WorkspaceStore }) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
+      document.removeEventListener("copy", copy);
+      document.removeEventListener("cut", cut);
+      document.removeEventListener("paste", paste);
     };
   }, [session]);
 

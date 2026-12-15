@@ -2,6 +2,7 @@ import { type Preferences, Vars } from "@cadweb/commands";
 import { Editor } from "@cadweb/editor";
 import type { Engine } from "@cadweb/engine";
 import { createCamera, Viewport } from "@cadweb/view";
+import { appClipboard } from "./clipboard";
 import { Controller } from "./controller";
 
 const PREFIX = "cadweb.var.";
@@ -34,7 +35,7 @@ export const storagePreferences = (storage: Storage | undefined): Preferences =>
  * them. Each open drawing has its own (Documents keeps the list); nothing else holds drawing state.
  */
 export const createController = (engine: Engine, prefs: Preferences): Controller => {
-  const editor = new Editor({ engine, vars: new Vars(prefs) });
+  const editor = new Editor({ engine, vars: new Vars(prefs), clipboard: appClipboard });
   // First visit: follow the system's light or dark setting; after that the student's choice.
   if (
     prefs.load("COLORTHEME") === undefined &&

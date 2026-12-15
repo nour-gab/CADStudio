@@ -1,5 +1,11 @@
-import type { Entity } from "@cadweb/doc-model";
-import { createLayer, memorySink, setCurrentLayer } from "@cadweb/engine";
+import { createDrawing, type Entity } from "@cadweb/doc-model";
+import {
+  createLayer,
+  createLine,
+  memorySink,
+  sequentialIds,
+  setCurrentLayer,
+} from "@cadweb/engine";
 import { createTestEngine } from "@cadweb/engine/testkit";
 import type { Vec2 } from "@cadweb/geometry";
 import fc from "fast-check";
@@ -972,5 +978,97 @@ describe("Step 27: LENGTHEN, ALIGN, DIVIDE, MEASURE, OVERKILL", () => {
       "",
     );
     expect(t.geo()).toHaveLength(2);
+  });
+});
+
+describe("Step 27: the clipboard", () => {
+  /** Two drawings in two runtimes, one clipboard: what two browser tabs share. */
+  const pair = () => {
+    let text: string | null = null;
+    const clipboard = {
+      write: (t: string) => {
+        text = t;
+      },
+      read: () => text,
+    };
+    // like two browser tabs: two drawings, ids that never repeat across them
+    const mk = (name: string) => {
+      const engine = createTestEngine({
+        sink: memorySink(),
+        ids: sequentialIds(name),
+        drawing: createDrawing(name),
+      });
+      const rt = headlessRuntime(engine, { vars: new Vars(), clipboard });
+      return {
+        engine,
+        rt,
+        type: (...xs: string[]) => {
+          for (const x of xs) rt.submit(x);
+        },
+      };
+    };
+    return [mk("a"), mk("b")] as const;
+  };
+
+  it("COPYCLIP then PASTECLIP in another drawing: new ids, layers created, at the insertion point", () => {
+    const [a, b] = pair();
+    a.engine.execute(createLayer({ name: "Holes", color: 1, linetype: "CONTINUOUS" }));
+    const id = Object.values(a.engine.doc.layers).find((l) => l.name === "Holes")?.id as string;
+    a.engine.execute(setCurrentLayer({ id }));
+    a.type("CIRCLE", "10,10", "2", "LINE", "8,8", "20,8", "");
+    a.type("COPYCLIP", "ALL", "");
+    b.type("PASTECLIP", "100,100");
+    const got = b.engine.doc.entities.values();
+    expect(got.map((e) => e.type)).toEqual(["circle", "line"]);
+    // the base point is the lower-left corner (8,8): it lands on 100,100
+    expect((got[0] as Extract<Entity, { type: "circle" }>).c).toEqual([102, 102]);
+    const holes = Object.values(b.engine.doc.layers).find((l) => l.name === "Holes");
+    expect(holes?.color).toEqual({ kind: "aci", index: 1 });
+    expect(got.every((e) => e.layerId === holes?.id)).toBe(true);
+    const source = new Set(a.engine.doc.entities.ids());
+    expect(got.some((e) => source.has(e.id))).toBe(false);
+  });
+
+  it("CUTCLIP erases; COPYBASE uses the picked base; PASTEORIG only into another drawing", () => {
+    const [a, b] = pair();
+    a.type("LINE", "0,0", "10,0", "", "COPYBASE", "10,0", "5,0", "", "CUTCLIP", "5,0", "");
+    expect(a.engine.doc.entities.size).toBe(0);
+    a.type("PASTEORIG");
+    expect(a.rt.history.at(-1)).toBe(
+      "PASTEORIG pastes into a drawing other than the one the objects came from.",
+    );
+    b.type("PASTEORIG");
+    expect(
+      b.engine.doc.entities.values().map((e) => (e as Extract<Entity, { type: "line" }>).a),
+    ).toEqual([[0, 0]]);
+    b.type("PASTECLIP", "0,0"); // CUTCLIP's base is the lower-left corner: the line lands as it was
+    expect(b.engine.doc.entities.size).toBe(2);
+  });
+
+  it("copy and paste between two engines: equal up to the translation, every id new", () => {
+    const n = fc.integer({ min: -100, max: 100 });
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(n, n, n, n), { minLength: 1, maxLength: 5 }),
+        n,
+        n,
+        (ls, dx, dy) => {
+          const [a, b] = pair();
+          for (const [x1, y1, x2, y2] of ls)
+            if (x1 !== x2 || y1 !== y2) a.engine.execute(createLine({ a: [x1, y1], b: [x2, y2] }));
+          fc.pre(a.engine.doc.entities.size > 0);
+          a.type("COPYBASE", "0,0", "ALL", "");
+          b.type("PASTECLIP", `${dx},${dy}`);
+          const src = a.engine.doc.entities.values() as Extract<Entity, { type: "line" }>[];
+          const got = b.engine.doc.entities.values() as Extract<Entity, { type: "line" }>[];
+          expect(got.map((l) => [l.a[0] - dx, l.a[1] - dy, l.b[0] - dx, l.b[1] - dy])).toEqual(
+            src.map((l) => [l.a[0], l.a[1], l.b[0], l.b[1]]),
+          );
+          const ids = new Set(src.map((e) => e.id));
+          expect(got.some((e) => ids.has(e.id))).toBe(false);
+        },
+      ),
+      { numRuns: 100 },
+    );
   });
 });

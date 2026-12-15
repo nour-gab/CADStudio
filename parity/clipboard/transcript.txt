@@ -1,0 +1,28 @@
+Command: CIRCLE
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 10,10
+Specify radius of circle or [Diameter]: 3
+Command: COPYCLIP
+Select objects: 13,10
+1 found
+Select objects:
+Command: PASTECLIP
+Specify insertion point: 37,7
+Command: PASTEORIG
+PASTEORIG pastes into a drawing other than the one the objects came from.
+Command: LINE
+Specify first point: 0,0
+Specify next point or [Undo]: 9,0
+Specify next point or [Undo]:
+Command: COPYBASE
+Specify base point: 9,0
+Select objects: 5,0
+1 found
+Select objects:
+Command: PASTECLIP
+Specify insertion point: 30,0
+Command: CUTCLIP
+Select objects: 40,13
+1 found
+Select objects:
+Command: PASTECLIP
+Specify insertion point: 60,0

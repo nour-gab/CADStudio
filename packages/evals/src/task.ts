@@ -57,6 +57,8 @@ export const TaskSchema = z.strictObject({
   split: z.enum(["train", "heldout"]),
   /** A `.scr` that builds the starting drawing ("" = empty). shortcut: no DXF fixtures until Step 30. */
   start: z.string(),
+  /** A `.scr` run first in another drawing that shares the clipboard (PASTEORIG between drawings). */
+  source: z.string().optional(),
   instruction: z.string().min(1),
   checker: z.string(),
   params: z.record(z.string(), z.unknown()),

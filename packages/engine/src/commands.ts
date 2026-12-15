@@ -1,6 +1,7 @@
 import {
   aci,
   CADWEB_LIN,
+  ClipSchema,
   currentLayerId,
   DEFAULT_LAYER_ID,
   type Drawing,
@@ -813,6 +814,47 @@ export const deriveEntities = defineCommand({
   },
 });
 
+// ---------- clipboard (Step 27) ----------
+/**
+ * PASTECLIP, PASTEORIG: the clipboard's objects with NEW ids, moved so its base point lands on
+ * `to`. A layer is matched by name (ignoring case); one the drawing lacks is created with the
+ * source's settings, and so is a linetype it lacks, as the reference does. One step.
+ */
+export const pasteClip = defineCommand({
+  name: "paste",
+  summary:
+    "Paste clipboard objects (COPYCLIP's format) with new ids so the clip's base point lands on to; missing layers and linetypes are created.",
+  args: z.strictObject({ clip: ClipSchema, to: Vec2Schema }),
+  build: (args, doc, { registry, ids }) => {
+    const ops: Op[] = [];
+    for (const lt of args.clip.linetypes)
+      if (!doc.linetypes[lt.name.toUpperCase()]) ops.push({ t: "linetype.load", linetype: lt });
+    const layerOf = new Map<string, string>();
+    for (const layer of args.clip.layers) {
+      const name = layer.name.toLowerCase();
+      const there = Object.values(doc.layers).find((l) => l.name.toLowerCase() === name);
+      if (there) layerOf.set(layer.id, there.id);
+      else {
+        const id = ids.next();
+        layerOf.set(layer.id, id);
+        ops.push({ t: "layer.create", layer: { ...layer, id } });
+      }
+    }
+    const t = translation(args.clip.base, args.to);
+    for (const e of args.clip.entities)
+      ops.push({
+        t: "entity.create",
+        entity: {
+          ...e,
+          ...registry.transform(e, t),
+          id: ids.next(),
+          layerId: layerOf.get(e.layerId) ?? currentLayerId(doc),
+        } as Entity,
+      });
+    return ops;
+  },
+});
+
 // ---------- drawing variables ----------
 export const setVar = defineCommand({
   name: "var.set",
@@ -852,6 +894,7 @@ const factories = [
   updateEntities,
   replaceEntities,
   deriveEntities,
+  pasteClip,
   loadLinetype,
   setVar,
 ] as const;

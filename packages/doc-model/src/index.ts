@@ -1,4 +1,5 @@
 export * from "./canonical";
+export * from "./clipboard";
 export * from "./color";
 export * from "./default-registry";
 export * from "./draw-order";

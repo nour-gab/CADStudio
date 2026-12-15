@@ -363,4 +363,37 @@ describe.skipIf(!found)(`the web app in a real browser (${found?.kind ?? "none f
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("select a line, Ctrl+C in one tab, Ctrl+V in another, click: the line is pasted there (Step 27)", async () => {
+    const a = await open();
+    const b = await open(); // another browser context: its own drawing and storage, like a second tab
+    await a.page.keyboard.type("L");
+    await a.page.keyboard.press("Enter");
+    await a.page.mouse.click(a.centre.x, a.centre.y);
+    await a.page.mouse.click(a.centre.x + 120, a.centre.y - 60);
+    await a.page.keyboard.press("Escape");
+    await a.page.mouse.click(a.centre.x + 60, a.centre.y - 30);
+    await a.page.waitForSelector('svg path[stroke="#89b4fa"], svg path[stroke="#1e66f5"]');
+    // shortcut: the clipboard events are dispatched, not raised by Ctrl+C (headless browsers do
+    // not reliably turn key chords into clipboard events); covered by hand in a real browser.
+    const text = await a.page.evaluate(() => {
+      // Firefox gives the event its own copy of the DataTransfer: read it back from the event
+      const e = new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true });
+      document.dispatchEvent(e);
+      return e.clipboardData?.getData("text/plain") ?? "";
+    });
+    expect(text).toMatch(/^999\ncadweb-clipboard /);
+    await b.page.evaluate((t) => {
+      const e = new ClipboardEvent("paste", { clipboardData: new DataTransfer(), bubbles: true });
+      e.clipboardData?.setData("text/plain", t);
+      document.dispatchEvent(e);
+    }, text);
+    await shows(b.page, "hint", "Specify insertion point:");
+    await b.page.mouse.click(b.centre.x - 100, b.centre.y);
+    await shows(b.page, "count", "1 entity");
+    await shows(a.page, "count", "1 entity");
+    expect([...a.errors, ...b.errors]).toEqual([]);
+    await a.page.close();
+    await b.page.close();
+  });
 });

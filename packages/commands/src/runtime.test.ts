@@ -358,7 +358,13 @@ describe("spike: the hardest P0 prompt flow fits the runtime", () => {
 describe("autocomplete", () => {
   it("by prefix of a name or alias, commands before system variables, each once", () => {
     expect(completions(defaultCommands, "ci")).toEqual(["CIRCLE", "CIRCLERAD"]);
-    expect(completions(defaultCommands, "co")).toEqual(["COPY", "COLORTHEME", "COPYMODE"]);
+    expect(completions(defaultCommands, "co")).toEqual([
+      "COPY",
+      "COPYCLIP",
+      "COPYBASE",
+      "COLORTHEME",
+      "COPYMODE",
+    ]);
     expect(completions(defaultCommands, "pl")).toEqual(["PLINE", "PLINEWID"]); // PL and POLYLINE both lead to PLINE once
     expect(completions(defaultCommands, "'set")).toEqual(["SETVAR"]);
     expect(completions(defaultCommands, " ")).toEqual([]);

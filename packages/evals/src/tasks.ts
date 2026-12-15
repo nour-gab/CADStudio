@@ -1332,4 +1332,76 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "OVERKILL ALL  \n",
   },
+  {
+    id: "mechanical/hole-paste",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "CIRCLE 10,10 3\n",
+    instruction:
+      "Copy the hole to the clipboard and paste a second one centred at 40,10 (the clipboard's base point is the lower-left corner of what was copied).",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "circle", c: [10, 10], r: 3 },
+        { type: "circle", c: [40, 10], r: 3 },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "COPYCLIP 13,10  PASTECLIP 37,7\n",
+  },
+  {
+    id: "mechanical/hole-cut",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "LINE 0,0 20,0 \nCIRCLE 50,50 5\n",
+    instruction: "The hole is in the wrong place. Cut it and paste it centred at 10,10.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [20, 0] },
+        { type: "circle", c: [10, 10], r: 5 },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "CUTCLIP 55,50  PASTECLIP 5,5\n",
+  },
+  {
+    id: "architecture/sill-copybase",
+    discipline: "architecture",
+    difficulty: 2,
+    split: "train",
+    start: "LINE 0,0 9,0 \n",
+    instruction:
+      "Copy the window sill with its right end as the base point, and paste a second sill whose right end is at 30,0.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [9, 0] },
+        { type: "line", a: [21, 0], b: [30, 0] },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "COPYBASE 9,0 5,0  PASTECLIP 30,0\n",
+  },
+  {
+    id: "mechanical/hole-transfer",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "heldout",
+    source: "CIRCLE 25,15 4\nCOPYCLIP 29,15  \n",
+    start: "LINE 0,0 50,0 \n",
+    instruction:
+      "The clipboard holds a hole copied from another drawing. Paste it here at the coordinates it had there.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "line", a: [0, 0], b: [50, 0] },
+        { type: "circle", c: [25, 15], r: 4 },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "PASTEORIG\n",
+  },
 ].map((t) => TaskSchema.parse(t));

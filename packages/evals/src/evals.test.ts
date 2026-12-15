@@ -184,6 +184,12 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
     fails("architecture/joist-marks", "MEASURE 99,0 40\n", /missing: point/);
     fails("mechanical/edge-cleanup", "OVERKILL ALL  P N E N \n", /missing: line/);
   });
+  it("PASTECLIP at the centre, not the base; CUTCLIP pasted at the old place; COPYCLIP for COPYBASE; PASTECLIP for PASTEORIG", () => {
+    fails("mechanical/hole-paste", "COPYCLIP 13,10  PASTECLIP 40,10\n", /missing: circle/);
+    fails("mechanical/hole-cut", "CUTCLIP 55,50  PASTECLIP 45,45\n", /missing: circle/);
+    fails("architecture/sill-copybase", "COPYCLIP 5,0  PASTECLIP 30,0\n", /missing: line/);
+    fails("mechanical/hole-transfer", "PASTECLIP 0,0\n", /missing: circle/);
+  });
   it("Ttr: the circle in the opposite corner", () => {
     fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
   });

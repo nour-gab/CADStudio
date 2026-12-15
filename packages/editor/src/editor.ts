@@ -11,6 +11,7 @@ import {
   OSNAP_OFF,
   polarAngles,
   Runtime,
+  type RuntimeHost,
   type ShellAction,
   type SnapKind,
   Snapper,
@@ -47,6 +48,8 @@ export type EditorOptions = {
   gridSize?: number;
   /** How close (in screen pixels) the cursor must be to snap to or select something (PICKBOX). */
   tolerancePx?: number;
+  /** The app's clipboard (COPYCLIP, PASTECLIP); absent: the runtime keeps one of its own. */
+  clipboard?: RuntimeHost["clipboard"];
 };
 
 export type PointerEventInput = {
@@ -134,6 +137,7 @@ export class Editor {
         select: (ids) => this.selection.set(ids),
         tolerance: () => this.#tolerance(),
         shell: (action) => this.shell?.(action) ?? false,
+        ...(opts.clipboard && { clipboard: opts.clipboard }),
         snap: (p, kind, from) =>
           snapTyped(
             {

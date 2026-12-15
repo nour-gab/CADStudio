@@ -139,6 +139,8 @@ export type ShellAction =
 export type Effect =
   | { readonly kind: "shell"; readonly action: ShellAction }
   | { readonly kind: "select"; readonly ids: readonly string[] }
+  /** Put text on the clipboard (COPYCLIP: `writeClip`'s DXF fragment). */
+  | { readonly kind: "clipboard"; readonly text: string }
   | { readonly kind: "commit"; readonly command: Command }
   /** Take back this command's own last commit (`Undo` inside LINE). */
   | { readonly kind: "undoOwn" }
@@ -164,6 +166,8 @@ export type ScriptContext = {
   pickAt(p: Vec2): string | null;
   /** Ids whose bounds may overlap `box` (every id for null), in draw order: a broad phase. */
   near(box: BBox | null): readonly string[];
+  /** The clipboard's text (PASTECLIP), null when empty. */
+  clipboard(): string | null;
 };
 export type Script = (ctx: ScriptContext) => Generator<Step, void, Reply>;
 
@@ -215,6 +219,11 @@ export interface RuntimeHost {
   search?(box: BBox): readonly string[];
   /** Direct distance entry: the direction the cursor (with ortho/polar) points from `base`. */
   direction?(base: Vec2): Vec2 | null;
+  /**
+   * The app's clipboard (the system's, kept in step by the browser's copy and paste events).
+   * Absent (the CLI, the evals): the runtime keeps one of its own.
+   */
+  clipboard?: { write(text: string): void; read(): string | null };
 }
 
 // ---------- the runtime ----------
@@ -328,6 +337,8 @@ export class Runtime {
   #failure: string | null = null;
   #last: string | null = null;
   #previous: string[] = [];
+  /** The clipboard when the host has none. */
+  #clip: string | null = null;
   /** The text being submitted came from the dynamic input tooltip (Step 24). */
   #dynamic = false;
 
@@ -341,6 +352,7 @@ export class Runtime {
       doc: () => host.engine.doc,
       layerId: () => host.layerId(),
       selection: () => host.selection(),
+      clipboard: () => (host.clipboard ? host.clipboard.read() : this.#clip),
       tolerance: () => host.tolerance(),
       pickAt: (p) => this.#pickAt(p),
       near: (box) => {
@@ -1239,6 +1251,10 @@ export class Runtime {
         return true;
       case "shell":
         return this.#host.shell?.(e.action) ?? false;
+      case "clipboard":
+        this.#clip = e.text;
+        this.#host.clipboard?.write(e.text);
+        return true;
       case "select":
         this.#host.select?.(e.ids);
         frame.consumed = false; // a command that selects (QSELECT, SELECTSIMILAR) leaves its result

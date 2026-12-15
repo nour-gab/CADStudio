@@ -24,6 +24,8 @@ export const headlessRuntime = (
     selection?: () => readonly string[];
     /** Stands in for the app (tests): files, palettes, view. Absent: those commands say so. */
     shell?: (action: ShellAction) => boolean;
+    /** A clipboard shared with another runtime (copy in one drawing, paste in another). */
+    clipboard?: RuntimeHost["clipboard"];
   } = {},
 ): Runtime => {
   let selected: readonly string[] = []; // no screen: QSELECT and SELECTSIMILAR select here
@@ -38,6 +40,7 @@ export const headlessRuntime = (
     // a typed point on a slanted line is off it by float rounding: still a pick
     tolerance: () => 1e-9,
     ...(opts.shell && { shell: opts.shell }),
+    ...(opts.clipboard && { clipboard: opts.clipboard }),
     snap: (p, kind, from) => {
       const doc = engine.doc;
       // shortcut: a scan instead of an index (one typed point at a time)
