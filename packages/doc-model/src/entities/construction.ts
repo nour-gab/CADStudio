@@ -10,6 +10,7 @@ import {
 } from "@cadweb/geometry";
 import type { EntityKind, PropertyField } from "../registry";
 import type { Point, Ray, Xline } from "../schema";
+import { stretchAt } from "./grips";
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const coord = (key: string, label: string, value: number): PropertyField => ({
@@ -30,6 +31,7 @@ export const pointKind: EntityKind<Point> = {
   primitives: () => [],
   grips: (e) => [e.p],
   stretchGrip: (_e, i, to) => (i === 0 ? { p: to } : null),
+  stretch: stretchAt("p"),
   properties: (e) => [
     coord("positionX", "Position X", e.p[0]),
     coord("positionY", "Position Y", e.p[1]),
@@ -83,6 +85,10 @@ const infiniteKind = <T extends Xline | Ray>(type: T["type"]): EntityKind<T> => 
     // shortcut: only the root grip (the reference adds two direction grips), until asked for
     grips: (e) => [e.base],
     stretchGrip: (_e, i, to) => (i === 0 ? patch({ base: to }) : null),
+    stretch: (e, inside, move) => {
+      const s = stretchAt("base")(e, inside, move);
+      return s && patch(s);
+    },
     properties: (e) => [
       coord("baseX", "Base point X", e.base[0]),
       coord("baseY", "Base point Y", e.base[1]),

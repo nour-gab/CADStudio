@@ -1,0 +1,58 @@
+Command: RECTANG
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]: 0,0
+Specify other corner point or [Area/Dimensions/Rotation]: 40,20
+Command: STRETCH
+Select objects to stretch by crossing-window or crossing-polygon...
+Select objects: C
+Specify first corner: 45,25
+Specify opposite corner: 35,-5
+1 found
+Select objects:
+Specify base point or [Displacement] <Displacement>: 0,0
+Specify second point or <use first point as displacement>: 10,0
+Command: CIRCLE
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]: 10,40
+Specify radius of circle or [Diameter]: 2
+Command: ARRAY
+Select objects: 12,40
+1 found
+Select objects:
+Enter array type [Rectangular/PAth/POlar] <Rectangular>: R
+Type = Rectangular  Associative = No
+Select grip to edit array or [COUnt/Spacing/COLumns/Rows/eXit] <eXit>: COU
+Enter the number of columns <4>: 3
+Enter the number of rows <3>: 2
+Select grip to edit array or [COUnt/Spacing/COLumns/Rows/eXit] <eXit>: S
+Specify the distance between columns <6.0000>: 10
+Specify the distance between rows <6.0000>: 10
+Select grip to edit array or [COUnt/Spacing/COLumns/Rows/eXit] <eXit>:
+Command: ARRAYPOLAR
+Select objects: 12,40
+1 found
+Select objects:
+Type = Polar  Associative = No
+Specify center point of array: 0,0
+Select grip to edit array or [Items/Angle between/Fill angle/ROTate items/eXit] <eXit>: I
+Enter number of items in array <6>: 4
+Select grip to edit array or [Items/Angle between/Fill angle/ROTate items/eXit] <eXit>: F
+Specify the angle to fill (+=ccw, -=cw) <360>: 90
+Select grip to edit array or [Items/Angle between/Fill angle/ROTate items/eXit] <eXit>: ROT
+Rotate arrayed items? [Yes/No] <Yes>: N
+Select grip to edit array or [Items/Angle between/Fill angle/ROTate items/eXit] <eXit>:
+Command: LINE
+Specify first point: 0,-10
+Specify next point or [Undo]: 0,-12
+Specify next point or [Undo]:
+Command: ARRAYPATH
+Select objects: 0,-11
+1 found
+Select objects:
+Type = Path  Associative = No
+Select path curve: 20,0
+Select grip to edit array or [Method/Items/Align items/eXit] <eXit>: M
+Enter path method [Divide/Measure] <Measure>: D
+Select grip to edit array or [Method/Items/Align items/eXit] <eXit>: I
+Enter number of items along path <47>: 3
+Select grip to edit array or [Method/Items/Align items/eXit] <eXit>: A
+Align arrayed items to the path? [Yes/No] <Yes>: N
+Select grip to edit array or [Method/Items/Align items/eXit] <eXit>:

@@ -1,11 +1,19 @@
+import type { Entity } from "@cadweb/doc-model";
 import type { Command } from "@cadweb/engine";
-import { copyEntities, mirrorEntities, rotateEntities, scaleEntities } from "@cadweb/engine";
+import {
+  copyEntities,
+  mirrorEntities,
+  rotateEntities,
+  scaleEntities,
+  stretchEntities,
+} from "@cadweb/engine";
 import { distance, type Vec2 } from "@cadweb/geometry";
 import { commandOrNull } from "../dry-run";
 import { editableIds } from "../editable";
 import { kw } from "../prompt";
 import type { CommandDef, Reply, ScriptContext, Step } from "../runtime";
 import { accepted, ask, commit, say } from "../script";
+import { matchesQuery } from "../select-query";
 import { MAX_PREVIEW_ENTITIES, objects } from "./modify";
 
 /*
@@ -339,5 +347,70 @@ export const MIRROR: CommandDef = {
     });
     if (e.kind !== "keyword" && e.kind !== "none") return;
     yield* run(ctx, make(b.p, !(e.kind === "keyword" && e.name === "Yes")));
+  },
+};
+
+/**
+ * STRETCH: the points inside the crossing windows and polygons move, the rest stay (the registry's
+ * per-type rule); objects picked one by one, outside every window, move whole, as the reference.
+ */
+export const STRETCH: CommandDef = {
+  name: "STRETCH",
+  aliases: ["S"],
+  summary: "Stretch objects: points inside a crossing window or polygon move, the rest stay.",
+  ribbon: { panel: "Modify", label: "Stretch" },
+  *script(ctx) {
+    // shortcut: a noun-verb set is cleared and asked again (the editor does not keep the window
+    // it was made with), until students preselect before STRETCH
+    if (ctx.selection().length > 0) yield { kind: "select", ids: [] };
+    yield* say("Select objects to stretch by crossing-window or crossing-polygon...");
+    const a = yield* ask({ kind: "selection", prompt: "Select objects" });
+    if (a.kind !== "selection") return;
+    const areas = (a.areas ?? []).map((pts) => [...pts]);
+    const doc = ctx.doc();
+    const ids = editableIds(a.ids, doc);
+    if (ids.length === 0) return;
+    const inArea = (id: string) =>
+      areas.some((pts) =>
+        matchesQuery(ctx.registry, doc.entities.get(id) as Entity, { kind: "cpolygon", pts }),
+      );
+    const stretch = ids.filter(inArea);
+    const whole = ids.filter((id) => !stretch.includes(id));
+    const make = (from: Vec2, to: Vec2, preview = false) => {
+      const s = live(ctx, stretch, preview);
+      const m = live(ctx, whole, preview);
+      if (s.length + m.length === 0 || (from[0] === to[0] && from[1] === to[1])) return null;
+      return commandOrNull(stretchEntities, { stretch: s, move: m, areas, from, to });
+    };
+    const b = yield* ask({
+      kind: "point",
+      prompt: "Specify base point",
+      keywords: [kw("Displacement")],
+      allowNone: true,
+      defaultText: "Displacement",
+    });
+    if (b.kind === "none" || b.kind === "keyword") {
+      const d = yield* ask({
+        kind: "point",
+        prompt: "Specify displacement",
+        allowNone: true,
+        defaultText: "0.0000,0.0000",
+        base: [0, 0],
+        preview: (p) => make([0, 0], p, true),
+      });
+      if (d.kind === "point") yield* run(ctx, make([0, 0], d.p));
+      return;
+    }
+    if (b.kind !== "point") return;
+    const from = b.p;
+    const c = yield* ask({
+      kind: "point",
+      prompt: "Specify second point or <use first point as displacement>",
+      allowNone: true,
+      base: from,
+      preview: (p) => make(from, p, true),
+    });
+    if (c.kind === "point") yield* run(ctx, make(from, c.p));
+    else if (c.kind === "none") yield* run(ctx, make([0, 0], from));
   },
 };

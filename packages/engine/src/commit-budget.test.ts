@@ -1,6 +1,6 @@
 import { createDrawing, DEFAULT_LAYER_ID, type Entity, EntityStore } from "@cadweb/doc-model";
 import { describe, expect, it } from "vitest";
-import { moveEntities } from "./commands";
+import { arrayEntities, moveEntities } from "./commands";
 import { createTestEngine } from "./testkit";
 
 /*
@@ -38,5 +38,23 @@ describe("commit budget at 100k entities", () => {
     }
     expect(engine.doc.entities.size).toBe(N);
     expect(median(times)).toBeLessThan(5);
+  });
+
+  it("ARRAY of 100 × 100 is one commit of ≤ 150 ms (best of 3), and one undo", () => {
+    const engine = createTestEngine({ drawing: { ...createDrawing("d"), entities: big() } });
+    const items = Array.from({ length: 10_000 }, (_, k) => ({
+      to: [(k % 100) * 3, Math.floor(k / 100) * 3] as [number, number],
+      angle: 0,
+    })).slice(1);
+    const times: number[] = [];
+    for (let run = 0; run < 3; run++) {
+      const t0 = performance.now();
+      engine.execute(arrayEntities({ ids: ["e000000"], base: [0, 0], items }));
+      times.push(performance.now() - t0);
+      expect(engine.doc.entities.size).toBe(N + 9_999);
+      engine.undo();
+    }
+    expect(engine.doc.entities.size).toBe(N);
+    expect(Math.min(...times)).toBeLessThan(150);
   });
 });

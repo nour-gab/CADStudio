@@ -18,7 +18,7 @@ import type { EntityKind, SnapPoint } from "../registry";
 import type { Polyline } from "../schema";
 import { curveTouchesBox, flips, requireConformal } from "./curves";
 import { polylineFields, setPolyline } from "./fields";
-import { polylineGrips, stretchPolyline } from "./grips";
+import { polylineGrips, stretchPolyline, stretchPolylineIn } from "./grips";
 
 const bulged = (e: Polyline): boolean => e.bulges?.some((b) => b !== 0) ?? false;
 const wide = (e: Polyline): boolean => e.widths?.some(([a, b]) => a > 0 || b > 0) ?? false;
@@ -132,6 +132,7 @@ export const polylineKind: EntityKind<Polyline> = {
   ],
   grips: polylineGrips,
   stretchGrip: stretchPolyline,
+  stretch: stretchPolylineIn,
   properties: polylineFields,
   setProperty: setPolyline,
   primitives: (e) =>

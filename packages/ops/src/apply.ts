@@ -233,12 +233,15 @@ export type ApplyManyResult = { doc: Drawing; inverse: Op[] };
  * so applying it with applyOps undoes the whole batch.
  */
 export const applyOps = (doc: Drawing, ops: readonly Op[]): ApplyManyResult => {
-  let current = doc;
+  // One transient store for the whole batch (each bucket copied once); `doc` is never changed,
+  // and a throw part way leaves only the transient to the garbage collector.
+  let current = ops.length > 1 ? { ...doc, entities: doc.entities.transient() } : doc;
   const inverses: Op[] = [];
   for (const op of ops) {
     const { doc: next, inverse } = applyOp(current, op);
     current = next;
     inverses.push(inverse);
   }
-  return { doc: current, inverse: inverses.reverse() };
+  const entities = current.entities.persistent();
+  return { doc: { ...current, entities }, inverse: inverses.reverse() };
 };

@@ -81,7 +81,7 @@ flowchart LR
 
 ## How this step was built in the repo
 
-Built in parts, as Steps 25 and 26. **Part 1:** `COPY`, `ROTATE`, `SCALE`, `MIRROR` (task 1; `MOVE` already had its options). **Next:** `STRETCH`, `ARRAY`, then `BREAK`/`JOIN`/`EXPLODE`/`PEDIT`, the rest, the clipboard.
+Built in parts, as Steps 25 and 26. **Part 1:** `COPY`, `ROTATE`, `SCALE`, `MIRROR` (task 1; `MOVE` already had its options). **Part 2:** `STRETCH`, `ARRAY` (tasks 2 and 3). **Next:** `BREAK`/`JOIN`/`EXPLODE`/`PEDIT`, the rest, the clipboard.
 
 ```mermaid
 flowchart LR
@@ -121,6 +121,47 @@ flowchart LR
 | one hole too few; MIRROR erasing the source; SCALE about the centre; ROTATE the wrong way | the eval checkers (sabotage tests) |
 
 **API notes for later steps:** `copyEntities` takes `count` (default 1); `AngleRequest.defaultText`; the runtime frame's `consumed` flag clears the host selection when a command ends, and a `select` effect after it keeps the new selection; the editor host implements `select`. `COPY`, `ROTATE`, `SCALE`, `MIRROR` live in `commands/transform.ts` and reuse `objects` and `MAX_PREVIEW_ENTITIES` from `modify.ts`.
+
+**Part 2: STRETCH and ARRAY**
+
+```mermaid
+flowchart LR
+  SEL["Select objects:<br/>C, CP, or a right-to-left drag"] -->|"answer: ids + areas"| ST["STRETCH"]
+  ST -->|"in an area"| RS["registry.stretch(e, inside, move)<br/>line ends · polyline vertices<br/>arc ends, height kept · centres"]
+  ST -->|"picked alone"| MV["moved whole"]
+  RS --> E1["engine entity.stretch: one commit"]
+  MV --> E1
+  AR["ARRAY · ARRAYRECT · ARRAYPOLAR · ARRAYPATH"] -->|"items: to + angle"| E2["engine array: one commit"]
+  E2 --> TS["applyOps on a transient store<br/>(ADR 0019 amendment)"]
+```
+
+| Plan | Built | Why |
+|---|---|---|
+| vertex-in-window rule per type, in the registry | `EntityKind.stretch(e, inside, move)`: line ends; polyline vertices (bulges kept); an arc's ends keeping its height over the chord; circles, ellipses, points, XLINE/RAY move when their centre or base is inside | the reference's rules; `shortcut:` an elliptical arc moves whole by its centre |
+| the crossing window | the selection answer carries `areas`, every crossing window and polygon used (typed `C`, `CP`, a right-to-left box, or a dragged crossing box or lasso, which the editor reports with `noteCrossing`) | objects picked one by one, outside every area, move whole, as in the reference |
+| noun-verb STRETCH | the preselection is cleared and `Select objects:` asked | `shortcut:` the editor does not keep the window a preselection was made with |
+| `ARRAY` rectangular, polar, path | one prompt per type, "Select grip to edit array" with a subset of the reference's options, the whole array previewed; Enter commits all copies in one engine `array` command (items: where the base point lands and the turn) | not associative (`ARRAYCLASSIC`; associative arrays are blocks, Part 4); `shortcut:` no array grips, the options are typed |
+| polar | Items, Angle between, Fill angle, ROTate items | `shortcut:` the items' reference point is the selection's centre, not the last object's base point |
+| path | Method (Divide/Measure), Items, Align items; the originals stand at the path's start | as the reference's default base point |
+| 100 × 100 at 100k ≤ 150 ms | 360 ms at first: each create copied a ≈400-entry store bucket. `applyOps` now works on a transient store (each bucket copied once per commit): ≈22 ms | [ADR 0019 amendment](adr/0019-entity-store.md#amendment-step-27-transient-batches); `COPY` Array gains the same |
+
+**Tests (Part 2):**
+- **registry property:** STRETCH with every point inside equals a MOVE, with none inside changes nothing, for every entity type.
+- **runtime:** STRETCH (a crossing window, a line through it untouched, a picked object moved whole, `CP`, Displacement, an arc's height kept); ARRAY (defaults, COUnt, Spacing, COLumns Total, one Undo; polar turned and not over a fill angle; path Divide with Align).
+- **editor:** a crossing window dragged at `Select objects:` is the window STRETCH stretches in.
+- **store:** a transient batch changes only itself; the frozen store is immutable again.
+- **budget:** `ARRAY` of 100 × 100 at 100k entities, one commit, best of 3 under 150 ms.
+- **fuzz:** STRETCH and the four ARRAY commands in the command contract fuzz.
+- **evals:** `mechanical/plate-stretch`, `mechanical/hole-grid`, `mechanical/flange-bolts` (held out), `mechanical/slot-row`, `architecture/fence-posts`.
+- **parity:** `stretch-array` (provisional).
+
+| Sabotage | Caught by |
+|---|---|
+| STRETCH moves an entity fully inside the window by the wrong rule (a crossing entity left alone) | the registry property, the STRETCH runtime session |
+| the polar array's base point fixed when the command starts (found while building: ROTate items No put the copies off) | the polar runtime session |
+| a window round the whole plate; an array a step short, one hole short, posts every 20 | the eval checkers (sabotage tests) |
+
+**API notes (Part 2):** `EntityKind.stretch` / `registry.stretch`; engine `entity.stretch` (`stretch`, `move`, `areas`, `from`, `to`) and `array` (`ids`, `base`, `items: {to, angle}[]`); the selection answer's `areas`; `Runtime.noteCrossing(pts)`; `SelectAction.crossing`; `insidePolygon` and `boxPolygon` in `geometry`; `walker(curve)` in `modify/curves.ts` (length, point and direction at a distance: DIVIDE and MEASURE reuse it); `EntityStore.transient()` / `persistent()`.
 
 ## When the step is built
 

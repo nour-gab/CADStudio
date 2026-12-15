@@ -965,4 +965,178 @@ export const TASKS: readonly Task[] = [
     tolerance: 0.001,
     solution: "ROTATE 25,0  0,0 30\n",
   },
+  {
+    id: "mechanical/plate-stretch",
+    discipline: "mechanical",
+    difficulty: 1,
+    split: "train",
+    start: "RECTANG 0,0 40,20\n",
+    instruction:
+      "Make the plate 50 long instead of 40 by stretching its right side 10 to the right.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [0, 0],
+            [50, 0],
+            [50, 20],
+            [0, 20],
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "STRETCH C 45,25 35,-5  0,0 10,0\n",
+  },
+  {
+    id: "mechanical/hole-grid",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "train",
+    start: "CIRCLE 10,10 2\n",
+    instruction:
+      "Make a grid of these holes: 3 rows and 4 columns, 15 apart both ways, the given hole at the lower left.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "circle", c: [10, 10], r: 2 },
+        { type: "circle", c: [25, 10], r: 2 },
+        { type: "circle", c: [40, 10], r: 2 },
+        { type: "circle", c: [55, 10], r: 2 },
+        { type: "circle", c: [10, 25], r: 2 },
+        { type: "circle", c: [25, 25], r: 2 },
+        { type: "circle", c: [40, 25], r: 2 },
+        { type: "circle", c: [55, 25], r: 2 },
+        { type: "circle", c: [10, 40], r: 2 },
+        { type: "circle", c: [25, 40], r: 2 },
+        { type: "circle", c: [40, 40], r: 2 },
+        { type: "circle", c: [55, 40], r: 2 },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "ARRAYRECT 12,10  COU 4 3 S 15 15 \n",
+  },
+  {
+    id: "mechanical/flange-bolts",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "heldout",
+    start: "CIRCLE 0,0 30\nCIRCLE 20,0 3\n",
+    instruction:
+      "Pattern the bolt hole so there are 6 equally spaced holes around the flange centre.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        { type: "circle", c: [0, 0], r: 30 },
+        { type: "circle", c: [20.0, 0.0], r: 3 },
+        { type: "circle", c: [10.0, 17.320508076], r: 3 },
+        { type: "circle", c: [-10.0, 17.320508076], r: 3 },
+        { type: "circle", c: [-20.0, 0.0], r: 3 },
+        { type: "circle", c: [-10.0, -17.320508076], r: 3 },
+        { type: "circle", c: [10.0, -17.320508076], r: 3 },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "ARRAYPOLAR 23,0  0,0 I 6 \n",
+  },
+  {
+    id: "mechanical/slot-row",
+    discipline: "mechanical",
+    difficulty: 2,
+    split: "train",
+    start: "RECTANG 0,0 4,10\n",
+    instruction: "Make a row of 5 of these slots, 10 apart from left edge to left edge.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [0, 0],
+            [4, 0],
+            [4, 10],
+            [0, 10],
+          ],
+        },
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [10, 0],
+            [14, 0],
+            [14, 10],
+            [10, 10],
+          ],
+        },
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [20, 0],
+            [24, 0],
+            [24, 10],
+            [20, 10],
+          ],
+        },
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [30, 0],
+            [34, 0],
+            [34, 10],
+            [30, 10],
+          ],
+        },
+        {
+          type: "polyline",
+          closed: true,
+          pts: [
+            [40, 0],
+            [44, 0],
+            [44, 10],
+            [40, 10],
+          ],
+        },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "ARRAY 0,5  R COU 5 1 S 10 1 \n",
+  },
+  {
+    id: "architecture/fence-posts",
+    discipline: "architecture",
+    difficulty: 2,
+    split: "train",
+    start: "PLINE 0,0 100,0 100,50 \nCIRCLE 0,0 2\n",
+    instruction:
+      "Place a post (the circle) every 25 along the fence line, from its start to its end.",
+    checker: "shapes",
+    params: {
+      shapes: [
+        {
+          type: "polyline",
+          closed: false,
+          pts: [
+            [0, 0],
+            [100, 0],
+            [100, 50],
+          ],
+        },
+        { type: "circle", c: [0, 0], r: 2 },
+        { type: "circle", c: [25, 0], r: 2 },
+        { type: "circle", c: [50, 0], r: 2 },
+        { type: "circle", c: [75, 0], r: 2 },
+        { type: "circle", c: [100, 0], r: 2 },
+        { type: "circle", c: [100, 25], r: 2 },
+        { type: "circle", c: [100, 50], r: 2 },
+      ],
+    },
+    tolerance: 0.001,
+    solution: "ARRAYPATH 2,0  50,0 I 25  \n",
+  },
 ].map((t) => TaskSchema.parse(t));

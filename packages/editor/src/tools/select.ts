@@ -1,4 +1,4 @@
-import { type BBox, bboxOfPoints, distance, type Vec2 } from "@cadweb/geometry";
+import { type BBox, bboxOfPoints, boxPolygon, distance, type Vec2 } from "@cadweb/geometry";
 import type { BoxMode } from "../spatial/spatial-index";
 import { NO_PREVIEW, type Tool, type ToolContext, type ToolResult } from "./types";
 
@@ -41,9 +41,14 @@ const finishDrag = (
   if (!ctx.lasso || !ctx.polygonSelect || state.path.length < 3)
     return finishBox(state.start, end, state.shift, ctx);
   const pts = [...state.path, end];
+  const mode = lassoMode(pts);
   return {
     state: IDLE,
-    select: { ids: ctx.polygonSelect(pts, lassoMode(pts)), mode: state.shift ? "add" : "replace" },
+    select: {
+      ids: ctx.polygonSelect(pts, mode),
+      mode: state.shift ? "add" : "replace",
+      ...(mode === "crossing" && { crossing: pts }),
+    },
   };
 };
 
@@ -52,13 +57,18 @@ const finishBox = (
   end: Vec2,
   shift: boolean,
   ctx: ToolContext,
-): ToolResult<SelectState> => ({
-  state: IDLE,
-  select: {
-    ids: ctx.boxSelect(boxOf(start, end), modeOf(start, end)),
-    mode: shift ? "add" : "replace",
-  },
-});
+): ToolResult<SelectState> => {
+  const box = boxOf(start, end);
+  const mode = modeOf(start, end);
+  return {
+    state: IDLE,
+    select: {
+      ids: ctx.boxSelect(box, mode),
+      mode: shift ? "add" : "replace",
+      ...(mode === "crossing" && { crossing: boxPolygon(box) }),
+    },
+  };
+};
 
 /**
  * Click picks the entity under the cursor; shift-click toggles it; clicking empty space starts a

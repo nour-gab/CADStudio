@@ -3,6 +3,7 @@ import {
   type BBox,
   bboxContainsBox,
   bboxOfPoints,
+  insidePolygon,
   intersect,
   type Primitive,
   pointAt,
@@ -28,19 +29,7 @@ export type QueryContext = { readonly doc: Drawing; readonly registry: EntityReg
 export const pickable = (doc: Drawing, e: Entity): boolean =>
   layerShown(doc, e.layerId) && doc.layers[e.layerId]?.locked !== true;
 
-/** Even-odd rule; a point exactly on an edge counts as inside. */
-export const insidePolygon = (p: Vec2, poly: readonly Vec2[]): boolean => {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i] as Vec2;
-    const b = poly[j] as Vec2;
-    if (a[1] > p[1] !== b[1] > p[1]) {
-      const x = a[0] + ((p[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
-      if (p[0] < x) inside = !inside;
-    }
-  }
-  return inside;
-};
+export { insidePolygon };
 
 const segments = (pts: readonly Vec2[], closed: boolean): Primitive[] => {
   const out: Primitive[] = [];

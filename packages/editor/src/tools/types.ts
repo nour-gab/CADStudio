@@ -17,7 +17,14 @@ export type PointerInput = {
 export type KeyInput = { readonly type: "key"; readonly key: string };
 export type ToolInput = PointerInput | KeyInput;
 
-export type SelectAction = { readonly ids: string[]; readonly mode: SelectionMode } | "clear";
+export type SelectAction =
+  | {
+      readonly ids: string[];
+      readonly mode: SelectionMode;
+      /** A crossing box or lasso's outline: STRETCH stretches what lies inside it. */
+      readonly crossing?: readonly Vec2[];
+    }
+  | "clear";
 
 /** Read-only facts about the editor a tool may need. Tools never touch the engine directly. */
 export type ToolContext = {

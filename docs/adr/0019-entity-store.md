@@ -48,3 +48,12 @@ The bucketed store is 480× faster than the copy and 5× slower than a HAMT woul
 - Code reads entities with `doc.entities.get(id)`, `ids()`, `values()` or `for … of`, never `doc.entities[id]`; the type checker enforces it.
 - Whole-drawing iteration (layer delete's in-use check, `ALL`, a typed pick) pays the 23 ms sort once per version at 100k. If a hot path ever needs it every commit, keep the sorted ids incrementally (insert into the cached array) instead of re-sorting.
 - Vitest's `toEqual` compares stores by iteration, so drawings still compare by value in tests.
+
+## Amendment (Step 27): transient batches
+
+A commit of many entities (an `ARRAY` of 100 × 100) still copied a bucket per op: 10k creates at 100k entities took 360 ms, and so did `COPY` Array. `applyOps` now runs a batch on a **transient** store: each bucket is copied the first time the batch touches it, then changed in place; `persistent()` freezes it at the end. The source store never changes, and a throw part way drops only the transient.
+
+| Commit at 100k entities | Before | Transient |
+|---|---|---|
+| 1 entity | 0.056 ms | unchanged (one op: no transient) |
+| 10k creates (`ARRAY` 100 × 100) | ≈360 ms | ≈22 ms in `applyOps`, under the 150 ms budget for the whole commit |

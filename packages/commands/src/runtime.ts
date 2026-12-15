@@ -6,7 +6,7 @@ import {
   layerThawed,
 } from "@cadweb/doc-model";
 import type { Command, Engine } from "@cadweb/engine";
-import { type BBox, bboxOfPoints, distance, type Vec2 } from "@cadweb/geometry";
+import { type BBox, bboxOfPoints, boxPolygon, distance, type Vec2 } from "@cadweb/geometry";
 import { formatOpError, OpError, type Pick, type PickVia, type Run } from "@cadweb/ops";
 import { formatNumber, formatPrompt, type Keyword, kw, matchKeyword } from "./prompt";
 import { lastObject, type Query, runQuery } from "./select-query";
@@ -114,7 +114,12 @@ export type Answer =
   /** `at`: the point a distance or angle was given by (POLYGON's radius sets its rotation too). */
   | { readonly kind: "number"; readonly n: number; readonly at?: Vec2 }
   | { readonly kind: "keyword"; readonly name: string }
-  | { readonly kind: "selection"; readonly ids: readonly string[] }
+  /** `areas`: the crossing windows and polygons used, as corner points (STRETCH). */
+  | {
+      readonly kind: "selection";
+      readonly ids: readonly string[];
+      readonly areas?: readonly (readonly Vec2[])[];
+    }
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "none" };
 
@@ -250,6 +255,8 @@ type SelState = {
   removed: Set<string>;
   /** Each pick operation, for the `Undo` option. */
   ops: { added: string[]; removed: string[] }[];
+  /** The crossing windows and polygons, typed or dragged (STRETCH stretches what is in them). */
+  areas: Vec2[][];
 };
 
 /** `Select objects:` options, as the reference names them. */
@@ -769,14 +776,7 @@ export class Runtime {
    */
   #selectionInput(frame: Frame, raw: string): boolean {
     const r = frame.request as SelectionRequest;
-    frame.sel ??= {
-      remove: false,
-      single: r.single === true,
-      pending: null,
-      removed: new Set(),
-      ops: [],
-    };
-    const sel = frame.sel;
+    const sel = this.#selState(frame);
     const echo = () => this.#history.push(`${this.prompt}${raw}`);
     const last = this.#host.vars.get("LASTPOINT") as Vec2;
     const p = sel.pending;
@@ -808,7 +808,8 @@ export class Runtime {
       frame.sel = undefined;
       if (ids.length) this.#previous = ids;
       frame.consumed = true;
-      return this.#answer(frame, { kind: "selection", ids }, raw);
+      const areas = sel.areas.length ? { areas: sel.areas } : {};
+      return this.#answer(frame, { kind: "selection", ids, ...areas }, raw);
     }
     const typed = parseTypedPoint(raw, last);
     if (typed?.ok) {
@@ -893,6 +894,28 @@ export class Runtime {
     }
   }
 
+  #selState(frame: Frame): SelState {
+    frame.sel ??= {
+      remove: false,
+      single: (frame.request as SelectionRequest).single === true,
+      pending: null,
+      removed: new Set(),
+      ops: [],
+      areas: [],
+    };
+    return frame.sel;
+  }
+
+  /**
+   * A crossing window or polygon dragged with the mouse at `Select objects:` (the editor tells):
+   * remembered with the selection, as a typed C or CP is.
+   */
+  noteCrossing(pts: readonly Vec2[]): void {
+    const frame = this.#stack.at(-1);
+    if (frame?.request?.kind === "selection" && pts.length >= 3)
+      this.#selState(frame).areas.push([...pts]);
+  }
+
   /** The set being built: the host's (mouse) selection, plus typed picks, minus removals. */
   #currentSet(frame: Frame, sel: SelState): string[] {
     return [...new Set([...this.#host.selection(), ...frame.picked])].filter(
@@ -952,7 +975,9 @@ export class Runtime {
     else {
       const crossing = p.kind === "C" || (p.kind === "BOX" && b[0] < a[0]);
       q = { kind: crossing ? "crossing" : "window", box: bboxOfPoints([a, b]) };
+      if (crossing) sel.areas.push(boxPolygon(q.box));
     }
+    if (p.kind === "CP") sel.areas.push([...p.pts]);
     return this.#applyPick(frame, sel, runQuery(ctx, q));
   }
 

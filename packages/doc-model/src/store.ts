@@ -23,13 +23,53 @@ const EMPTY_BUCKET: Bucket = new Map();
 export class EntityStore implements Iterable<Entity> {
   static readonly EMPTY = new EntityStore(Array(BUCKETS).fill(EMPTY_BUCKET), 0);
 
-  readonly #buckets: readonly Bucket[];
-  readonly size: number;
+  readonly #buckets: Bucket[];
+  #size: number;
   #ids: readonly string[] | null = null;
+  /**
+   * A transient store (inside one transaction): the buckets it has already copied, which it may
+   * change in place. Null for a normal, immutable store.
+   */
+  #own: Set<number> | null = null;
 
   private constructor(buckets: readonly Bucket[], size: number) {
-    this.#buckets = buckets;
-    this.size = size;
+    this.#buckets = buckets as Bucket[];
+    this.#size = size;
+  }
+
+  get size(): number {
+    return this.#size;
+  }
+
+  /**
+   * A transient copy for a batch of changes (ADR 0019): each bucket is copied the first time a
+   * change touches it, then changed in place, so 10k creates copy each bucket once, not 10k
+   * times (an ARRAY of 100 × 100 at 100k entities: 350 ms to a few). `with` and `without` return
+   * the same store; `persistent()` ends the batch. This store is left as it was.
+   */
+  transient(): EntityStore {
+    const t = new EntityStore(this.#buckets.slice(), this.#size);
+    t.#own = new Set();
+    return t;
+  }
+
+  /** End a batch: an immutable store with the changes. The transient must not be used after. */
+  persistent(): EntityStore {
+    if (!this.#own) return this;
+    const s = new EntityStore(this.#buckets.slice(), this.#size);
+    this.#own = null;
+    this.#buckets.fill(EMPTY_BUCKET); // a use after the end finds nothing rather than a stale map
+    this.#size = 0;
+    return s;
+  }
+
+  /** Bucket i, writable: copied once in a transient store, the caller copies otherwise. */
+  #writable(i: number): Map<string, Entity> {
+    const old = this.#buckets[i] as Bucket;
+    if (this.#own?.has(i)) return old as Map<string, Entity>;
+    const copy = new Map(old);
+    this.#own?.add(i);
+    return copy;
   }
 
   static from(entities: Iterable<Entity> | Readonly<Record<string, Entity>>): EntityStore {
@@ -51,23 +91,34 @@ export class EntityStore implements Iterable<Entity> {
   /** A new store with `e` added or replaced (by its id). */
   with(e: Entity): EntityStore {
     const i = bucketOf(e.id);
-    const old = this.#buckets[i] as Bucket;
-    const bucket = new Map(old).set(e.id, e);
+    const added = this.#buckets[i]?.has(e.id) ? 0 : 1;
+    const bucket = this.#writable(i).set(e.id, e);
+    if (this.#own) {
+      this.#buckets[i] = bucket;
+      this.#size += added;
+      this.#ids = null;
+      return this;
+    }
     const buckets = this.#buckets.slice();
     buckets[i] = bucket;
-    return new EntityStore(buckets, this.size + (old.has(e.id) ? 0 : 1));
+    return new EntityStore(buckets, this.#size + added);
   }
 
   /** A new store without `id` (the same store if it is absent). */
   without(id: string): EntityStore {
     const i = bucketOf(id);
-    const old = this.#buckets[i] as Bucket;
-    if (!old.has(id)) return this;
-    const bucket = new Map(old);
+    if (!this.#buckets[i]?.has(id)) return this;
+    const bucket = this.#writable(i);
     bucket.delete(id);
+    if (this.#own) {
+      this.#buckets[i] = bucket;
+      this.#size -= 1;
+      this.#ids = null;
+      return this;
+    }
     const buckets = this.#buckets.slice();
     buckets[i] = bucket;
-    return new EntityStore(buckets, this.size - 1);
+    return new EntityStore(buckets, this.#size - 1);
   }
 
   /** Every id, bottom (oldest) first. */

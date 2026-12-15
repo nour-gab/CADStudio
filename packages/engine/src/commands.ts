@@ -18,6 +18,7 @@ import {
 import {
   add,
   distance,
+  insidePolygon,
   reflection,
   rotation,
   scale,
@@ -432,6 +433,36 @@ export const stretchGrips = defineCommand({
   },
 });
 
+/**
+ * STRETCH (Step 27): the points of each `stretch` entity inside one of the crossing `areas` move
+ * by from→to (the registry's per-type rule), the rest stay; the `move` entities (picked one by
+ * one, as the reference does) move whole. An entity with no point inside is left as it is.
+ */
+export const stretchEntities = defineCommand({
+  name: "entity.stretch",
+  summary:
+    "STRETCH: move the points of the stretch entities that lie inside any of the crossing areas (polygons) from from to to; the move entities move whole.",
+  args: z.strictObject({
+    stretch: z.array(id).default([]).describe("entities whose points inside the areas move"),
+    move: z.array(id).default([]).describe("entities that move whole"),
+    areas: z
+      .array(z.array(Vec2Schema).min(3))
+      .describe("crossing windows or polygons, each as its corner points"),
+    ...fromTo,
+  }),
+  build: (args, doc, { registry }) => {
+    const t = translation(args.from, args.to);
+    const inside = (p: Vec2) => args.areas.some((a) => insidePolygon(p, a));
+    const ops: Op[] = transform(doc, registry, args.move, t);
+    for (const entityId of args.stretch) {
+      if (args.move.includes(entityId)) continue;
+      const set = registry.stretch(requireEntity(doc, entityId), inside, t.point);
+      if (set) ops.push({ t: "entity.patch", id: entityId, set: set as Record<string, unknown> });
+    }
+    return ops;
+  },
+});
+
 // ---------- copy / delete ----------
 export const copyEntities = defineCommand({
   name: "copy",
@@ -462,6 +493,47 @@ export const copyEntities = defineCommand({
         };
       });
     }).flat();
+  },
+});
+
+/**
+ * ARRAY (Step 27): copies of the entities, one per item, each turned by its angle about `base`
+ * and moved so `base` lands on its `to` (an angle of 0 lands it exactly). Rectangular, polar and
+ * path arrays are all lists of items; the originals stay. Non-associative, as ARRAYCLASSIC.
+ */
+export const arrayEntities = defineCommand({
+  name: "array",
+  summary:
+    "Copy entities once per item: each copy turned by angle (radians, counter-clockwise) about base, then moved so base lands on to. The originals stay.",
+  args: z.strictObject({
+    ids,
+    base: Vec2Schema.describe("the point of the originals each item places"),
+    items: z
+      .array(
+        z.strictObject({
+          to: Vec2Schema.describe("where base lands for this copy"),
+          angle: finite.default(0).describe("turn of this copy about base, radians"),
+        }),
+      )
+      .min(1)
+      .max(100_000),
+  }),
+  build: (args, doc, { registry, ids }) => {
+    const sources = args.ids.map((entityId) => requireEntity(doc, entityId));
+    return args.items.flatMap(({ to, angle }) => {
+      const move = translation(args.base, to);
+      const t: Transform =
+        angle === 0
+          ? move
+          : {
+              point: (p) => move.point(rotation(angle, args.base).point(p)),
+              linear: rotation(angle).linear,
+            };
+      return sources.map((source) => ({
+        t: "entity.create" as const,
+        entity: { ...source, ...registry.transform(source, t), id: ids.next() } as Entity,
+      }));
+    });
   },
 });
 
@@ -722,7 +794,9 @@ const factories = [
   mirrorEntities,
   scaleEntities,
   stretchGrips,
+  stretchEntities,
   copyEntities,
+  arrayEntities,
   deleteEntities,
   createLayer,
   updateLayer,

@@ -55,6 +55,12 @@ export interface EntityKind<T extends Entity = Entity> {
   grips(e: T): Vec2[];
   /** The patch that drags grip `i` to `to`; null if that is not possible. */
   stretchGrip(e: T, i: number, to: Vec2): Partial<T> | null;
+  /**
+   * STRETCH (Step 27): move the entity's points that are `inside` the crossing window to
+   * `move(p)`, keep the others; the patch, or null when no point is inside. Each type decides its
+   * points: line ends, polyline vertices, arc ends (keeping the arc's height), a circle's centre.
+   */
+  stretch(e: T, inside: (p: Vec2) => boolean, move: (p: Vec2) => Vec2): Partial<T> | null;
   /** Geometry fields, in palette order (Step 22). */
   properties(e: T): PropertyField[];
   /** The patch that sets one editable field to `value`; null if the key or value is not allowed. */
@@ -82,6 +88,7 @@ export interface EntityRegistry {
   primitives(e: Entity): Primitive[];
   grips(e: Entity): Vec2[];
   stretchGrip(e: Entity, i: number, to: Vec2): Partial<Entity> | null;
+  stretch(e: Entity, inside: (p: Vec2) => boolean, move: (p: Vec2) => Vec2): Partial<Entity> | null;
   properties(e: Entity): PropertyField[];
   setProperty(e: Entity, key: string, value: number | boolean): Partial<Entity> | null;
   /** snapPoints within `r` of `p`, in snapPoints order. */
@@ -136,6 +143,7 @@ export const createRegistry = (kinds: readonly AnyKind[]): EntityRegistry => {
     primitives: (e) => get(e.type).primitives(e),
     grips: (e) => get(e.type).grips(e),
     stretchGrip: (e, i, to) => get(e.type).stretchGrip(e, i, to),
+    stretch: (e, inside, move) => get(e.type).stretch(e, inside, move),
     properties: (e) => get(e.type).properties(e),
     setProperty: (e, key, value) => get(e.type).setProperty(e, key, value),
     snapPointsNear: (e, p, r) => {

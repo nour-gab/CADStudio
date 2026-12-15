@@ -2,7 +2,7 @@ import { bboxOfPoints, distancePointToSegment, lerp, segmentIntersectsBox } from
 import type { EntityKind } from "../registry";
 import type { Line } from "../schema";
 import { lineFields, setLine } from "./fields";
-import { lineGrips, stretchLine } from "./grips";
+import { lineGrips, stretchLine, stretchLineIn } from "./grips";
 
 export const lineKind: EntityKind<Line> = {
   type: "line",
@@ -17,6 +17,7 @@ export const lineKind: EntityKind<Line> = {
   ],
   grips: lineGrips,
   stretchGrip: stretchLine,
+  stretch: stretchLineIn,
   properties: lineFields,
   setProperty: setLine,
   primitives: (e) => [{ kind: "segment", a: e.a, b: e.b }],

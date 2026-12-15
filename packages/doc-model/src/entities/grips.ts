@@ -127,3 +127,51 @@ export const stretchPolyline = (e: Polyline, i: number, to: Vec2): Partial<Polyl
   }
   return { pts };
 };
+
+/*
+ * STRETCH (Step 27): the points of an entity inside the crossing window move, the rest stay.
+ * `inside` says whether a point is in the window, `move` where a moved point lands. Null: no
+ * point of it is inside (the entity stays as it is).
+ */
+type Inside = (p: Vec2) => boolean;
+type Move = (p: Vec2) => Vec2;
+
+export const stretchLineIn = (e: Line, inside: Inside, move: Move): Partial<Line> | null => {
+  const [ia, ib] = [inside(e.a), inside(e.b)];
+  if (!ia && !ib) return null;
+  const a = ia ? move(e.a) : e.a;
+  const b = ib ? move(e.b) : e.b;
+  return distance(a, b) > 0 ? { a, b } : null;
+};
+
+/** Circles, ellipses, points, xlines: they move whole when their defining point is inside. */
+export const stretchAt =
+  <K extends string>(key: K) =>
+  (e: { readonly [k in K]: Vec2 }, inside: Inside, move: Move) =>
+    inside(e[key]) ? ({ [key]: move(e[key]) } as { [k in K]: Vec2 }) : null;
+
+/** An arc keeps its height over the chord (its sagitta) when one end moves, as the reference. */
+export const stretchArcIn = (e: Arc, inside: Inside, move: Move): Partial<Arc> | null => {
+  const p = arcPrim(e);
+  const [s, t] = [pointAt(p, 0), pointAt(p, 1)];
+  const [is, it] = [inside(s), inside(t)];
+  if (!is && !it) return null;
+  if (is && it) return { c: move(e.c) };
+  const height = (Math.tan(p.sweep / 4) * distance(s, t)) / 2;
+  const [s2, t2] = [is ? move(s) : s, it ? move(t) : t];
+  const chord = distance(s2, t2);
+  if (!(chord > 0)) return null;
+  const q = fromBulge(s2, t2, (2 * height) / chord);
+  if (q.kind !== "arc") return null;
+  return { c: q.c, r: q.r, start: normAngle(q.start), end: normAngle(q.start + q.sweep) };
+};
+
+/** A polyline's vertices inside move; bulges stay (each arc piece keeps its included angle). */
+export const stretchPolylineIn = (
+  e: Polyline,
+  inside: Inside,
+  move: Move,
+): Partial<Polyline> | null => {
+  if (!e.pts.some(inside)) return null;
+  return { pts: e.pts.map((p) => (inside(p) ? move(p) : p)) };
+};

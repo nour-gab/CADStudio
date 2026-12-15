@@ -3,6 +3,7 @@ import {
   type BBox,
   bulgeOf,
   clipSegmentToBox,
+  curveLength,
   distanceTo,
   intersect,
   type Primitive,
@@ -11,6 +12,7 @@ import {
   pointAt,
   reverse,
   TAU,
+  tangentAt,
   type Vec2,
   withEnd,
 } from "@cadweb/geometry";
@@ -269,4 +271,48 @@ export const extendEnd = (
   const prims = [...c.prims];
   prims[i] = atStart ? reverse(moved) : moved;
   return prims;
+};
+
+/**
+ * A finite curve walked by length (ARRAY Path, DIVIDE, MEASURE, LENGTHEN): its total length, and
+ * the point and direction at a distance s from its start (s clamped to [0, total]).
+ */
+export const walker = (c: Curve) => {
+  const lens = c.prims.map(curveLength);
+  const total = lens.reduce((a, b) => a + b, 0);
+  /** The primitive and its parameter t at length s (an ellipse's t by bisection: not linear). */
+  const at = (s: number): { p: Primitive; t: number } => {
+    let rest = Math.min(Math.max(s, 0), total);
+    for (let i = 0; i < c.prims.length; i++) {
+      const p = c.prims[i] as Primitive;
+      const l = lens[i] as number;
+      if (rest > l && i < c.prims.length - 1) {
+        rest -= l;
+        continue;
+      }
+      if (!(l > 0)) return { p, t: 0 };
+      if (p.kind !== "ellipse") return { p, t: Math.min(rest / l, 1) };
+      let [lo, hi] = [0, 1];
+      for (let k = 0; k < 60; k++) {
+        const mid = (lo + hi) / 2;
+        if (curveLength(piece(p, 0, mid)) < rest) lo = mid;
+        else hi = mid;
+      }
+      return { p, t: (lo + hi) / 2 };
+    }
+    return { p: c.prims[0] as Primitive, t: 0 };
+  };
+  return {
+    total,
+    point: (s: number): Vec2 => {
+      const { p, t } = at(s);
+      return pointAt(p, t);
+    },
+    /** The direction of travel at s, as an angle. */
+    angle: (s: number): number => {
+      const { p, t } = at(s);
+      const d = tangentAt(p, t);
+      return Math.atan2(d[1], d[0]);
+    },
+  };
 };

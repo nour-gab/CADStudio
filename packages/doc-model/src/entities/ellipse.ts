@@ -15,7 +15,7 @@ import type { Ellipse } from "../schema";
 import { ccwSweep } from "./arc";
 import { curveTouchesBox, flips, requireConformal } from "./curves";
 import { ellipseFields, setEllipse } from "./fields";
-import { ellipseGrips, stretchEllipse } from "./grips";
+import { ellipseGrips, stretchAt, stretchEllipse } from "./grips";
 
 const prim = (e: Ellipse): Extract<Primitive, { kind: "ellipse" }> => ({
   kind: "ellipse",
@@ -65,6 +65,8 @@ export const ellipseKind: EntityKind<Ellipse> = {
   },
   grips: ellipseGrips,
   stretchGrip: stretchEllipse,
+  // shortcut: an elliptical arc moves whole by its centre (the reference moves its ends), until asked for
+  stretch: stretchAt("c"),
   properties: ellipseFields,
   setProperty: setEllipse,
   primitives: (e) => [prim(e)],

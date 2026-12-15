@@ -1,5 +1,6 @@
 import { APP_COMMANDS } from "./commands/app";
 import { ARC } from "./commands/arc";
+import { ARRAY, ARRAYPATH, ARRAYPOLAR, ARRAYRECT } from "./commands/array";
 import { POINT, PTYPE, RAY, XLINE } from "./commands/construct";
 import { CIRCLE, LINE } from "./commands/draw";
 import { CHAMFER, FILLET } from "./commands/fillet";
@@ -11,7 +12,7 @@ import { PLINE } from "./commands/pline";
 import { PROPERTY_COMMANDS } from "./commands/props";
 import { QSELECT, SELECTSIMILAR } from "./commands/select";
 import { DONUT, ELLIPSE, POLYGON, RECTANG } from "./commands/shapes";
-import { COPY, MIRROR, ROTATE, SCALE } from "./commands/transform";
+import { COPY, MIRROR, ROTATE, SCALE, STRETCH } from "./commands/transform";
 import { EXTEND, TRIM } from "./commands/trim";
 import { REDO, SETVAR, U, UNDO } from "./commands/utility";
 import type { CommandDef, CommandLookup } from "./runtime";
@@ -35,6 +36,11 @@ export const COMMANDS: readonly CommandDef[] = [
   ROTATE,
   SCALE,
   MIRROR,
+  STRETCH,
+  ARRAY,
+  ARRAYRECT,
+  ARRAYPOLAR,
+  ARRAYPATH,
   ERASE,
   OFFSET,
   TRIM,

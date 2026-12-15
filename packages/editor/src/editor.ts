@@ -733,7 +733,8 @@ export class Editor {
     if (result.select === "clear") {
       if (!building) this.selection.clear();
     } else if (result.select) {
-      const { ids, mode } = result.select;
+      const { ids, mode, crossing } = result.select;
+      if (building && crossing) this.runtime.noteCrossing(crossing);
       this.selection.set(ids, this.#pickMode(mode, building));
       // The tool may remember an id from the press; its layer may have been hidden since.
       this.selection.prune(this.engine.doc);

@@ -58,7 +58,19 @@ describe("select tool", () => {
     expect(first.state.phase).toBe("corner");
     const both = drive("select", [ptr("down", [1, 1]), ptr("up", [1, 1]), ptr("down", [0, 5])]);
     expect(both.state.phase).toBe("idle");
-    expect(both.selects).toEqual([{ ids: [], mode: "replace" }]);
+    // right to left: a crossing box, which also says its outline (STRETCH, Step 27)
+    expect(both.selects).toEqual([
+      {
+        ids: [],
+        mode: "replace",
+        crossing: [
+          [0, 1],
+          [1, 1],
+          [1, 5],
+          [0, 5],
+        ],
+      },
+    ]);
   });
   it("a tiny wobble is still a click, a big move becomes a drag", () => {
     const wobble = drive("select", [ptr("down", [0, 0]), ptr("move", [2, 0])]);

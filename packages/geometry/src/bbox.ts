@@ -50,3 +50,35 @@ export const clampToBox = (b: BBox, p: Vec2): Vec2 => [
   Math.min(b.maxX, Math.max(b.minX, p[0])),
   Math.min(b.maxY, Math.max(b.minY, p[1])),
 ];
+
+/**
+ * Is `p` inside the polygon (even-odd rule)? A point exactly on an edge counts as inside, so a
+ * crossing window's own corners and edges are in it (STRETCH, `CPolygon`).
+ */
+export const insidePolygon = (p: Vec2, poly: readonly Vec2[]): boolean => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i] as Vec2;
+    const b = poly[j] as Vec2;
+    const cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    const within =
+      p[0] >= Math.min(a[0], b[0]) &&
+      p[0] <= Math.max(a[0], b[0]) &&
+      p[1] >= Math.min(a[1], b[1]) &&
+      p[1] <= Math.max(a[1], b[1]);
+    if (cross === 0 && within) return true;
+    if (a[1] > p[1] !== b[1] > p[1]) {
+      const x = a[0] + ((p[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1]);
+      if (p[0] < x) inside = !inside;
+    }
+  }
+  return inside;
+};
+
+/** A box as a polygon, counter-clockwise from its lower left corner. */
+export const boxPolygon = (b: BBox): Vec2[] => [
+  [b.minX, b.minY],
+  [b.maxX, b.minY],
+  [b.maxX, b.maxY],
+  [b.minX, b.maxY],
+];

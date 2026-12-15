@@ -878,3 +878,20 @@ describe("Step 27: what a command leaves selected", () => {
     expect(editor.selection.ids).toHaveLength(2);
   });
 });
+
+describe("Step 27: STRETCH with the mouse", () => {
+  it("a crossing window dragged right to left is the window STRETCH stretches in", () => {
+    const { editor } = make();
+    editor.engine.execute(createLine({ a: [0, 0], b: [100, 0] }));
+    editor.typed("_STRETCH");
+    drag(editor, [120, 20], [80, -20]); // crossing: around the right end only
+    editor.typed("");
+    click(editor, [100, 0]);
+    click(editor, [150, 0]);
+    expect([line(editor).a, line(editor).b]).toEqual([
+      [0, 0],
+      [150, 0],
+    ]);
+    expect(editor.runtime.prompt).toBe("Command: ");
+  });
+});

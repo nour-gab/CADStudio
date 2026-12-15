@@ -5,6 +5,7 @@ import {
   distanceToPrimitive,
   lerp,
   pointAt,
+  translation,
   type Vec2,
 } from "@cadweb/geometry";
 import fc from "fast-check";
@@ -218,6 +219,34 @@ describe("registry: every kind agrees with its own geometry", () => {
         );
       }),
       { numRuns: 2000 },
+    );
+  });
+});
+
+describe("registry: STRETCH (Step 27)", () => {
+  it("every point inside is a MOVE, no point inside changes nothing", () => {
+    fc.assert(
+      fc.property(arbEntity, pt, pt, (e, from, to) => {
+        const t = translation(from, to);
+        expect(reg.stretch(e, () => false, t.point)).toBeNull();
+        const all = reg.stretch(e, () => true, t.point);
+        const moved = { ...e, ...reg.transform(e, t) } as Entity;
+        if (e.type === "line" && e.a[0] === e.b[0] && e.a[1] === e.b[1]) return;
+        // arcs move their centre and keep their angles: equal up to the angle's rounding
+        const got = { ...e, ...all } as Entity;
+        if (got.type === "arc" && moved.type === "arc") {
+          expect(got.c).toEqual(moved.c);
+          const same = (x: number, y: number) =>
+            expect(Math.abs(Math.sin((x - y) / 2))).toBeLessThan(1e-9);
+          same(got.start, moved.start);
+          same(got.end, moved.end);
+        } else if (got.type === "xline" || got.type === "ray")
+          // MOVE renormalises the direction (rounding); STRETCH keeps it as it was
+          expect(got).toEqual({ ...moved, dir: e.type === got.type ? e.dir : got.dir });
+        // as JSON: a MOVE turns -0 into +0 (NumSchema does that in the engine anyway)
+        else expect(JSON.parse(JSON.stringify(got))).toEqual(JSON.parse(JSON.stringify(moved)));
+      }),
+      { numRuns: 1000 },
     );
   });
 });

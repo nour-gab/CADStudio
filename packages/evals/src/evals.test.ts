@@ -155,6 +155,17 @@ describe("sabotage: a nearly correct drawing fails its checker", () => {
     fails("mechanical/plate-scale", "SCALE 5,0  5,2.5 2\n", /missing: closed polyline/);
     fails("mechanical/arm-rotate", "ROTATE 25,0  0,0 -30\n", /missing: line/);
   });
+  it("STRETCH a window round the whole plate; an array a step short, a hole short, a post off", () => {
+    fails(
+      "mechanical/plate-stretch",
+      "STRETCH C 45,25 -5,-5  0,0 10,0\n",
+      /missing: closed polyline/,
+    );
+    fails("mechanical/hole-grid", "ARRAYRECT 12,10  COU 4 3 S 15 14 \n", /missing: circle/);
+    fails("mechanical/flange-bolts", "ARRAYPOLAR 23,0  0,0 I 5 \n", /missing: circle/);
+    fails("mechanical/slot-row", "ARRAY 0,5  R COU 4 1 S 10 1 \n", /missing: closed polyline/);
+    fails("architecture/fence-posts", "ARRAYPATH 2,0  50,0 I 20  \n", /missing: circle/);
+  });
   it("Ttr: the circle in the opposite corner", () => {
     fails("mechanical/corner-round-ttr", "CIRCLE T -10,0 0,-10 8\n", /missing: circle/);
   });

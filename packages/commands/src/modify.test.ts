@@ -540,3 +540,133 @@ describe("Step 27: COPY, ROTATE, SCALE, MIRROR", () => {
     );
   });
 });
+
+describe("Step 27: STRETCH", () => {
+  it("points inside the crossing window move; inside whole moves; a line through it stays", () => {
+    const s = setup();
+    s.type("RECTANG", "0,0", "10,10"); // right side inside the window
+    s.type("LINE", "12,4", "14,4", ""); // fully inside: moved
+    s.type("LINE", "5,20", "5,-20", ""); // left of the window: untouched
+    s.type("LINE", "11,-20", "11,20", ""); // crosses the window, no end inside: stays
+    s.type("STRETCH", "C", "15,12", "8,-2", "", "0,0", "5,0");
+    expect(s.geo()).toEqual([
+      [
+        "polyline",
+        [
+          [0, 0],
+          [15, 0],
+          [15, 10],
+          [0, 10],
+        ],
+        true,
+      ],
+      ["line", [17, 4], [19, 4]],
+      ["line", [5, 20], [5, -20]],
+      ["line", [11, -20], [11, 20]],
+    ]);
+    expect(s.rt.prompt).toBe("Command: ");
+  });
+
+  it("an object picked one by one moves whole; Displacement; a CPolygon", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "10,0", "", "LINE", "0,5", "10,5", "");
+    s.type("STRETCH", "5,5", "CP", "8,-1", "12,-1", "12,1", "8,1", "", "", "D", "0,3");
+    expect(s.geo()).toEqual([
+      ["line", [0, 0], [10, 3]],
+      ["line", [0, 8], [10, 8]],
+    ]);
+  });
+
+  it("an arc keeps its height over the chord when one end moves; a circle moves by its centre", () => {
+    const s = setup();
+    s.type("ARC", "-10,0", "0,10", "10,0"); // a half circle, height 10 over a chord of 20
+    s.type("CIRCLE", "20,0", "1");
+    s.type("STRETCH", "C", "25,2", "8,-2", "", "0,0", "10,0");
+    const [arc, circle] = s.ents() as [
+      Extract<Entity, { type: "arc" }>,
+      Extract<Entity, { type: "circle" }>,
+    ];
+    const ends = [arc.start, arc.end].map((a) => [
+      arc.c[0] + arc.r * Math.cos(a),
+      arc.c[1] + arc.r * Math.sin(a),
+    ]);
+    // chord from (20,0) to (-10,0): 30 long, still 10 high
+    const near = (p: number[] | undefined, q: number[]) => {
+      for (const [i, v] of (p ?? []).entries()) expect(v).toBeCloseTo(q[i] as number, 9);
+    };
+    near(ends[0], [20, 0]);
+    near(ends[1], [-10, 0]);
+    expect(arc.r - Math.abs(arc.c[1])).toBeCloseTo(10, 9);
+    expect(circle.c).toEqual([30, 0]);
+  });
+});
+
+describe("Step 27: ARRAY", () => {
+  const starts = (s: ReturnType<typeof setup>) =>
+    (s.ents() as Extract<Entity, { type: "line" }>[]).map((l) =>
+      l.a.map((v) => Math.round(v * 1e9) / 1e9 + 0),
+    );
+
+  it("rectangular: the default 4 × 3 at 1.5 × the size, COUnt, Spacing, one Undo", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "2,0", "", "ARRAY", "1,0", "", "", "");
+    expect(s.ents()).toHaveLength(12); // 4 columns × 3 rows; a line with no height: rows 3 apart
+    expect(starts(s)[11]).toEqual([9, 6]);
+    s.type("U");
+    s.type("ARRAYRECT", "1,0", "", "COU", "2", "3", "S", "5", "-10", "");
+    expect(starts(s)).toEqual([
+      [0, 0],
+      [5, 0],
+      [0, -10],
+      [5, -10],
+      [0, -20],
+      [5, -20],
+    ]);
+    s.type("U");
+    expect(s.ents()).toHaveLength(1);
+    s.type("ARRAYRECT", "1,0", "", "COL", "3", "T", "20", "R", "1", "1", "X");
+    expect(starts(s)).toEqual([
+      [0, 0],
+      [10, 0],
+      [20, 0],
+    ]);
+  });
+
+  it("polar: items around a centre, turned or not, over a fill angle", () => {
+    const s = setup();
+    s.type("LINE", "10,0", "12,0", "", "ARRAYPOLAR", "11,0", "", "0,0", "I", "4", "");
+    expect(starts(s)).toEqual([
+      [10, 0],
+      [0, 10],
+      [-10, 0],
+      [0, -10],
+    ]);
+    const t = setup();
+    t.type("LINE", "10,0", "12,0", "", "ARRAY", "11,0", "", "PO", "0,0", "I", "3", "F", "90");
+    t.type("ROT", "N", "");
+    const lines = t.ents() as Extract<Entity, { type: "line" }>[];
+    expect(lines).toHaveLength(3);
+    // not turned: every copy stays horizontal; the third lands a quarter turn round
+    for (const l of lines) expect(l.b[1] - l.a[1]).toBeCloseTo(0, 9);
+    expect(lines[2]?.a[0]).toBeCloseTo(-1, 9); // its centre (11,0) went to (0,11)
+  });
+
+  it("path: Measure fills the path; Divide spreads n items; Align turns them with the path", () => {
+    const s = setup();
+    s.type("LINE", "0,0", "0,1", "", "PLINE", "0,0", "10,0", "10,10", "");
+    s.type("ARRAYPATH", "0,0.5", "", "0,0");
+    s.type("M", "D", "I", "5", ""); // 5 items over a path 20 long: every 5
+    const lines = (s.ents() as Extract<Entity, { type: "line" }>[]).filter(
+      (e) => e.type === "line",
+    );
+    expect(lines.map((l) => l.a.map((v) => Math.round(v * 1e9) / 1e9 + 0))).toEqual([
+      [0, 0],
+      [5, 0],
+      [10, 0],
+      [10, 5],
+      [10, 10],
+    ]);
+    // aligned: on the vertical leg the upright line now points to -X
+    expect(lines[3]?.b.map((v) => Math.round(v * 1e9) / 1e9 + 0)).toEqual([9, 5]);
+  });
+});
